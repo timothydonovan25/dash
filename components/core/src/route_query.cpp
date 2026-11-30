@@ -394,6 +394,12 @@ const char* to_string(Status s) {
 
 // --- snapping --------------------------------------------------------------------
 
+uint8_t road_mph(Graph& g, Point p, uint32_t max_dm) {
+    Snap s;
+    Attr a;
+    return snap(g, 0, p, s, max_dm) && g.attr(s.attr, a) ? a.mph : 0;
+}
+
 bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out, uint32_t max_dm, int ring) {
     double best = max_dm;
     bool found = false;

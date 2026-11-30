@@ -456,6 +456,8 @@ void blackbox_row(Deps& d, LogicState& s, uint32_t now,
         rec.nav_turn_ft = s.nav_progress.to_cue_dm * 0.328084f;
         rec.nav_dest_mi = s.nav_progress.remain_dm / 16093.44f;
         rec.limit_mph = s.nav_progress.mph;
+    } else if (!s.nav.following()) {
+        rec.limit_mph = s.road_mph;
     }
     rec.vbat = d.slots->elec.get().vbat;
     rec.shift_lamps = static_cast<uint8_t>(
@@ -623,6 +625,8 @@ __attribute__((noinline)) void pump_route(Deps& d, LogicState& s, const core::st
             } else {
                 s.search_want = true;
             }
+        } else if (box->op == Op::Road) {
+            s.road_mph = s.road_hold.update(box->road_mph, now, core::route::FollowConfig{}.limit_hold_ms);
         } else if (box->op == Op::SaveRecent) {
             s.dests_asked = false;          // the picker shows it at once
         } else if (box->op == Op::House) {
@@ -642,6 +646,10 @@ __attribute__((noinline)) void pump_route(Deps& d, LogicState& s, const core::st
             }
         }
         box->release();
+    }
+    if (s.nav.following() || !g.fix) {      // the follower has it, or nobody knows
+        s.road_mph = 0;
+        s.road_hold.reset();
     }
     if (!s.nav.following()) {
         box->live = 0xFF;
@@ -698,6 +706,14 @@ __attribute__((noinline)) void pump_route(Deps& d, LogicState& s, const core::st
         s.dests_asked_ms = now;
         box->near = here;
         box->op = Op::Destinations;
+        box->post();
+        return;
+    }
+    // Off a route, the road's limit once a second: the GPS's rate.
+    if (g.fix && s.nav.has_map() && !s.nav.following() && now - s.road_asked_ms >= 1000) {
+        s.road_asked_ms = now;
+        box->near = here;
+        box->op = Op::Road;
         box->post();
     }
 }
@@ -861,6 +877,7 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
             n.remain_s = rd.route.total_ds / 10;
         }
     }
+    if (!n.following) n.limit_mph = s.road_mph;
     n.usb_refused_seq = s.usb_refused_seq;
     n.search = s.search;
     if (s.search != core::state::Nav::SearchOff) {

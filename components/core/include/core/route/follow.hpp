@@ -41,6 +41,20 @@ struct Progress {
     uint8_t  cap_mph   = 0;       // its Attr::cap_mph (not held)
 };
 
+// A posted limit as shown: the first reading at once, a change only once
+// it has held `hold_ms`. Used by Follower and, off a route, by `logic`.
+class LimitHold {
+public:
+    uint8_t update(uint8_t raw, uint32_t now_ms, uint32_t hold_ms);
+    void reset() { *this = LimitHold{}; }
+
+private:
+    uint8_t  shown_ = 0;        // the limit reported
+    uint8_t  cand_ = 0;         // the raw limit, if different, and since when
+    uint32_t cand_ms_ = 0;
+    bool     have_ = false;     // shown_ has been set since reset()
+};
+
 class Follower {
 public:
     explicit Follower(const FollowConfig& c = FollowConfig()) : cfg_(c) {}
@@ -53,10 +67,7 @@ private:
     Progress last_{};
     uint32_t seg_ = 0;
     uint32_t off_since_ms_ = 0;
-    uint8_t  shown_mph_ = 0;      // the limit Progress::mph reports
-    uint8_t  cand_mph_ = 0;       // the raw limit, if different, and since when
-    uint32_t cand_ms_ = 0;
-    bool     have_mph_ = false;   // shown_mph_ has been set on this route
+    LimitHold mph_;               // Progress::mph, reset with each route
     bool off_ = false;
     bool asked_ = false;
     bool arrived_ = false;

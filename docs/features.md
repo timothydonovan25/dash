@@ -330,6 +330,13 @@ off) keeps routes off roads posted over it; off allows interstates. See
   limit (held 2 s on a change, so it does not flicker at junctions), and
   the distance and minutes left. CRUISE → SPEED shows the limit too, under
   the heart rate.
+- **Off a route too** (not yet versioned): with a map and a fix, SPEED shows the
+  posted limit of the road within 50 m, held 2 s as on a route, and the
+  blackbox's `LimitMPH` carries it. Blank on an untagged road or with no
+  fix (`RouteMailbox::Op::Road`, once a second).
+- **Over the limit**: a whole mph or more over it (the speedo's speed), the
+  whole limit block on SPEED turns amber and reads `+7` over `OVER`; under
+  it again, it goes back to the limit. No hysteresis, and no lamps.
 - Off the route for 5 s, it reroutes. On a road over the speed limit, it
   routes along it, and back under the limit once off it (2.6).
 - Short E switches to the **route view** and back (2.7): the whole route

@@ -586,7 +586,7 @@ struct Nav {
     char     cue_road[24] = {};  // the road after the turn
     float    remain_mi = 0.0f;
     uint32_t remain_s = 0;
-    uint8_t  limit_mph = 0;      // the road's tagged limit, 0 unknown
+    uint8_t  limit_mph = 0;      // the road's tagged limit, 0 unknown; off a route too
     bool     over_limit = false; // on a road over the speed limit now (a detour)
     bool     off_route = false;
     // Rally pace notes (core/route/pace.hpp): the next bends on the road

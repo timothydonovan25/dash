@@ -168,6 +168,13 @@ Points to know:
   been on it 2 s (`FollowConfig::limit_hold_ms`, 2.17). At a junction the
   nearest segment can swap between two roads, and an untagged stub between
   two tagged roads reads 0, so the raw value flickered.
+- **Off a route**, `logic` asks `storage` once a second for the tagged
+  limit of the nearest road within 50 m (`RouteMailbox::Op::Road`,
+  `core::route::road_mph`), any road, dirt too, and holds it the same way
+  (`core::route::LimitHold`, shared with the follower). It goes to
+  `Nav::limit_mph`, so SPEED, custom screens and `LimitMPH` show it. The
+  job is the mailbox's last, so it never delays a route or a search by
+  more than one storage pass (500 ms).
 - **Between GPS fixes** (1 Hz), `logic` carries the position forward
   along the course at the fused speed, up to 2 s.
 - **Ownership.** `logic` owns `RouteData[live]`. `storage` writes the

@@ -3,13 +3,26 @@
 
 namespace core::route {
 
+uint8_t LimitHold::update(uint8_t raw, uint32_t now_ms, uint32_t hold_ms) {
+    if (!have_ || raw == shown_) {
+        shown_ = cand_ = raw;
+        cand_ms_ = now_ms;
+        have_ = true;
+    } else if (raw != cand_) {
+        cand_ = raw;
+        cand_ms_ = now_ms;
+    } else if (now_ms - cand_ms_ >= hold_ms) {
+        shown_ = raw;
+    }
+    return shown_;
+}
+
 void Follower::reset() {
     last_ = Progress{};
     seg_ = 0;
     off_since_ms_ = 0;
-    shown_mph_ = cand_mph_ = 0;
-    cand_ms_ = 0;
-    off_ = asked_ = arrived_ = have_mph_ = false;
+    mph_.reset();
+    off_ = asked_ = arrived_ = false;
 }
 
 Progress Follower::update(const Route& r, Point pos, bool fix, uint32_t now_ms) {
@@ -58,17 +71,7 @@ Progress Follower::update(const Route& r, Point pos, bool fix, uint32_t now_ms) 
     p.name_off = a.name_off;
     // The first reading on a route shows at once; after that a change
     // has to hold for limit_hold_ms.
-    if (!have_mph_ || a.mph == shown_mph_) {
-        shown_mph_ = cand_mph_ = a.mph;
-        cand_ms_ = now_ms;
-        have_mph_ = true;
-    } else if (a.mph != cand_mph_) {
-        cand_mph_ = a.mph;
-        cand_ms_ = now_ms;
-    } else if (now_ms - cand_ms_ >= cfg_.limit_hold_ms) {
-        shown_mph_ = a.mph;
-    }
-    p.mph = shown_mph_;
+    p.mph = mph_.update(a.mph, now_ms, cfg_.limit_hold_ms);
     p.flags = a.flags;
     p.cap_mph = a.cap_mph;
     for (uint32_t c = 0; c < r.n_cues; ++c) {

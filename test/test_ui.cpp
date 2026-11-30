@@ -3859,7 +3859,7 @@ int main() {
         }
     }
 
-    CASE("SPEED shows the road's posted limit under the heart rate, only while routing");
+    CASE("SPEED shows the road's posted limit under the heart rate, on a route or off one");
     {
         Fixture fx;
         fx.settings.gauge_sweep = false;
@@ -3880,13 +3880,43 @@ int main() {
         };
         const Rect lim{28, 150, 84, 46}, hr{28, 100, 84, 44};
         Frame f = busy_frame();
+        CHECK(ink_in(f, lim) == 0);                      // no limit known: nothing
         f.nav.limit_mph = 45;
-        CHECK(ink_in(f, lim) == 0);                      // not routing: nothing
+        CHECK(ink_in(f, lim) > 0);                       // off a route: 45, LIMIT
         f.nav.following = true;
-        CHECK(ink_in(f, lim) > 0);                       // 45, LIMIT
+        CHECK(ink_in(f, lim) > 0);                       // on one too
         CHECK(ink_in(f, hr) == 0);                       // and none of it up in the heart rate's place
         f.nav.limit_mph = 0;
         CHECK(ink_in(f, lim) == 0);                      // a road with no posted limit
+    }
+
+    CASE("SPEED's limit block goes amber with the mph over it, all of it");
+    {
+        Fixture fx;
+        fx.settings.gauge_sweep = false;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        go_to(fx.app, s.canvas, Mode::Cruise, 0);
+        const Rect blk{28, 152, 84, 42};
+        const auto amber = [&](const Frame& f) {
+            fx.app.update(f);
+            s.wipe();
+            fx.app.render(s.canvas, true);
+            size_t n = 0;
+            for (int16_t y = blk.y; y < blk.bottom(); ++y)
+                for (int16_t x = blk.x; x < blk.right(); ++x)
+                    n += s.px[static_cast<size_t>(y) * kScreenW + x] == color::kWarn;
+            return n;
+        };
+        Frame f = busy_frame();
+        f.nav.limit_mph = 45;
+        f.motion.best_mph = 45.6f;
+        CHECK(amber(f) == 0);                             // under a whole mph over
+        f.motion.best_mph = 52.4f;
+        const size_t n = amber(f);
+        CHECK(n > blk.w * blk.h * 6 / 10);                // the block, around the "+7"
+        f.motion.best_mph = 40.0f;
+        CHECK(amber(f) == 0);                             // back under: gone
     }
 
     CASE("SPEED and RACE carry the watch's heart rate, and no space for it when off");

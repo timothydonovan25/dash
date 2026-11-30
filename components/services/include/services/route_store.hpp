@@ -67,6 +67,7 @@ struct RouteMailbox {
         Search,        // "Where to?": `query` near `near`: `next`, `matches`, `hits`
         House,         // number `house_number` on street `house_entry`: `house_at`
         SaveRecent,    // put `recent` first in route/recent.csv: `ok`
+        Road,          // the tagged limit of the road at `near`, off a route: `road_mph`
     };
     static constexpr size_t kMaxHits = 8;
     static constexpr size_t kMaxDests = 10;
@@ -90,6 +91,8 @@ struct RouteMailbox {
     uint32_t                matches = 0;
     core::route::SearchHit  hits[kMaxHits];
     uint8_t                 n_hits = 0;
+    // Road.
+    uint8_t                 road_mph = 0;
     // SaveRecent.
     core::route::Dest       recent{};
     bool                    ok = false;

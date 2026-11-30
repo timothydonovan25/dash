@@ -65,7 +65,7 @@ private:
     Label       trip_;
     Label       hr_;
     Label       hr_unit_;
-    Label       lim_;          // the road's posted limit, while routing
+    Label       lim_;          // the posted limit; amber with the mph over it when over
     Label       lim_cap_;
     Widget*     list_[22] = {};
 };

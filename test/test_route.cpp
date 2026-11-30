@@ -212,6 +212,20 @@ int main() {
         CHECK(!snap(g, 0, far, s));
     }
 
+    CASE("road_mph: the nearest road's tag, with no route");
+    {
+        Point p = at(4, 0);
+        p.lon_e7 += kStepLon / 2;          // halfway along Row 4's 70 mph block
+        p.lat_e7 += 900;                   // ~10 m north of it
+        CHECK(road_mph(g, p) == 70);
+        p.lon_e7 += kStepLon;              // the next block: untagged
+        CHECK(road_mph(g, p) == 0);
+        Point off = at(4, 0);
+        off.lon_e7 += kStepLon / 2;
+        off.lat_e7 += 9000;                // ~100 m off: on no road
+        CHECK(road_mph(g, off) == 0);
+    }
+
     CASE("an L: east along Row 1, left onto Col 4, arrive");
     {
         Point from = at(1, 0), to = at(4, 4);

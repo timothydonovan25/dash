@@ -31,6 +31,10 @@ inline constexpr uint32_t kOnRoadDm = 500;     // 50 m, as Follower's off_route_
 bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out,
           uint32_t max_dm = kSnapMaxDm, int ring = 1);
 
+// The tagged limit of the nearest road to `p`, any road, with no route:
+// 0 when OSM has none or no road is within `max_dm`.
+uint8_t road_mph(Graph& g, Point p, uint32_t max_dm = kOnRoadDm);
+
 // --- the search's memory -----------------------------------------------------
 
 struct SearchEntry {

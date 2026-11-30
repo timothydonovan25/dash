@@ -55,7 +55,7 @@ constexpr Rect kHrUnit    { 28, 132,  84,  10};
 // The posted limit of the road the route is on, under the heart rate the
 // same way: the number at scale 4, LIMIT under it. Blank unless a route is
 // being followed and the road has a tagged limit.
-constexpr Rect kLim       { 28, 152,  84,  28};
+constexpr Rect kLim       { 28, 152,  84,  32};   // down to the caption: one block when over
 constexpr Rect kLimCap    { 28, 184,  84,  10};
 
 // The middle band is the lean gauge alone, as big as the band allows: this
@@ -229,11 +229,18 @@ void SpeedScreen::update(const Frame& f) {
     hr_.configure(buf, hc, 4, Align::Center);
     hr_unit_.set_text(buf[0] ? "bpm" : "");
 
-    const bool lim = f.nav.following && f.nav.limit_mph;
+    const bool lim = f.nav.limit_mph != 0;   // on a route or off one
+    // Over it by a whole mph or more: the block goes amber with by how much.
+    const int over = lim && speed_ok ? static_cast<int>(mph - f.nav.limit_mph) : 0;
     buf[0] = '\0';
-    if (lim) std::snprintf(buf, sizeof buf, "%u", unsigned(f.nav.limit_mph));
-    lim_.set_text(buf);
-    lim_cap_.set_text(lim ? "LIMIT" : "");
+    if (over > 0) std::snprintf(buf, sizeof buf, "+%d", over > 99 ? 99 : over);
+    else if (lim) std::snprintf(buf, sizeof buf, "%u", unsigned(f.nav.limit_mph));
+    const Color bg = over > 0 ? color::kWarn : color::kBg;
+    lim_.configure(buf, over > 0 ? color::kBg : color::kText, 4, Align::Center);
+    lim_.set_bg(bg);
+    lim_cap_.configure(over > 0 ? "OVER" : lim ? "LIMIT" : "", over > 0 ? color::kBg : theme::secondary,
+                       1, Align::Center);
+    lim_cap_.set_bg(bg);
 
     // Full scale is the first shift lamp, not the redline: above that the
     // lamps are the instrument and the bar just stays full.

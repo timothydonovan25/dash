@@ -140,7 +140,7 @@ int Label::damage(Rect* out, int max) const {
 }
 
 void Label::render(Canvas& c) {
-    c.fill_rect(bounds, color::kBg);
+    c.fill_rect(bounds, bg_);
     int16_t x = bounds.x;
     if (align_ == Align::Center) x = bounds.cx();
     else if (align_ == Align::Right) x = bounds.right();

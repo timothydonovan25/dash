@@ -93,6 +93,7 @@ std::vector<uint8_t> town() {
     road(a, b, 4000, 1, name("US 412"));          // trunk
     road(a, c, 500, 6, name("Oak St"));
     road(c, d, 4000, 6, name("Ridge Rd"));
+    g.edges.back().mph = 35;                      // tagged
     road(d, b, 500, 6, name("Elm St"));
     return routegraph::build_rgf(g, routegraph::Options{});
 }
@@ -160,6 +161,28 @@ int main() {
         r.run(5);
         CHECK(r.nav().phase == uint8_t(Phase::Idle));
         CHECK(r.nav().map_date == 20261102);
+    }
+
+    CASE("off a route: the posted limit of the road the bike is on, held 2 s");
+    {
+        auto own = std::make_unique<Ride>();
+        Ride& o = *own;
+        o.card.files[services::kMapPath] = town();
+        const auto ride_for = [&](double lat, double lon, uint32_t ms) {
+            for (const uint32_t end = o.now + ms; o.now < end;) {
+                o.at(lat, lon);
+                o.run();
+            }
+        };
+        ride_for(kLatA + 0.5 * kKmLat, kLonA + 2 * kKmLon, 3000);   // Ridge Rd
+        CHECK(!o.nav().following);
+        CHECK(o.nav().limit_mph == 35);
+        ride_for(kLatA, kLonA + 2 * kKmLon, 1500);                  // US 412: untagged
+        CHECK(o.nav().limit_mph == 35);                             // not yet 2 s
+        ride_for(kLatA, kLonA + 2 * kKmLon, 2000);
+        CHECK(o.nav().limit_mph == 0);
+        ride_for(kLatA + 0.5 * kKmLat, kLonA + 2 * kKmLon, 3000);   // back on Ridge Rd
+        CHECK(o.nav().limit_mph == 35);
     }
 
     auto ride = std::make_unique<Ride>();

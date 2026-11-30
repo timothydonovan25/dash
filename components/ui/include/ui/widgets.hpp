@@ -30,6 +30,7 @@ public:
     void configure(const char* text, Color c = color::kDim,
                    uint8_t scale = 1, Align align = Align::Left);
     void set_text(const char* text);
+    void set_bg(Color c) { if (assign_t(bg_, c)) touch(); }   // the whole box, behind the text
     void render(Canvas& c) override;
     // Only the characters that changed, when the length did not: the LAP
     // screen's running time is a 288x62 label that changes every frame, and
@@ -41,6 +42,7 @@ private:
     TextBuf<48> text_;
     TextBuf<48> sent_;            // what the panel shows
     Color       color_ = color::kDim;
+    Color       bg_ = color::kBg;
     uint8_t     scale_ = 1;
     Align       align_ = Align::Left;
 };

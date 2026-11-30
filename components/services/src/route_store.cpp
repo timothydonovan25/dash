@@ -205,6 +205,9 @@ bool serve_route(RouteMailbox& box, RouteEngine& eng, hal::ICard& card) {
         case RouteMailbox::Op::SaveRecent:
             do_save_recent(box, eng, card);
             break;
+        case RouteMailbox::Op::Road:
+            box.road_mph = open ? road_mph(eng.graph, box.near) : 0;
+            break;
         case RouteMailbox::Op::Open:
         case RouteMailbox::Op::None:
             break;

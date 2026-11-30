@@ -104,6 +104,10 @@ struct LogicState {
     uint32_t map_date = 0;
     bool     dests_asked = false;
     uint32_t dests_asked_ms = 0;
+    // The posted limit off a route (RouteMailbox::Op::Road), held as on one.
+    core::route::LimitHold road_hold;
+    uint8_t  road_mph = 0;
+    uint32_t road_asked_ms = 0;
     core::route::Dest dests[RouteMailbox::kMaxDests];
     uint8_t  n_dests = 0;
     // The list as last published: NavGo's index is into this.
