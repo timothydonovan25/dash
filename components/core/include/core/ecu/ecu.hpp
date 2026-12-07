@@ -52,6 +52,10 @@ inline constexpr size_t  kLiveLen   = 20;
 // The adapter sends 10-20 frames a second; older than this is no data.
 inline constexpr uint32_t kStaleMs = 500;
 
+// MAP is averaged over this many readings: a single cylinder's MAP depends
+// on where in the intake stroke the ECU sampled it, so one reading jumps.
+inline constexpr uint8_t kMapAvgN = 4;
+
 struct Frame {
     uint8_t seq   = 0;
     uint8_t flags = 0;
@@ -75,7 +79,7 @@ struct Reading {
     float    tps_pct   = 0.0f;
     float    engine_c  = 0.0f;   // the ECU's engine temperature sensor
     float    intake_c  = 0.0f;
-    float    map_kpa   = 0.0f;
+    float    map_kpa   = 0.0f;   // in a Link's snapshot: the last kMapAvgN averaged
     float    batt_v    = 0.0f;
     float    speed_kph = 0.0f;   // expected 0: the CRF250F has no speedometer
     uint16_t inj_raw   = 0;      // injector pulse, scale not known
@@ -123,6 +127,9 @@ public:
 private:
     Snapshot s_{};
     uint8_t  seq_ = 0;
+    float    map_[kMapAvgN] = {};
+    uint8_t  map_n_ = 0;   // readings held, up to kMapAvgN
+    uint8_t  map_i_ = 0;   // where the next one goes
 };
 
 }  // namespace core::ecu

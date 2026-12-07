@@ -208,7 +208,29 @@ int main() {
         CHECK(!l.reading(r, 150));
     }
 
-    CASE("another table is taken and ignored");
+    CASE("MAP is the average of the last readings, restarted after a gap");
+    {
+        Dash l;
+        uint8_t t[kLiveLen];
+        std::memcpy(t, kCbrRunning, kLiveLen);
+        const uint8_t kpa[] = {40, 80, 40, 80, 60};
+        uint32_t now = 0;
+        Reading r;
+        for (uint8_t i = 0; i < 5; ++i) {
+            t[9] = kpa[i];
+            CHECK(l.feed(live(i, kFlagEcuAwake, t), now));
+            now += 50;
+        }
+        CHECK(l.reading(r, now));
+        CHECK_NEAR(r.map_kpa, (80 + 40 + 80 + 60) / 4.0, 0.01);   // the first 40 is out
+        t[9] = 20;
+        now += kStaleMs + 1;
+        CHECK(l.feed(live(5, kFlagEcuAwake, t), now));
+        CHECK(l.reading(r, now));
+        CHECK_NEAR(r.map_kpa, 20.0, 0.01);
+    }
+
+        CASE("another table is taken and ignored");
     {
         Dash l;
         const uint8_t d1[6] = {0x03, 0, 0, 0, 0, 0};

@@ -82,7 +82,16 @@ bool Link::feed(const uint8_t addr[kAddrLen], const uint8_t* p, size_t n, uint32
     seq_ = f.seq;
     s_.heard_ms = now_ms;
     s_.ecu_awake = (f.flags & kFlagEcuAwake) != 0;
+    const bool fresh = s_.have && now_ms - s_.reading_ms <= kStaleMs;
     if (f.table == kTableLive && decode_live(f.payload, f.len, s_.reading)) {
+        // After a gap, old pressures say nothing about now.
+        if (!fresh) map_n_ = map_i_ = 0;
+        map_[map_i_] = s_.reading.map_kpa;
+        map_i_ = static_cast<uint8_t>((map_i_ + 1) % kMapAvgN);
+        if (map_n_ < kMapAvgN) ++map_n_;
+        float sum = 0.0f;
+        for (uint8_t i = 0; i < map_n_; ++i) sum += map_[i];
+        s_.reading.map_kpa = sum / map_n_;
         s_.have = true;
         s_.reading_ms = now_ms;
     }

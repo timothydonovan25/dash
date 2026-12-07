@@ -58,6 +58,19 @@ constexpr Rect kHrUnit    { 28, 132,  84,  10};
 constexpr Rect kLim       { 28, 152,  84,  32};   // down to the caption: one block when over
 constexpr Rect kLimCap    { 28, 184,  84,  10};
 
+// The ECU pair, in the gap right of the lean gauge, between the speed unit
+// (ends y=101) and the clock (y=186): engine temperature and manifold
+// pressure, each a caption, a vertical bar and the number under it.
+constexpr Rect kEngCap    {368, 104,  52,   8};
+constexpr Rect kEngBar    {385, 114,  18,  50};
+constexpr Rect kEngVal    {368, 168,  52,  16};
+constexpr Rect kMapCap    {424, 104,  52,   8};
+constexpr Rect kMapBar    {441, 114,  18,  50};
+constexpr Rect kMapVal    {424, 168,  52,  16};
+// shortcut: bar ranges are guesses, not CRF250F data; set them from a logged ride.
+constexpr float kEngLoC = 40.0f, kEngHiC = 140.0f, kEngWarnC = 120.0f;
+constexpr float kMapHiKpa = 110.0f;
+
 // The middle band is the lean gauge alone, as big as the band allows: this
 // is read on a moving dirt bike, where a g-ball's dot was detail nobody
 // could take in. Centred across the screen, between the top tiles (which
@@ -187,6 +200,18 @@ void SpeedScreen::enter(Canvas&) {
     list_[15] = &album_;    list_[16] = &artist_;     list_[17] = &progress_;
     list_[18] = &hr_;       list_[19] = &hr_unit_;    list_[20] = &lim_;
     list_[21] = &lim_cap_;
+
+    eng_cap_.set_bounds(kEngCap);  eng_cap_.configure("", theme::secondary, 1, Align::Center);
+    eng_bar_.set_bounds(kEngBar);  eng_bar_.set_vertical(true);
+    eng_bar_.configure(color::kAccent, color::kAlarm,
+                       (kEngWarnC - kEngLoC) / (kEngHiC - kEngLoC));
+    eng_val_.set_bounds(kEngVal);  eng_val_.configure("", color::kText, 2, Align::Center);
+    map_cap_.set_bounds(kMapCap);  map_cap_.configure("", theme::secondary, 1, Align::Center);
+    map_bar_.set_bounds(kMapBar);  map_bar_.set_vertical(true);
+    map_bar_.configure(color::kAccent, color::kAccent);
+    map_val_.set_bounds(kMapVal);  map_val_.configure("", color::kText, 2, Align::Center);
+    list_[22] = &eng_cap_;  list_[23] = &eng_bar_;  list_[24] = &eng_val_;
+    list_[25] = &map_cap_;  list_[26] = &map_bar_;  list_[27] = &map_val_;
 }
 
 void SpeedScreen::update(const Frame& f) {
@@ -228,6 +253,25 @@ void SpeedScreen::update(const Frame& f) {
     const Color hc = chrome::hr_readout(f.heart, f.t_ms, buf, sizeof buf, "");
     hr_.configure(buf, hc, 4, Align::Center);
     hr_unit_.set_text(buf[0] ? "bpm" : "");
+
+    // ECU: nothing with no adapter (off by default), `--` when it is heard
+    // but the ECU is silent or stale.
+    const bool adapter = f.engine.ecu_adapter;
+    const bool ecu = f.engine.ecu_online;
+    // Always Fahrenheit, whatever CONFIG's units say: the rider's choice.
+    const float eng = u::f_from_c(f.engine.engine_c);
+    eng_cap_.set_text(adapter ? "ENG F" : "");
+    map_cap_.set_text(adapter ? "MAP kPa" : "");
+    eng_bar_.set_hidden(!adapter);
+    map_bar_.set_hidden(!adapter);
+    eng_bar_.set((f.engine.engine_c - kEngLoC) / (kEngHiC - kEngLoC), ecu);
+    map_bar_.set(f.engine.map_kpa / kMapHiKpa, ecu);
+    u::fmt_value(buf, sizeof buf, eng, 0, ecu);
+    eng_val_.configure(adapter ? buf : "",
+                       ecu && f.engine.engine_c >= kEngWarnC ? color::kAlarm : color::kText,
+                       2, Align::Center);
+    u::fmt_value(buf, sizeof buf, f.engine.map_kpa, 0, ecu);
+    map_val_.set_text(adapter ? buf : "");
 
     const bool lim = f.nav.limit_mph != 0;   // on a route or off one
     // Over it by a whole mph or more: the block goes amber with by how much.
@@ -419,17 +463,18 @@ void SpeedScreen::draw_background(Canvas& c) {
                 color::kDim, 1, Align::Right);
 }
 
-WidgetList SpeedScreen::widgets() { return WidgetList{list_, 22}; }
+WidgetList SpeedScreen::widgets() { return WidgetList{list_, 28}; }
 
 const char* SpeedScreen::widget_name(size_t i) const {
     // Same order as list_ above.
-    static const char* kNames[22] = {
+    static const char* kNames[28] = {
         "tach stem", "tach flare", "speed", "rpm", "shift", "gear",
         "clock", "lean", "sats", "hdop", "odo", "trip",
         "fault", "fault what", "song", "album", "artist", "progress",
         "hr", "hr unit", "limit", "limit cap",
+        "eng cap", "eng bar", "eng", "map cap", "map bar", "map",
     };
-    return i < 22 ? kNames[i] : nullptr;
+    return i < 28 ? kNames[i] : nullptr;
 }
 
 // --- MediaScreen ----------------------------------------------------------

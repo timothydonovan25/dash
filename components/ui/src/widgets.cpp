@@ -289,11 +289,14 @@ void Bar::render(Canvas& c) {
         return;
     }
     const Rect inner = bounds.inset(2);
-    const int16_t w = static_cast<int16_t>(inner.w * fraction_);
-    if (w > 0) {
-        const Color fill = fraction_ >= warn_above_ ? warn_ : fill_;
-        c.fill_rect(Rect{inner.x, inner.y, w, inner.h}, fill);
+    const Color fill = fraction_ >= warn_above_ ? warn_ : fill_;
+    if (vertical_) {
+        const int16_t h = static_cast<int16_t>(inner.h * fraction_);
+        if (h > 0) c.fill_rect(Rect{inner.x, static_cast<int16_t>(inner.bottom() - h), inner.w, h}, fill);
+        return;
     }
+    const int16_t w = static_cast<int16_t>(inner.w * fraction_);
+    if (w > 0) c.fill_rect(Rect{inner.x, inner.y, w, inner.h}, fill);
 }
 
 // --- StatusDot ----------------------------------------------------------

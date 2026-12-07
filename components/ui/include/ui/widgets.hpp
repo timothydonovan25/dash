@@ -92,10 +92,11 @@ private:
     Color      color_ = color::kText;
 };
 
-// A horizontal bar, 0..1. Fuel, throttle.
+// A bar, 0..1. Fuel, throttle. Horizontal, or vertical filling upward.
 class Bar : public Widget {
 public:
     void configure(Color fill, Color warn_fill, float warn_above = 2.0f);
+    void set_vertical(bool v) { if (assign_t(vertical_, v)) touch(); }
     void set(float fraction, bool valid = true);
     // Blank, for a screen that shows the bar in only some of its states.
     void set_hidden(bool hidden);
@@ -103,6 +104,7 @@ public:
 
 private:
     bool  hidden_ = false;
+    bool  vertical_ = false;
     float fraction_ = 0.0f;
     bool  valid_ = false;
     Color fill_ = color::kAccent;

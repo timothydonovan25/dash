@@ -282,6 +282,10 @@ The main riding screen. It has no title bar, to leave every pixel for data.
 - Gear, from the neutral switch or the gear estimator.
 - Clock (GPS time plus the UTC offset).
 - Lean gauge.
+- **ECU pair**, right of the lean gauge: engine temperature in °F whatever
+  the units setting (104–284 °F, red from 248 °F) and manifold pressure (0–110 kPa) as vertical bars with
+  the number under each. Blank with no K-line adapter heard, `--` when the
+  ECU is silent (§35). The ranges are guesses until a logged ride.
 - GPS satellite count and HDOP.
 - **Worst device**: the name of the device in the worst health, with what is
   wrong underneath. Blank when everything is healthy.
@@ -1404,7 +1408,8 @@ back to the adapter. The adapter's own firmware is not in this repo yet.
   up beside it. Off, the radio is BLE's alone, as before.
 - **What it gives.** Throttle opening, the ECU's engine and intake
   temperatures, manifold pressure and the raw injector pulse: STAT →
-  ENGINE's throttle tile and top line, and five blackbox columns (§23).
+  ENGINE's throttle tile and top line, the SPEED screen's engine
+  temperature and manifold pressure bars (§6.1), and five blackbox columns (§23).
   The ECU's rpm is not used: the pickup's is first-hand, and the shift
   lamps never wait on a radio.
 - **The frame** (`core/ecu`): magic `0x4B`, version, sequence number,
@@ -1415,6 +1420,9 @@ back to the adapter. The adapter's own firmware is not in this repo yet.
 - **Which adapter.** The first one heard after power-on, for that power-on.
   Frames from any other are counted and dropped. There is no pairing and
   no encryption.
+- **MAP is averaged** over the last 4 readings (0.2 s at 20 Hz), on the
+  dial and in the `MapKpa` column: on one cylinder a single reading lands
+  anywhere in the intake stroke. A gap over 500 ms starts the average again.
 - **Stale and lost.** A reading older than 500 ms is no reading, and every
   ECU field goes back to `--` and 0 in the log. Frames are lost (the radio
   is shared with BLE); they are counted by sequence number and nothing

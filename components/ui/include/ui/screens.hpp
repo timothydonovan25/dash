@@ -67,7 +67,15 @@ private:
     Label       hr_unit_;
     Label       lim_;          // the posted limit; amber with the mph over it when over
     Label       lim_cap_;
-    Widget*     list_[22] = {};
+    // The ECU's engine temperature and manifold pressure, right of the lean
+    // gauge. Blank unless the K-line adapter is heard.
+    Bar         eng_bar_;
+    Label       eng_val_;
+    Label       eng_cap_;
+    Bar         map_bar_;
+    Label       map_val_;
+    Label       map_cap_;
+    Widget*     list_[28] = {};
 };
 
 // The dedicated now-playing screen: title/artist/album at a size actually
