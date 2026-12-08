@@ -95,6 +95,11 @@ idf.py -p /dev/ttyACM0 flash monitor
 
 - On the desktop, EIM's `. ~/.espressif/tools/activate_idf_v6.0.2.sh`
   works as well as `export.sh`.
+- **On the laptop EIM moved everything to `~/.local/share/espressif/`**
+  (Nov 2026; `~/.espressif` is empty). Set
+  `export IDF_TOOLS_PATH=~/.local/share/espressif` first, then
+  `. ~/.local/share/espressif/v6.0.2/esp-idf/export.sh`. `build.sh` does
+  both. Ignore export.sh's "uninstall old tools" hint: those are v6.1's.
 - `build/`, `build-host/`, `build-sim/` are per machine (gitignored). Python
   env: laptop `idf6.0_py3.14_env`, desktop `idf6.0_py3.12_env`. "*… is
   currently active in the environment while the project was configured
@@ -104,7 +109,7 @@ idf.py -p /dev/ttyACM0 flash monitor
   delete `sdkconfig` and rebuild (bringup §11).
 - `idf.py coredump-info` needs ESP-IDF's GDB, which the laptop's
   `export.sh` leaves off PATH:
-  `export PATH=~/.espressif/tools/riscv32-esp-elf-gdb/17.1_20260402/riscv32-esp-elf-gdb/bin:$PATH`.
+  `export PATH=~/.local/share/espressif/tools/riscv32-esp-elf-gdb/17.1_20260402/riscv32-esp-elf-gdb/bin:$PATH`.
 - `/dev/ttyACM0` appears only once the hand-fitted P4 module (U16) is on.
 - **v6 is not v5.** Peripheral drivers are split into `esp_driver_*`
   components (`REQUIRES driver` no longer brings in UART or GPIO), and C++

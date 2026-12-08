@@ -12,7 +12,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-IDF_EXPORT="$HOME/.espressif/v6.0.2/esp-idf/export.sh"
+# EIM installs under ~/.local/share/espressif (since Nov 2026); older installs under ~/.espressif.
+IDF_BASE="$HOME/.local/share/espressif"
+[[ -d "$IDF_BASE/v6.0.2" ]] || IDF_BASE="$HOME/.espressif"
+IDF_EXPORT="$IDF_BASE/v6.0.2/esp-idf/export.sh"
 PORT="${PORT:-}"     # empty: find_port picks the board
 BOARD=""            # bike | demo, from -b; firmware commands require it
 JOBS="$(nproc 2>/dev/null || echo 4)"
@@ -64,6 +67,7 @@ idf_env() {
     if ! command -v idf.py >/dev/null 2>&1; then
         [[ -f "$IDF_EXPORT" ]] || die "ESP-IDF not found at $IDF_EXPORT"
         say "Sourcing ESP-IDF v6.0.2"
+        export IDF_TOOLS_PATH="${IDF_TOOLS_PATH:-$IDF_BASE}"
         # shellcheck disable=SC1090
         . "$IDF_EXPORT" >/dev/null
     fi
@@ -71,7 +75,7 @@ idf_env() {
     # export.sh leaves off PATH; without it the monitor dies on the first panic.
     if ! command -v riscv32-esp-elf-gdb >/dev/null 2>&1; then
         local gdb
-        for gdb in "$HOME"/.espressif/tools/riscv32-esp-elf-gdb/*/riscv32-esp-elf-gdb/bin; do
+        for gdb in "${IDF_TOOLS_PATH:-$IDF_BASE}"/tools/riscv32-esp-elf-gdb/*/riscv32-esp-elf-gdb/bin; do
             [[ -x "$gdb/riscv32-esp-elf-gdb" ]] && PATH="$gdb:$PATH"
         done
     fi
