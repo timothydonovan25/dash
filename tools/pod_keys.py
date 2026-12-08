@@ -106,12 +106,19 @@ def held_keys(fd, tx):
             send()
 
 
+# USB serials of Espressif boards that are not a dash; the same list as
+# NOT_DASH in build.sh. shortcut: a fixed list, add a new board's serial here.
+NOT_DASH = ("D4:05:92:B6:50:B0",)   # K-line adapter (kline-adapter/test_fw)
+
+
 def find_port():
     # A board that resets while its port is held open comes back as ttyACM1, 2...
-    for p in list_ports.comports():
-        if p.vid == 0x303A:
+    # None when only a board that is not a dash is plugged in: never talk to it.
+    esp = [p for p in list_ports.comports() if p.vid == 0x303A]
+    for p in esp:
+        if (p.serial_number or "") not in NOT_DASH:
             return p.device
-    return "/dev/ttyACM0"
+    return None if esp else "/dev/ttyACM0"
 
 
 def main():
@@ -122,6 +129,8 @@ def main():
     a = ap.parse_args()
     fixed = a.port
     a.port = a.port or find_port()
+    if a.port is None:
+        sys.exit("no dash found: only the K-line adapter is plugged in (NOT_DASH). Plug the dash in, or use -p")
 
     s = serial.Serial()
     s.baudrate, s.timeout = 115200, 0.2

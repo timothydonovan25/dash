@@ -56,7 +56,8 @@ Housekeeping:
 
   A running tools/pod_keys.py is paused for flash and dev and resumed after.
 
-Port: ${PORT:-found by itself: the Espressif board in /dev/serial/by-id}
+Port: ${PORT:-found by itself: the Espressif board in /dev/serial/by-id,
+      never one listed in NOT_DASH (the K-line adapter)}
       (change with -p PORT or PORT=...)
 EOF
 }
@@ -113,12 +114,29 @@ fix_foreign_build() {
 # The board's port. /dev/ttyACM0 is only the usual name: a board that resets
 # while something (pod_keys.py, a monitor) holds its port comes back as
 # ttyACM1. The by-id link names the board, whatever number it got.
+# Every Espressif chip shows the same USB IDs, so a board is told apart by
+# its USB serial (its MAC). Boards known not to be a dash are never picked:
+# the K-line adapter is an ESP32-C6 on the bench beside the dash.
+# shortcut: a fixed list, add a new board's serial (in /dev/serial/by-id) here.
+NOT_DASH=(
+    "D4:05:92:B6:50:B0"   # K-line adapter (kline-adapter/test_fw)
+)
+
 find_port() {
-    local ports=() p
-    for p in /dev/serial/by-id/*Espressif*; do [[ -e "$p" ]] && ports+=("$p"); done
-    if [[ ${#ports[@]} -eq 0 ]]; then
+    local ports=() skipped=() p s
+    for p in /dev/serial/by-id/*Espressif*; do
+        [[ -e "$p" ]] || continue
+        for s in "${NOT_DASH[@]}"; do
+            [[ "$p" == *"$s"* ]] && { skipped+=("$p"); continue 2; }
+        done
+        ports+=("$p")
+    done
+    # No by-id links at all (old udev): fall back to the raw names.
+    if [[ ${#ports[@]} -eq 0 && ${#skipped[@]} -eq 0 ]]; then
         for p in /dev/ttyACM*; do [[ -e "$p" ]] && ports+=("$p"); done
     fi
+    [[ ${#ports[@]} -eq 0 && ${#skipped[@]} -gt 0 ]] &&
+        die "no dash found; only a board that is not a dash: ${skipped[*]}. Plug the dash in, or pick with -p PORT"
     case ${#ports[@]} in
         0) die "no board found (no Espressif port in /dev/serial/by-id, no /dev/ttyACM*). Is it plugged in, with a data cable?" ;;
         1) PORT="${ports[0]}" ;;
