@@ -471,13 +471,13 @@ public:
     WidgetList widgets() override;
 
 private:
-    ValueBox  rpm_, hours_, tps_, volts_;
-    Bar       tps_bar_;
+    // Every reading the K-line adapter sends, in a grid, plus engine hours.
+    ValueBox  rpm_, hours_, ecu_rpm_, tps_, idle_sd_, eng_, air_, map_, volts_, inj_;
     Sparkline rpm_trace_;
     static constexpr uint32_t kRpmTraceMs = 100;
     uint32_t  rpm_trace_ms_ = 0;
     Label     ecu_;
-    Widget*   list_[7] = {};
+    Widget*   list_[12] = {};
 };
 
 class AttitudeScreen final : public Screen {

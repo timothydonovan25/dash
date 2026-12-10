@@ -456,11 +456,22 @@ IMU screen shows it.
 Six screens: **ALL, ENGINE, IMU, PERF, STUNT, HEART.**
 
 - **ALL** — every live value in one table.
-- **ENGINE** — rpm, engine hours, throttle position with a bar, voltage,
-  and an rpm sparkline sampled every 100 ms. Throttle is the ECU's, and
-  reads `--` without the K-line adapter; the line across the top says
-  whether the adapter and the ECU are heard, and carries the ECU's engine
-  and intake temperatures and manifold pressure (§35).
+- **ENGINE** (2.24.9) — the rpm in use (labelled `RPM (ECU)` while it is
+  the ECU's, see below), engine hours and an rpm sparkline sampled every
+  100 ms, then the K-line adapter's readings (§35) in a 4 × 2 grid: the
+  ECU's rpm, throttle %, idle variability, engine and intake temperature,
+  MAP, the ECU's battery voltage and the raw injector pulse. **Idle
+  variability** (`IDLE +/-`, `core::ecu`) is how much the idle wanders: the
+  standard deviation of the ECU's rpm over the last 3 s at idle (throttle
+  at or under 1%, 300-3000 rpm). It reads `--` off idle and for the first
+  second of it.
+  Each ECU value reads `--` without fresh ECU data; the line across the
+  top says whether the adapter and the ECU are heard.
+- **RPM fallback** (2.24.8, `core::ecu::RpmPick`) — the rpm is the tach
+  pickup's, unless the pickup has read 0 for 2 s while the ECU reports a
+  fresh rpm between 300 and 14000. Then the ECU's rpm drives every screen,
+  the gear estimate, the peak hold and the shift lamps (about 100 ms
+  behind, at the adapter's rate), until the pickup reads anything above 0.
 - **IMU (attitude)** — a lean indicator, pitch, yaw rate, lateral g and
   vertical g, airtime, best airtime and landing g, plus the session's peak
   lean left and right. Short E resets the lean peaks (`LeanPeaksReset`).

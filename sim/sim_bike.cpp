@@ -246,6 +246,10 @@ void Bike::step(core::state::Slots& slots, const Controls& c, uint32_t now_ms,
         e.engine_c = 105.0f;
         e.intake_c = 28.0f;
         e.map_kpa = 30.0f + 0.7f * c.tps_pct;
+        e.ecu_rpm = rpm_;
+        e.idle_sd_rpm = c.tps_pct > 0.0f ? -1.0f : 25.0f;
+        e.ecu_batt_v = 13.6f;
+        e.inj_raw = c.tps_pct > 0.0f || rpm_ < 3600.0f ? 20000 : 0;   // fuel cut on a closed throttle
     }
     slots.engine.publish(e);
 

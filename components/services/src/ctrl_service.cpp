@@ -11,6 +11,8 @@
 #include "services/services.hpp"
 #include "core/shift/shift.hpp"
 #include "core/gear/gear.hpp"
+#include "core/ecu/ecu.hpp"
+#include "core/stack.hpp"
 #include "core/tach/tach.hpp"
 #include "core/fusion/speed.hpp"
 #include "core/power/power.hpp"
@@ -64,6 +66,26 @@ struct TachWindow {
     }
 };
 
+// Its own frame, not ctrl_task's: the loop sits near the 1 kB stack-frame limit.
+__attribute__((noinline)) void read_ecu(hal::IEngine& engine, core::state::Engine& e) {
+    e.ecu_adapter = engine.link().adapter;
+    hal::EngineData ed;
+    if (!engine.read(ed)) return;
+    e.ecu_online = true;
+    e.tps_pct = ed.tps_pct;
+    e.engine_c = ed.engine_c;
+    e.intake_c = ed.intake_c;
+    e.map_kpa = ed.map_kpa;
+    e.inj_raw = ed.inj_raw;
+    e.ecu_rpm = ed.rpm;
+    e.idle_sd_rpm = ed.idle_sd_rpm;
+    e.ecu_batt_v = ed.batt_v;
+}
+
+// Just over the 1 kB frame limit since the rpm fallback (core::ecu::RpmPick)
+// joined the loop's state; the 4 kB stack has room, and watch_stacks reports
+// its high-water mark at 10 s of uptime.
+DASH_BIG_FRAME_BEGIN
 void ctrl_task(void* arg) {
     Deps& d = *static_cast<Deps*>(arg);
 
@@ -126,6 +148,12 @@ void ctrl_task(void* arg) {
     // lag to the one number that must not have any.
     core::shift::Config sc;
     uint16_t lamp_rpm = 0;
+    // The rpm in use (core::ecu::RpmPick), decided at each publish: the
+    // tach's, or the ECU's while the pickup reads 0. The lamps and the peak
+    // hold take the last one decided, a tick old at most.
+    core::ecu::RpmPick rpm_pick;
+    float rpm_used = 0.0f;
+    bool  rpm_ecu = false;
     // The rpm before the last shift (core::shift::PeakHold), from the same
     // displayed rpm the screens draw, and its one lamp. Decided once a tick;
     // an edge wake between ticks keeps it.
@@ -148,7 +176,8 @@ void ctrl_task(void* arg) {
         // With a lead time set, the lamps go by where the rpm is heading
         // (core::shift::lamp_rpm); the rate is the tach's own, from the
         // edge timestamps, so it costs nothing here but a multiply.
-        const uint16_t rpm = core::shift::lamp_rpm(tach.raw_rpm(), tach.rpm_rate(), sc);
+        const uint16_t rpm = rpm_ecu ? static_cast<uint16_t>(rpm_used)
+                                     : core::shift::lamp_rpm(tach.raw_rpm(), tach.rpm_rate(), sc);
         lamp_rpm = rpm;
         const uint32_t req = d.lamp_test_req.load(std::memory_order_relaxed);
         if (req != lamp_test_seen) {
@@ -217,7 +246,7 @@ void ctrl_task(void* arg) {
 
         // The held peak first, so this tick's lamps carry it. Not during the
         // start-up sweep, which owns the lamps.
-        rpm_peak = sweep_done ? peak_hold.update(tach.rpm(), d.clock->now_ms(),
+        rpm_peak = sweep_done ? peak_hold.update(rpm_ecu ? rpm_used : tach.rpm(), d.clock->now_ms(),
                                                  d.settings->shift_peak_hold_ms)
                               : 0.0f;
         hold_bits = rpm_peak > 0.0f
@@ -361,27 +390,19 @@ void ctrl_task(void* arg) {
         e.rpm_peak = rpm_peak;
         e.led_faults = led_faults;
         e.shift_flash = core::shift::over_limit(lamp_rpm, sc);
-        e.rpm = tach.rpm();
+        if (d.engine && d.settings->ecu_on) read_ecu(*d.engine, e);
+        // The pickup's rpm is first-hand and does not wait on a radio; the
+        // ECU's stands in only while the pickup has read 0 for 2 s.
+        rpm_used = rpm_pick.pick(tach.rpm(), e.ecu_online, e.ecu_rpm, now_ms_early);
+        rpm_ecu = rpm_pick.from_ecu();
+        e.rpm = rpm_used;
+        e.rpm_from_ecu = rpm_ecu;
         e.neutral = c.neutral;
         // Needs both rpm and road speed, and this is the one task that has
         // them first-hand. Before the publish: it was once set after it, on
         // a copy nobody read again, and the gear read 0 on every screen.
-        e.gear = core::gear::estimate(tach.rpm(), m.best_mph, c.neutral,
+        e.gear = core::gear::estimate(rpm_used, m.best_mph, c.neutral,
                                       core::config::gear_view(*d.settings));
-        // The ECU's own rpm is not used: the pickup's is first-hand and
-        // does not wait on a radio.
-        if (d.engine && d.settings->ecu_on) {
-            e.ecu_adapter = d.engine->link().adapter;
-            hal::EngineData ed;
-            if (d.engine->read(ed)) {
-                e.ecu_online = true;
-                e.tps_pct = ed.tps_pct;
-                e.engine_c = ed.engine_c;
-                e.intake_c = ed.intake_c;
-                e.map_kpa = ed.map_kpa;
-                e.inj_raw = ed.inj_raw;
-            }
-        }
         d.slots->engine.publish(e);
         d.slots->motion.publish(m);
 
@@ -504,6 +525,7 @@ void ctrl_task(void* arg) {
     }
 }
 
+DASH_BIG_FRAME_END
 }  // namespace
 
 void start_ctrl(Deps& d) {

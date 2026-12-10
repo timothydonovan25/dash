@@ -288,5 +288,54 @@ int main() {
         CHECK(l.snapshot().rejected == 2);
     }
 
+    // The rpm the dash uses: the tach's unless it has read 0 for 2 s and the
+    // ECU's rpm is fresh and plausible.
+    {
+        RpmPick p;
+        CHECK_NEAR(p.pick(1500.0f, true, 1400.0f, 0), 1500.0, 0.01);   // tach alive
+        CHECK(!p.from_ecu());
+        CHECK_NEAR(p.pick(0.0f, true, 1400.0f, 1000), 0.0, 0.01);      // 0 just now
+        CHECK_NEAR(p.pick(0.0f, true, 1400.0f, 2999), 0.0, 0.01);      // not yet 2 s
+        CHECK_NEAR(p.pick(0.0f, true, 1400.0f, 3000), 1400.0, 0.01);   // 2 s of 0
+        CHECK(p.from_ecu());
+        CHECK_NEAR(p.pick(0.0f, false, 1400.0f, 3100), 0.0, 0.01);     // ECU stale
+        CHECK(!p.from_ecu());
+        CHECK_NEAR(p.pick(0.0f, true, 100.0f, 3200), 0.0, 0.01);       // ECU off
+        CHECK_NEAR(p.pick(0.0f, true, 20000.0f, 3300), 0.0, 0.01);     // nonsense
+        CHECK_NEAR(p.pick(0.0f, true, 1400.0f, 3400), 1400.0, 0.01);   // still 0: back to ECU
+        CHECK_NEAR(p.pick(1600.0f, true, 1400.0f, 3500), 1600.0, 0.01);// tach back: at once
+        CHECK(!p.from_ecu());
+        CHECK_NEAR(p.pick(0.0f, true, 1400.0f, 3600), 0.0, 0.01);      // and the 2 s restart
+    }
+
+    // Idle variability: rpm std dev over the idle readings in a row.
+    {
+        Link l;
+        uint8_t t[kLiveLen];
+        std::memcpy(t, kCrf250lOff, kLiveLen);
+        auto feed = [&](uint8_t seq, uint16_t rpm, uint8_t tps_byte, uint32_t ms) {
+            t[0] = static_cast<uint8_t>(rpm >> 8);
+            t[1] = static_cast<uint8_t>(rpm);
+            t[3] = tps_byte;
+            const Buf f = live(seq, kFlagEcuAwake, t);
+            CHECK(l.feed(kA, f.b, f.n, ms));
+            return l.snapshot().reading.idle_sd_rpm;
+        };
+        uint8_t seq = 0;
+        uint32_t ms = 0;
+        for (int i = 0; i < kIdleMinN - 1; ++i, ms += 100)   // under 1 s: no number
+            CHECK_NEAR(feed(seq++, 1400, 0, ms), -1.0, 0.01);
+        CHECK_NEAR(feed(seq++, 1400, 0, ms), 0.0, 0.01);       // steady idle
+        ms += 100;
+        for (int i = 0; i < kIdleN; ++i, ms += 100)            // 1350/1450 alternating
+            feed(seq++, i % 2 ? 1450 : 1350, 0, ms);
+        CHECK_NEAR(l.snapshot().reading.idle_sd_rpm, 50.0, 0.5);
+        CHECK_NEAR(feed(seq++, 1400, 20, ms), -1.0, 0.01);      // throttle open: none
+        ms += 100;
+        CHECK_NEAR(feed(seq++, 1400, 0, ms), -1.0, 0.01);       // starts again
+        ms += 100;
+        CHECK_NEAR(feed(seq++, 5000, 0, ms), -1.0, 0.01);       // closed at high rpm: not idle
+    }
+
     return check::report("ecu");
 }

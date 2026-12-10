@@ -525,3 +525,8 @@
 522 gnss.sats_view
 523 gnss.snr_best
 524 gnss.snr_top4
+525 engine.ecu_rpm
+526 engine.tps_v retired
+527 engine.ecu_batt_v
+528 engine.rpm_from_ecu
+529 engine.idle_sd_rpm

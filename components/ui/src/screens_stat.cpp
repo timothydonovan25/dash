@@ -90,76 +90,82 @@ WidgetList AllDataScreen::widgets() { return WidgetList{list_, 1}; }
 
 // --- EngineScreen -------------------------------------------------------
 namespace {
-// rpm and its trace across the top, the three secondary readings below.
-// The bike is air-cooled, so there is no coolant tile: engine hours instead.
+// The rpm in use, engine hours and the rpm trace across the top, then every
+// reading the K-line adapter sends in a 4 x 2 grid.
 constexpr Rect kEngEcu     { 14,   6, 452,  14};
-constexpr Rect kEngRpm     { 14,  32, 190,  80};
-constexpr Rect kEngTrace   {216,  32, 250,  80};
-constexpr Rect kEngHours   { 14, 138, 144,  76};
-constexpr Rect kEngTps     {168, 138, 144,  76};
-constexpr Rect kEngTpsBar  {168, 226, 144,  14};
-constexpr Rect kEngVolts   {322, 138, 144,  76};
+constexpr Rect kEngRpm     { 14,  28, 150,  80};
+constexpr Rect kEngHours   {172,  28, 110,  80};
+constexpr Rect kEngTrace   {290,  28, 176,  80};
+constexpr int16_t kCellX[4] = {14, 128, 242, 356};
+constexpr int16_t kCellY[2] = {118, 208};
+constexpr int16_t kCellW = 110, kCellH = 82;
+constexpr Rect cell(int i) { return Rect{kCellX[i % 4], kCellY[i / 4], kCellW, kCellH}; }
 }  // namespace
 
 void EngineScreen::enter(Canvas&) {
     ecu_.set_bounds(kEngEcu);
-    rpm_.set_bounds(kEngRpm.inset(8));   rpm_.configure("RPM", "", 0, 5);
+    rpm_.set_bounds(kEngRpm.inset(8));   rpm_.configure("RPM", "", 0, 4);
+    hours_.set_bounds(kEngHours.inset(7));
     rpm_trace_.set_bounds(kEngTrace); rpm_trace_.configure(0.0f, 11000.0f);
-    hours_.set_bounds(kEngHours.inset(7)); hours_.configure("ENG HOURS", "h", 1, 3);
-    tps_.set_bounds(kEngTps.inset(7)); tps_.configure("THROTTLE", "%", 0, 3);
-    tps_bar_.set_bounds(kEngTpsBar);
-    tps_bar_.configure(color::kGood, color::kGood, 2.0f);
-    volts_.set_bounds(kEngVolts.inset(7)); volts_.configure("BATTERY", "V", 1, 3);
+    ValueBox* grid[8] = {&ecu_rpm_, &tps_, &idle_sd_, &eng_, &air_, &map_, &volts_, &inj_};
+    for (int i = 0; i < 8; ++i) grid[i]->set_bounds(cell(i).inset(7));
+    tps_.configure("THROTTLE", "%", 0, 3);
+    idle_sd_.configure("IDLE +/-", "rpm", 0, 3);
+    eng_.configure("ENGINE", "", 0, 3);
+    air_.configure("INTAKE", "", 0, 3);
+    map_.configure("MAP", "kPa", 0, 3);
+    volts_.configure("ECU BATT", "V", 1, 3);
+    inj_.configure("INJ RAW", "", 0, 3);
+    ecu_rpm_.configure("ECU RPM", "", 0, 3);
+    hours_.configure("ENG HOURS", "h", 1, 3);
 
-    list_[0] = &ecu_;     list_[1] = &rpm_;      list_[2] = &rpm_trace_;
-    list_[3] = &hours_;
-    list_[4] = &tps_;     list_[5] = &tps_bar_;  list_[6] = &volts_;
+    list_[0] = &ecu_;  list_[1] = &rpm_;  list_[2] = &rpm_trace_;  list_[3] = &hours_;
+    for (int i = 0; i < 8; ++i) list_[4 + i] = grid[i];
 }
 
 void EngineScreen::update(const Frame& f) {
     // The ECU comes by radio from the K-line adapter (§10.1), which most
-    // of the time is not there, or is there with the key off. This line
-    // says which, and carries what the ECU has that no tile does.
-    char ecu[48];
-    if (f.engine.ecu_online) {
-        const char* unit = "";
-        const float eng = u::temp_for_display(f.engine.engine_c, units(), &unit);
-        const float air = u::temp_for_display(f.engine.intake_c, units(), &unit);
-        std::snprintf(ecu, sizeof ecu, "ECU  engine %.0f %s  air %.0f %s  %.0f kPa", eng, unit,
-                      air, unit, f.engine.map_kpa);
-    } else {
-        std::snprintf(ecu, sizeof ecu, "%s", f.engine.ecu_adapter
-                          ? "ECU SILENT  -  adapter heard, no data"
-                          : "ECU OFFLINE  -  no adapter (CONFIG -> ECU)");
-    }
-    ecu_.configure(ecu, f.engine.ecu_online ? color::kGood : color::kDim, 1, Align::Left);
+    // of the time is not there, or is there with the key off.
+    const bool on = f.engine.ecu_online;
+    ecu_.configure(on ? "ECU  live from the K-line adapter"
+                      : f.engine.ecu_adapter ? "ECU SILENT  -  adapter heard, no data"
+                                             : "ECU OFFLINE  -  no adapter (CONFIG -> ECU)",
+                   on ? color::kGood : color::kDim, 1, Align::Left);
 
-    // RPM comes from the inductive pickup, not the ECU, and stays available
-    // whatever the adapter is doing.
+    // The rpm in use: the pickup's, or the ECU's while the pickup reads 0
+    // (core::ecu::RpmPick). The label says which.
+    rpm_.configure(f.engine.rpm_from_ecu ? "RPM (ECU)" : "RPM", "", 0, 4);
     const bool have_rpm = f.engine.rpm > 0.0f || f.engine.neutral;
     rpm_.set(u::rpm_for_display(f.engine.rpm), have_rpm);
     // 10 Hz, not every frame: 64 points is then ~6 s of history rather than
-    // one, and the 250x80 trace is sent a tenth as often.
+    // one, and the trace is sent a tenth as often.
     if (have_rpm && f.t_ms - rpm_trace_ms_ >= kRpmTraceMs) {
         rpm_trace_ms_ = f.t_ms;
         rpm_trace_.push(f.engine.rpm);
     }
+    ecu_rpm_.set(u::rpm_for_display(f.engine.ecu_rpm), on);
 
+    const char* unit = "";
+    tps_.set(f.engine.tps_pct, on);
+    // How much the idle wanders (core::ecu): rpm std dev over ~3 s of idle.
+    idle_sd_.set(f.engine.idle_sd_rpm, on && f.engine.idle_sd_rpm >= 0.0f);
+    eng_.set(u::temp_for_display(f.engine.engine_c, units(), &unit), on);
+    eng_.set_unit(unit);
+    air_.set(u::temp_for_display(f.engine.intake_c, units(), &unit), on);
+    air_.set_unit(unit);
+    map_.set(f.engine.map_kpa, on);
+    volts_.set(f.engine.ecu_batt_v, on);
+    inj_.set(static_cast<float>(f.engine.inj_raw), on);
     hours_.set(f.trip.eng_hours, true);
-
-    tps_.set(f.engine.tps_pct, f.engine.ecu_online);
-    tps_bar_.set(f.engine.tps_pct / 100.0f, f.engine.ecu_online);
-
-    volts_.set(f.elec.vbat, f.elec.vbat > 0.0f);
 }
 
 void EngineScreen::draw_background(Canvas& c) {
-    for (const Rect& r : {kEngRpm, kEngHours, kEngTps, kEngVolts}) {
-        c.draw_round_rect(r, chrome::kRadius, theme::rule);
-    }
+    c.draw_round_rect(kEngRpm, chrome::kRadius, theme::rule);
+    c.draw_round_rect(kEngHours, chrome::kRadius, theme::rule);
+    for (int i = 0; i < 8; ++i) c.draw_round_rect(cell(i), chrome::kRadius, theme::rule);
 }
 
-WidgetList EngineScreen::widgets() { return WidgetList{list_, 7}; }
+WidgetList EngineScreen::widgets() { return WidgetList{list_, 12}; }
 
 // --- AttitudeScreen -----------------------------------------------------
 namespace {

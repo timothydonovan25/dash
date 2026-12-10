@@ -18,6 +18,7 @@ namespace hal {
 struct EngineData {
     float rpm       = 0.0f;
     float tps_pct   = 0.0f;
+    float idle_sd_rpm = -1.0f;  // idle variability (core::ecu); -1 none
     float batt_v    = 0.0f;
     bool  mil       = false;    // check-engine lamp
     float engine_c  = 0.0f;     // the ECU's engine temperature sensor

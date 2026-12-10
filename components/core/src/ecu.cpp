@@ -1,5 +1,7 @@
 #include "core/ecu/ecu.hpp"
 
+#include <cmath>
+
 #include <cstring>
 
 namespace core::ecu {
@@ -49,6 +51,21 @@ bool decode_live(const uint8_t* b, size_t n, Reading& out) {
     return true;
 }
 
+float RpmPick::pick(float tach_rpm, bool ecu_fresh, float ecu_rpm, uint32_t now_ms) {
+    from_ecu_ = false;
+    if (tach_rpm > 0.0f) {
+        zero_ = false;
+        return tach_rpm;
+    }
+    if (!zero_) {
+        zero_ = true;
+        zero_since_ms_ = now_ms;
+    }
+    from_ecu_ = now_ms - zero_since_ms_ >= kTachDeadMs && ecu_fresh &&
+                ecu_rpm >= kEcuRpmMin && ecu_rpm <= kEcuRpmMax;
+    return from_ecu_ ? ecu_rpm : tach_rpm;
+}
+
 bool adapter_online(const Snapshot& s, uint32_t now_ms) {
     return s.heard && now_ms - s.heard_ms <= kStaleMs;
 }
@@ -92,6 +109,25 @@ bool Link::feed(const uint8_t addr[kAddrLen], const uint8_t* p, size_t n, uint32
         float sum = 0.0f;
         for (uint8_t i = 0; i < map_n_; ++i) sum += map_[i];
         s_.reading.map_kpa = sum / map_n_;
+        // Idle variability over the idle readings in a row; anything else,
+        // or a gap, starts it again.
+        const Reading& r = s_.reading;
+        const bool idle = r.tps_pct <= kIdleTpsPct && r.rpm >= kEcuRpmMin && r.rpm <= kIdleRpmMax;
+        if (!idle || !fresh) idle_n_ = idle_i_ = 0;
+        s_.reading.idle_sd_rpm = -1.0f;
+        if (idle) {
+            idle_[idle_i_] = r.rpm;
+            idle_i_ = static_cast<uint8_t>((idle_i_ + 1) % kIdleN);
+            if (idle_n_ < kIdleN) ++idle_n_;
+            if (idle_n_ >= kIdleMinN) {
+                float mean = 0.0f;
+                for (uint8_t i = 0; i < idle_n_; ++i) mean += idle_[i];
+                mean /= idle_n_;
+                float var = 0.0f;
+                for (uint8_t i = 0; i < idle_n_; ++i) var += (idle_[i] - mean) * (idle_[i] - mean);
+                s_.reading.idle_sd_rpm = std::sqrt(var / idle_n_);
+            }
+        }
         s_.have = true;
         s_.reading_ms = now_ms;
     }

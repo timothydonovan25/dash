@@ -26,10 +26,17 @@ struct Engine {
     float tps_pct    = 0.0f;
     bool  ecu_online = false;
     bool  ecu_adapter = false;
+    // `rpm` is the ECU's (core::ecu::RpmPick): the pickup has read 0 for 2 s.
+    bool  rpm_from_ecu = false;
     float engine_c   = 0.0f;
     float intake_c   = 0.0f;
     float map_kpa    = 0.0f;
     uint16_t inj_raw = 0;       // injector pulse, scale not known
+    // The ECU's own readings, for STAT -> ENGINE. `rpm` above stays the
+    // pickup's: it drives the shift lamps and needs no radio.
+    float ecu_rpm    = 0.0f;
+    float idle_sd_rpm = -1.0f;  // idle variability, rpm std dev; -1 none
+    float ecu_batt_v = 0.0f;
 
     // The lamp pattern `ctrl` just sent to the PCA9955B, and whether it is
     // over the limit. Published rather than recomputed by the screen: the

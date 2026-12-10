@@ -563,6 +563,10 @@ const FieldDef kFields[] = {
     {522, "gnss.sats_view", "IN VIEW", "", "", Type::Int, Quantity::Plain, 0, static_cast<int8_t>(core::state::Dev::Gnss), nullptr, [](const Frame& f) { return num(static_cast<double>(f.gnss.sats_view)); }},
     {523, "gnss.snr_best", "GPS SIGNAL", "dB-Hz", "", Type::Int, Quantity::Plain, 0, static_cast<int8_t>(core::state::Dev::Gnss), nullptr, [](const Frame& f) { return num(static_cast<double>(f.gnss.snr_best)); }},
     {524, "gnss.snr_top4", "GPS SIG 4", "dB-Hz", "", Type::Int, Quantity::Plain, 0, static_cast<int8_t>(core::state::Dev::Gnss), nullptr, [](const Frame& f) { return num(static_cast<double>(f.gnss.snr_top4)); }},
+    {525, "engine.ecu_rpm", "ECU", "rpm", "", Type::Num, Quantity::Rpm, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.engine.ecu_rpm)); }},
+    {527, "engine.ecu_batt_v", "ECU BATT", "V", "", Type::Num, Quantity::Plain, 1, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.engine.ecu_batt_v)); }},
+    {528, "engine.rpm_from_ecu", "RPM FROM ECU", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.engine.rpm_from_ecu); }},
+    {529, "engine.idle_sd_rpm", "IDLE SD", "rpm", "", Type::Num, Quantity::Rpm, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.engine.idle_sd_rpm)); }},
 };
 }  // namespace
 

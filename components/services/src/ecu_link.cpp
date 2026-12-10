@@ -43,6 +43,7 @@ bool EspNowEngine::read(hal::EngineData& out) {
     if (!core::ecu::reading(snap_.get(), r, clock_.now_ms())) return false;
     out.rpm = r.rpm;
     out.tps_pct = r.tps_pct;
+    out.idle_sd_rpm = r.idle_sd_rpm;
     out.batt_v = r.batt_v;
     out.engine_c = r.engine_c;
     out.intake_c = r.intake_c;
