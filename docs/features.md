@@ -544,6 +544,8 @@ Forget track, Reset to base, Reset trip A, Forget phone, Test crash) show
 "E again" on the first E and run on the second; any other button cancels.
 CONFIG → Shift → **Test lamps** runs the start-up sweep on the lamps once
 (`Deps::lamp_test_req`, `logic` to `ctrl`); it stops when the wheels turn.
+It takes **Test time** (2.24.12, key 0x030B, 1–20 s, default 1 s), up and
+back; the start-up sweep keeps Startup → Sweep time.
 
 **Start where you left off (2.12).** The mode and screen showing are saved
 (`hal::kKeyUiPlace`, by `keeper` while still) and the dash starts on them.
@@ -622,8 +624,8 @@ holds at its peak for 0.7 s. CONFIG → Display → Slip bar turns it off.
   writes a fade change on its 2 ms tick; an edge wake writes it only with
   a lamp change, so the 3 ms tach-to-lamp path is unchanged.
 - Settings: **First lamp** rpm, **Span**, **Hysteresis**, **Flash above**
-  rpm, lamp **Brightness**, and **Peak hold** (how long the top pattern is
-  held).
+  rpm, lamp **Brightness**, **Peak hold** (how long the top pattern is
+  held), and **Test time** (how long Test lamps takes, 1–20 s).
 - **Lead time** (0–300 ms, off by default). The lamps show where the rpm
   will be, from the slope, less a noise floor.
 - **Latency.** The tach ISR wakes `ctrl` on every edge, so the lamps are

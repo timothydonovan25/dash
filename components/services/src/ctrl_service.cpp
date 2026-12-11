@@ -197,7 +197,9 @@ void ctrl_task(void* arg) {
             if (first != 0) {
                 core::sweep::Config wc;
                 wc.enabled = test_start != 0 || d.settings->gauge_sweep;
-                wc.duration_ms = d.settings->sweep_ms;
+                // A lamp test takes its own time (CONFIG -> Shift -> Test time).
+                wc.duration_ms = test_start != 0 ? d.settings->lamp_test_s * 1000u
+                                                 : d.settings->sweep_ms;
                 wc.peak_rpm = d.settings->shift_flash_rpm;
                 const float road = front.mph() > rear.mph() ? front.mph() : rear.mph();
                 const float sw = core::sweep::lamp_rpm(now - first, road, wc);

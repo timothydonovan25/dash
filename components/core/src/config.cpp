@@ -112,8 +112,10 @@ const ConfigItem kItems[] = {
     num(0x0307, "Lead time",   "Shift", Kind::Int,    0,   300,  10, "ms",  FIELD(shift_lead_ms)),
     num(0x0308, "Peak hold",   "Shift", Kind::Int,    0,  5000, 250, "ms",  FIELD(shift_peak_hold_ms)),
     num(0x0309, "Tach smooth", "Shift", Kind::Int,    0,    50,   1, "ms",  FIELD(tach_smooth_ms)),
-    // The lamps run the start-up sweep once, to see them without revving.
-    // `ctrl` stops it the moment the wheels turn, as it does the sweep.
+    // The lamps run the start-up sweep once, to see them without revving,
+    // taking Test time. `ctrl` stops it the moment the wheels turn, as it
+    // does the sweep.
+    num(0x030B, "Test time",   "Shift", Kind::Int,    1,    20,   1, "s",   FIELD(lamp_test_s)),
     action(0x030A, "Test lamps",  "Shift", state::CommandId::ShiftLampTest),
 
     // Lap timer

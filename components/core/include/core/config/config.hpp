@@ -165,6 +165,9 @@ struct Settings {
     // How long the rpm before a shift stays marked on the tachs and on one
     // shift lamp (core::shift::PeakHold). 0 turns the mark off.
     uint16_t shift_peak_hold_ms = 500;
+    // How long CONFIG -> Shift -> Test lamps takes to sweep up and back.
+    // The start-up sweep keeps its own time, sweep_ms.
+    uint8_t  lamp_test_s = 1;
     // How much the screens' rpm is smoothed, a time constant
     // (core::tach::Config::tau_ms). Short on purpose: quick and a little
     // noisy rather than calm and late. 0 is the raw reading. The lamps
