@@ -493,8 +493,10 @@ void start_render(Deps& d, CommandQueue& q) {
     // the shift lights cannot, and they are on the other core.
     // 8 kB for the task itself plus the App that lives on its stack, and
     // the Frame's NAV part (a local too), which came after the 8 kB was set.
+    // +4 kB: DIAG's Doom row lists games/ on this stack (opendir through
+    // FATFS and the SD host), and booting onto DIAG overflowed it by 8 B.
     xTaskCreatePinnedToCore(render_task, "render",
-                            8192 + sizeof(ui::App) + sizeof(core::state::Nav),
+                            12288 + sizeof(ui::App) + sizeof(core::state::Nav),
                             &g_render_arg, 6, nullptr, 1);
 }
 

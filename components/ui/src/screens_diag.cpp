@@ -150,7 +150,14 @@ void SensorsScreen::enter(Canvas&) {
 
 void SensorsScreen::update(const Frame& f) {
     for (uint8_t i = 0; i < kDevCount; ++i) {
-        dots_[i].set(f.health[static_cast<Dev>(i)].state);
+        core::state::DevState st = f.health[static_cast<Dev>(i)].state;
+        // Nothing reports the ECU's health; the radio link's flags say it, as
+        // on STAT. Decided before set(): two sets a frame repainted it every frame.
+        if (static_cast<Dev>(i) == Dev::Ecu) {
+            if (f.engine.ecu_online) st = core::state::DevState::Ok;
+            else if (f.engine.ecu_adapter) st = core::state::DevState::Degraded;
+        }
+        dots_[i].set(st);
     }
 }
 
