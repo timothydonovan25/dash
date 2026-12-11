@@ -41,9 +41,12 @@ python3 tools/pod_keys.py [-p /dev/ttyACMn]
 
 On a terminal that reports key releases (kitty, or another with the kitty
 keyboard protocol), keys 1–5 *are* A–E, held while held, sent as `hold`
-lines, so debounce, long presses and Doom all work. Anywhere else it sends
-decoded presses: 1–5 short, shift+1–5 long; debounce and hold timing are not
-exercised. q quits. The board's log scrolls alongside.
+lines, so debounce, long presses and Doom all work. Anywhere else a key is
+held while it autorepeats and for 0.65 s after (`REPEAT_GAP_S`), still as
+`hold` lines: Doom plays, but a tap lasts ~0.7 s and a two-key combo drops
+its first key (only the last key repeats). A board that resets or is
+unplugged prints `board lost`, then `board connected` on whatever port it
+comes back as. q quits. The board's log scrolls alongside.
 
 To flash without quitting it, pause it: `SIGUSR1` sends `hold 0` and lets go
 of the port, `SIGUSR2` reopens it (re-finding the board's port unless `-p`

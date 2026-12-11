@@ -10,11 +10,11 @@ once, sent as `hold <mask>` lines. The firmware debounces and decodes them
 like the pod's (a long press is holding the key), and Doom plays from them:
 1 forward, 2 back, 3 left, 4 right, 5 fire/yes, 1+2 menu, 3+4 use.
 
-Anywhere else, presses arrive already decoded (`btn X` / `long X`), the
-firmware's debounce and hold timing are not exercised, and Doom cannot be
-played:
-1 2 3 4 5   short press of A..E
-! @ # $ %   (shift+1..5) long press
+Anywhere else the terminal sends presses but no releases, so a key counts
+as held while its autorepeat keeps coming and for REPEAT_GAP_S after, still
+sent as `hold <mask>` (shift+1..5 work the same). Doom plays, but a tap
+holds for REPEAT_GAP_S, and only the last key pressed repeats, so 1+2 and
+3+4 drop the first key after REPEAT_GAP_S.
 
 --screen SECS also asks for the screen every SECS seconds and keeps it in
 --shot (screen.png): the buttons and what they did, on one port
@@ -25,6 +25,9 @@ takes it back (the board's new port, unless -p), keys and log resume:
     kill -USR1 $(cat $XDG_RUNTIME_DIR/pod_keys.pid); python3 tools/flash_dev.py
     kill -USR2 $(cat $XDG_RUNTIME_DIR/pod_keys.pid)
 (not pkill -f, which also signals, and kills, any shell whose command line names it)
+
+A board that resets or is unplugged prints "board lost", then "board
+connected" when it is back (on whatever ttyACM it comes back as, unless -p).
 
 q / Ctrl-C quits. Prints the board's log alongside. Opens the port without
 resetting the board (RTS is lowered before DTR). `hold` is the bike's
@@ -55,6 +58,9 @@ KITTY_OFF = "\x1b[<u\x1b[?1004l"
 # CSI key[:alts] [; mods[:event]] [; text] u, and focus in/out.
 KEY = re.compile(rb"\x1b\[(\d+)(?::[\d:]*)?(?:;(\d*)(?::(\d+))?)?(?:;[\d:]*)?u|\x1b\[([IO])")
 RESEND_S = 0.25     # while held; the firmware lets go after 1 s of silence
+# shortcut: KDE's default autorepeat delay is 600 ms; a longer one in the
+# system settings needs this raised, or a held key flickers off once.
+REPEAT_GAP_S = 0.65
 
 
 def kitty_supported(fd):
@@ -106,6 +112,33 @@ def held_keys(fd, tx):
             send()
 
 
+def repeat_mask(down, now):
+    """The buttons held: each key's last press or repeat at most REPEAT_GAP_S ago."""
+    return sum(1 << i for i, t in enumerate(down) if now - t < REPEAT_GAP_S)
+
+
+def repeat_keys(fd, tx):
+    """Keys 1-5 (or shift+1-5) without releases: held while they autorepeat."""
+    down = [-1e9] * 5
+    sent = None
+    while True:
+        wait = RESEND_S if sent else None       # idle with nothing held: just wait
+        if select.select([fd], [], [], wait)[0]:
+            for k in os.read(fd, 256).decode("latin-1"):
+                if k in ("q", "\x03", "\x04"):
+                    return
+                i = SHORT.find(k) if k in SHORT else LONG.find(k)
+                if i >= 0:
+                    down[i] = time.monotonic()
+        mask = repeat_mask(down, time.monotonic())
+        if mask != sent or mask:                # every change, and refreshed while held
+            tx(f"hold {mask}\n")
+            sent = mask
+
+
+assert repeat_mask([0, 0.5, -1e9, 0, 0], 1.0) == 0b10   # only B within the gap
+
+
 # USB serials of Espressif boards that are not a dash; the same list as
 # NOT_DASH in build.sh. shortcut: a fixed list, add a new board's serial here.
 NOT_DASH = ("D4:05:92:B6:50:B0",)   # K-line adapter (kline-adapter/test_fw)
@@ -147,15 +180,26 @@ def main():
 
     open_port()
     paused = threading.Event()
+    lost = threading.Event()        # the board reset or was unplugged; echo() reconnects
+
+    def say(msg):
+        sys.stdout.write(f"\r\n[pod_keys: {msg}]\r\n")
+        sys.stdout.flush()
+
+    def lose():
+        if paused.is_set() or lost.is_set():
+            return
+        lost.set()
+        s.close()
+        say(f"board lost ({a.port})")
 
     def tx(line):
-        if paused.is_set():
-            return                  # keys pressed while paused go nowhere
+        if paused.is_set() or lost.is_set():
+            return                  # keys pressed while paused or lost go nowhere
         try:
             s.write(line.encode())
         except (serial.SerialException, OSError, TypeError):
-            if not paused.is_set():     # closed under us by pause() is fine
-                raise
+            lose()                  # a no-op if pause() closed it under us
 
     def pause(*_):
         if paused.is_set():
@@ -184,6 +228,7 @@ def main():
                     sys.stdout.flush()
                     return
                 time.sleep(0.5)
+        lost.clear()
         paused.clear()
         sys.stdout.write(f"\r\n[pod_keys: back on {a.port}]\r\n")
         sys.stdout.flush()
@@ -206,12 +251,27 @@ def main():
             if paused.is_set():
                 time.sleep(0.1)
                 continue
+            if lost.is_set():
+                # it re-enumerates, maybe as another ttyACM: look again each try
+                a.port = fixed or find_port()
+                try:
+                    open_port()
+                except (serial.SerialException, OSError):
+                    s.close()
+                    time.sleep(0.5)
+                    continue
+                if paused.is_set():     # SIGUSR1 arrived meanwhile: let it go
+                    s.close()
+                    continue
+                lost.clear()
+                buf = b""
+                say(f"board connected ({a.port})")
+                continue
             try:
                 d = s.read(4096)
             except (serial.SerialException, OSError, TypeError):
-                if paused.is_set():
-                    continue
-                return
+                lose()
+                continue
             if not d:
                 continue
             if scr is None:
@@ -234,10 +294,7 @@ def main():
 
     def ask():
         while True:
-            try:
-                tx("screen\n")
-            except (serial.SerialException, OSError, TypeError):
-                return
+            tx("screen\n")         # dropped while lost; resumes on reconnect
             time.sleep(a.screen)
 
     threading.Thread(target=echo, daemon=True).start()
@@ -247,31 +304,21 @@ def main():
     old = termios.tcgetattr(fd)
     tty.setraw(fd)
     try:
-        if kitty_supported(fd):
+        kitty = kitty_supported(fd)
+        if kitty:
             print(f"{a.port}: 1-5 are A-E, held as long as you hold them; q quits\r")
             sys.stdout.write(KITTY_ON)
             sys.stdout.flush()
-            try:
-                held_keys(fd, tx)
-            finally:
-                # The terminal first: a port gone mid-session raises on the
-                # write, and left the shell typing escape codes.
+        else:
+            print(f"{a.port}: 1-5 are A-E, held while they autorepeat (no kitty protocol); q quits\r")
+        try:
+            (held_keys if kitty else repeat_keys)(fd, tx)
+        finally:
+            if kitty:
+                # The terminal first, so it is never left typing escape codes.
                 sys.stdout.write(KITTY_OFF)
                 sys.stdout.flush()
-                try:
-                    tx("hold 0\n")
-                except (serial.SerialException, OSError):
-                    pass
-            return
-        print(f"{a.port}: 1-5 short, shift+1-5 long, q quits\r")
-        while True:
-            k = sys.stdin.read(1)
-            if not k or k in ("q", "\x03", "\x04"):   # "" is EOF, and "" in SHORT is True
-                break
-            if k in SHORT:
-                tx(f"btn {'ABCDE'[SHORT.index(k)]}\n")
-            elif k in LONG:
-                tx(f"long {'ABCDE'[LONG.index(k)]}\n")
+            tx("hold 0\n")
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
         s.close()

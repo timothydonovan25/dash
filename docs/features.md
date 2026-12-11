@@ -1308,9 +1308,9 @@ ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
   ("error") and gives the panel back.
 - **Buttons are raw held state** (`Deps::buttons_held`, the pod before
   debounce, ORed with the console's `hold <mask>`): A/B forward/back, C/D
-  turn, E fire/select/yes, A+B menu, C+D use. `pod_keys.py` plays it only on
-  a terminal that reports key releases (kitty protocol); elsewhere it sends
-  decoded presses, which Doom never sees (`docs/console.md`).
+  turn, E fire/select/yes, A+B menu, C+D use. `pod_keys.py` always sends
+  `hold`; without the kitty protocol a key is held while it autorepeats, so
+  taps run long and combos drop a key (`docs/console.md`).
 - The WAD is the first `.wad` in `games/` on the card, uploaded from the
   Wi-Fi page's Games section (`Deps::games`, `core::wifi::valid_game_name`).
 - **Memory.** The big arrays are in PSRAM by `DG_EXTRAM` (IDF v6.0.2's
