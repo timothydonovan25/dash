@@ -330,6 +330,10 @@ off) keeps routes off roads posted over it; off allows interstates. See
 - E goes. Hold E on a waypoint row drops that waypoint here.
 
 **Guidance:**
+- Only the cues kept (turns and name changes) take room: a straight-on
+  junction is marked on its point (2.24.14; a raw cue per road had filled
+  the 1024 and lost the last 47 km of turns into Little Rock). A route
+  whose cues still do not fit fails as too long, not cut short.
 - A turn arrow, the distance to the turn and the road's name, the posted
   limit (held 2 s on a change, so it does not flicker at junctions), and
   the distance and minutes left. CRUISE → SPEED shows the limit too, under
@@ -534,7 +538,9 @@ DIAG → Update's armed row says `E again?` and an available one `Ready`.
 **Settings have one writer at run time, `logic`.** The CONFIG screen, the
 Wi-Fi page and IMU's Calibrate level all post `ConfigSet` commands. A task
 that keeps its own copy compares and re-reads. `keeper` saves settings to
-NVS, and only while the bike is still (§28). §34 lists every item.
+NVS, and only while the bike is still (§28). §34 lists every item. It
+compares against what NVS holds, so a change made before the first stop
+after a reboot is saved too (2.24.14).
 
 **Editing (2.12).** One E flips an On/Off item; numbers and choices still
 take E, C/D, E. A long E puts any item back to its default
@@ -673,6 +679,9 @@ revolution and smoothing (ms) are under CONFIG → Wheels.
   speed (a wheelie, a locked front, a dying sensor). Then the fused speed,
   then the rear wheel, then GPS. Gear estimation and gear calibration use
   the same figure.
+- **A (re)start** (boot, a gap, or every source rejected) begins at GPS if
+  it has a fix, else at the faster wheel (2.24.14). Starting at the front
+  left a dead front wheel's 0 agreed with for good: 0 mph at 40.
 - `tools/replay` runs the same filter over a log or a synthetic ride (§30).
 
 ---
@@ -825,7 +834,9 @@ window, as battery volts: VIN plus CONFIG → Battery → Trim (default
 +0.35 V, the input diode's drop).
 - **Rest voltage** is read once per key-on, after the fuel pump's prime and
   never after a ride, since surface charge reads full.
-- **Crank dip** comes from the minimum.
+- **Crank dip** comes from the minimum. A sag below the bike/USB line
+  (8 V) once on the bike supply, above 5 V and under 3 s, is a crank, not
+  USB, so a battery that weak reads weak (2.24.14).
 - **Charging voltage** comes from the mean.
 - **Verdict:** good, weak, not charging, or overcharging. It feeds the
   battery alerts and DIAG → POWER. `power` owns the `battery` slot;
@@ -882,10 +893,12 @@ VIN sense tells them apart, and `ctrl` caps lamp duty on USB.
 - **CSV, with columns named for RaceRender**, so one file is both the
   blackbox and a video overlay source:
   `Time,Latitude,Longitude,MPH,RPM,X,Y,Lap,Heading,Gear,Lean,Pitch,GVert,LapTime,Sats,Flags,FrontMPH,RearMPH,GpsMPH,HDOP,GpsUtc,FusedMPH,FusedSigma,AltFt,HR,NavTurnFt,NavDestMi,LimitMPH,Volts,ShiftLamps,SlipPct,ThrottlePct,MapKpa,EngineTempF,IntakeTempF,InjRaw,FrontPsi,RearPsi`
-  (`core/src/log.cpp`). `Time` is in seconds, X is longitudinal g and Y is
+  (`core/src/log.cpp`). `Time` is in seconds, exact to the millisecond
+  (2.24.14: a float lost it after 2.3 h), X is longitudinal g and Y is
   lateral g. `Volts` is the battery (0: no reading), `ShiftLamps` how many
   lamps are lit (0–8), `SlipPct` wheel slip against road speed: + the rear
-  spinning, − a wheel locking (2.14). **Rules for a new column** (CLAUDE.md, *Logging is for
+  spinning, − a wheel locking (2.14). `GpsMPH` and `AltFt` are 0 without
+  a fix (2.24.14). **Rules for a new column** (CLAUDE.md, *Logging is for
   RaceRender*): append it at the end, name it with its unit, never rename or
   move one, and write a missing reading as 0, never the last value held.
 - **Lap tags** (`# Lap 0: 00:02:43.08`) come from the lap timer's own
@@ -977,7 +990,9 @@ response): check the C6's antenna. The watch has run on the demo.
 - **Security** (`core/ble/`). The phone must bond, and Feed needs an
   encrypted link. The first phone bonds freely, after that only in
   CONFIG → Phone → **Pairing mode**'s window. **Forget phone** clears all
-  bonds. A link that is not encrypted within 30 s is dropped.
+  bonds. A link that is not encrypted within 30 s is dropped. A Feed line
+  counts only from the accepted phone's encrypted link, not from a refused
+  one waiting to be dropped (2.24.14).
 - **Notifications** (tag `N`, 1.32). Calls, missed calls and messages from
   the phone app's `NotifListener` show as a toast and on CRUISE → PHONE.
   CONFIG → Phone → Notifications and → Text moving control them. The app's
@@ -1049,7 +1064,8 @@ real crash or a real ride.
   car seat has neither. No IMU, no crash.
 - **Then a 30 s countdown** in the alert box over every screen, "CRASH? SOS
   IN 27s", ahead of any alert. **Any button cancels it** and nothing is
-  sent. Riding off (10 mph) cancels it too.
+  sent. Riding off (10 mph) cancels it too; after the SOS went, riding
+  off or turning Crash SOS off is an "I'm OK" (2.24.14).
 - **Then the SOS.** `ble` sends `X` on Ctrl with the last fix it saw
   (radio-and-updates §11.1), every 15 s until the phone answers `K`. The box
   shows SOS SENDING / SOS TEXTED / SOS OFF ON PHONE / SOS FAILED, RETRY /
@@ -1109,7 +1125,8 @@ nothing has joined it or uploaded. `radio-and-updates.md` §11.7.1.
   - **Upload firmware.** A `dash-*.bin` goes to the dev slot through
     `Deps::ota_stream` to `ota`, with the same checks as the card. An image
     built for the other board (demo vs bike) is refused. Nothing on the
-    network can boot an image.
+    network can boot an image. A sender silent for 30 s ends the upload
+    (2.24.14: it held the server, and the hotspot, on for good).
   - **Ride logs.** Download and delete, with only names the policy allows.
     **GPX export** is converted in the page's JavaScript.
   - **Lap analysis** (1.30). In-browser analysis of a log: each lap's time,
