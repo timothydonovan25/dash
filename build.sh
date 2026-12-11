@@ -183,9 +183,9 @@ bump_version() {
     local cur feat major minor next new full
     cur="$(awk '$1 == "version" {print $2}' firmware.txt)"
     feat="$(sed -n 's/^feature[[:space:]]\+//p' firmware.txt)"
-    [[ "$cur" =~ ^([0-9]+)\.([0-9]+)$ ]] || die "firmware.txt: can't parse version '$cur'"
-    major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"
-    next="$major.$((minor + 1))"
+    # 2.24 -> 2.25, 2.24.4 -> 2.24.5: the last number goes up.
+    [[ "$cur" =~ ^([0-9]+(\.[0-9]+)*\.)?([0-9]+)$ ]] || die "firmware.txt: can't parse version '$cur'"
+    next="${BASH_REMATCH[1]}$((BASH_REMATCH[3] + 1))"
 
     if [[ ! -t 0 ]]; then
         say "Not a terminal: building $cur ($feat) without a bump"
