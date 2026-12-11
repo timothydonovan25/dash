@@ -97,6 +97,12 @@ void ctrl_task(void* arg) {
     // They differ only after a failed write, which is retried, not forgotten.
     uint8_t prev_mask = 0;
     uint8_t lit_mask = 0;
+    // The one lamp fading in (core::shift::fade), decided with the mask;
+    // `lit_fade` is what the driver has acknowledged. The tick writes a
+    // change in it, quantised to 32 steps; an edge wake writes it only
+    // along with a mask change.
+    core::shift::Fade fade;
+    core::shift::Fade lit_fade;
     uint8_t last_master = 0xFF;      // nothing valid yet, so the first pass writes
     uint8_t backlight_sent = 0xFF;   // likewise
     // The LED driver's own fault flags, as of the last once-a-second read.
@@ -203,12 +209,20 @@ void ctrl_task(void* arg) {
         }
         const uint8_t m = core::shift::pattern(lamp_rpm, sc, prev_mask);
         prev_mask = m;   // the hysteresis is the pattern's alone
+        // Not while they blink over the limit: all on or all off then.
+        fade = core::shift::over_limit(lamp_rpm, sc) ? core::shift::Fade{}
+                                                     : core::shift::fade(lamp_rpm, sc, m);
+        fade.level = static_cast<uint8_t>(fade.level & 0xF8);
+        if (fade.level == 0) fade.bit = 0;
         // Dark while the supply is failing. `power` blanked the lamps
         // directly, but the duty this task holds is still the bright one
         // until its tick sends master 0, so an edge wake in between (a dip
         // with the engine running) relit them on the rail holding the board
         // up. The mask going to 0 here covers both paths.
-        if (d.power_fail.load(std::memory_order_relaxed)) return 0;
+        if (d.power_fail.load(std::memory_order_relaxed)) {
+            fade = {};
+            return 0;
+        }
         return flasher.apply(static_cast<uint8_t>(m | hold_bits),
                              core::shift::over_limit(lamp_rpm, sc), now, sc);
     };
@@ -280,6 +294,7 @@ void ctrl_task(void* arg) {
             if (hal::ok(is)) {
                 // init() leaves every output at zero: send everything again.
                 lit_mask = static_cast<uint8_t>(~mask);
+                lit_fade = {};
                 last_master = 0xFF;
                 backlight_sent = 0xFF;
                 retry_tick = ticks;
@@ -288,10 +303,14 @@ void ctrl_task(void* arg) {
             }
         }
 
-        if (may_try() && (mask != lit_mask || resend)) {
-            const hal::Status ms = d.lamps->set_mask(mask);
-            if (hal::ok(ms)) lit_mask = mask;
-            else failed(ms);
+        if (may_try() && (mask != lit_mask || fade != lit_fade || resend)) {
+            const hal::Status ms = d.lamps->set_mask(mask, fade.bit, fade.level);
+            if (hal::ok(ms)) {
+                lit_mask = mask;
+                lit_fade = fade;
+            } else {
+                failed(ms);
+            }
             wrote = true;
         }
 
@@ -488,7 +507,7 @@ void ctrl_task(void* arg) {
             tach.update(ec.tach_pulses, ec.tach_edge_us, ec.t_us, tach_config());
             const uint8_t em = decide_mask();
             if (em != lit_mask && may_try()) {
-                const hal::Status es = d.lamps->set_mask(em);
+                const hal::Status es = d.lamps->set_mask(em, fade.bit, fade.level);
                 const uint32_t t = d.clock->now_ms();
                 ++tw.lamp_writes;
                 if (!hal::ok(es)) ++tw.lamp_errors;
@@ -498,6 +517,7 @@ void ctrl_task(void* arg) {
                                          esp_timer_get_time() -
                                              static_cast<int64_t>(ec.tach_edge_us));
                     lit_mask = em;
+                    lit_fade = fade;
                     d.health->report_ok(core::state::Dev::LedDriver, t);
                 } else {
                     retry_tick = ticks + kRetryTicks;

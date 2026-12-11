@@ -614,6 +614,13 @@ holds at its peak for 0.7 s. CONFIG → Display → Slip bar turns it off.
 ### 12.2 Shift lamps (`core/shift/`)
 - Eight lamps on PCA9955B OUT0–7. `shift::pattern()` maps rpm to a lamp
   pattern.
+- **Fade-in** (2.24.10, `shift::fade()`). The next dark lamp brightens as
+  the rpm climbs from the lamp below's threshold to its own (lamp 1 from
+  one step under First lamp), and is full when it lights. Only that one
+  lamp is ever part-lit, its duty squared so it brightens evenly to the
+  eye, in 32 steps. Not while the lamps flash over the limit. `ctrl`
+  writes a fade change on its 2 ms tick; an edge wake writes it only with
+  a lamp change, so the 3 ms tach-to-lamp path is unchanged.
 - Settings: **First lamp** rpm, **Span**, **Hysteresis**, **Flash above**
   rpm, lamp **Brightness**, and **Peak hold** (how long the top pattern is
   held).

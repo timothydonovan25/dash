@@ -78,6 +78,20 @@ uint16_t threshold(const Config& c, int lamp);
 // what makes the hysteresis work — pass 0 on the first call.
 uint8_t pattern(uint16_t rpm, const Config& c, uint8_t prev);
 
+// The one lamp fading in. The first lamp `mask` leaves dark brightens as
+// the rpm climbs from the lamp below's threshold to its own (lamp 1 from
+// one step under base_rpm), and is full when pattern() lights it. Only that
+// one lamp is ever part-lit. `level` is its share of the lamps' duty,
+// 0..255, squared so the eye sees it brighten evenly; `bit` is its mask
+// bit, 0 for none (all lit, or not yet started).
+struct Fade {
+    uint8_t bit = 0;
+    uint8_t level = 0;
+    bool operator==(const Fade& o) const { return bit == o.bit && level == o.level; }
+    bool operator!=(const Fade& o) const { return !(*this == o); }
+};
+Fade fade(uint16_t rpm, const Config& c, uint8_t mask);
+
 // The rpm the engine got up to before a shift, held a while after it.
 //
 // It follows the rpm up; when the rpm falls away from it (a shift, a roll

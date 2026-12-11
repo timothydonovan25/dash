@@ -10,6 +10,21 @@ uint16_t threshold(const Config& c, int lamp) {
     return static_cast<uint16_t>(c.base_rpm + step);
 }
 
+Fade fade(uint16_t rpm, const Config& c, uint8_t mask) {
+    int k = 0;
+    while (k < kLampCount && ((mask >> k) & 1u)) ++k;
+    if (k == kLampCount) return {};
+    const int32_t hi = threshold(c, k);
+    const int32_t lo = k > 0 ? threshold(c, k - 1) : hi - (threshold(c, 1) - threshold(c, 0));
+    if (hi <= lo || rpm <= lo) return {};
+    const int32_t f = rpm >= hi ? 255 : (static_cast<int32_t>(rpm) - lo) * 255 / (hi - lo);
+    Fade out;
+    out.level = static_cast<uint8_t>(f * f / 255);
+    if (out.level == 0) return {};
+    out.bit = static_cast<uint8_t>(1u << k);
+    return out;
+}
+
 uint8_t pattern(uint16_t rpm, const Config& c, uint8_t prev) {
     uint8_t mask = 0;
     for (int i = 0; i < kLampCount; ++i) {

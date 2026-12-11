@@ -127,23 +127,27 @@ hal::Status Pca9955b::init() {
     if (!hal::ok(s)) return s;
     mask_ = 0;
     lamp_pwm_ = 0;
+    fade_bit_ = fade_level_ = 0;
     return refresh_config();
 }
 
-hal::Status Pca9955b::set_mask(uint8_t mask) {
+hal::Status Pca9955b::set_mask(uint8_t mask, uint8_t fade_bit, uint8_t fade_level) {
     // One transfer, OUT0..OUT7: 10 bytes, about 0.1 ms at 1 MHz. This is the
     // last link in the 3 ms tach-to-lamp budget.
     mask_ = mask;
+    fade_bit_ = fade_bit;
+    fade_level_ = fade_level;
+    const uint8_t part = static_cast<uint8_t>(lamp_pwm_ * fade_level / 255);
     uint8_t pwm[bsp::kLedLampCount];
     for (int i = 0; i < bsp::kLedLampCount; ++i) {
-        pwm[i] = (mask >> i) & 1u ? lamp_pwm_ : 0;
+        pwm[i] = (mask >> i) & 1u ? lamp_pwm_ : (fade_bit >> i) & 1u ? part : 0;
     }
     return write(static_cast<uint8_t>(kPwm0 + bsp::kLedLamp0), pwm, sizeof pwm);
 }
 
 hal::Status Pca9955b::set_master(uint8_t percent) {
     lamp_pwm_ = duty_of(percent);
-    return set_mask(mask_);
+    return set_mask(mask_, fade_bit_, fade_level_);
 }
 
 hal::Status Pca9955b::blank_lamps() {

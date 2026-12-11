@@ -17,8 +17,10 @@ class IShiftLamps {
 public:
     virtual ~IShiftLamps() = default;
     virtual Status init() = 0;
-    // Bit 0 is lamp 1, straight from core::shift::pattern().
-    virtual Status set_mask(uint8_t mask) = 0;
+    // Bit 0 is lamp 1, straight from core::shift::pattern(). `fade_bit`, if
+    // not in `mask`, is the one lamp part-lit, at `fade_level`/255 of the
+    // duty (core::shift::fade).
+    virtual Status set_mask(uint8_t mask, uint8_t fade_bit = 0, uint8_t fade_level = 0) = 0;
     // 0 turns everything off however the mask is set. This is the only way
     // the lamps are ever lit.
     virtual Status set_master(uint8_t percent) = 0;

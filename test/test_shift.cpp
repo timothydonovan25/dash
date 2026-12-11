@@ -239,5 +239,26 @@ int main() {
         CHECK(f != LedFaults{});
     }
 
+    CASE("one lamp fades in between thresholds");
+    {
+        // base 6000, step 2400/7 = 342: lamp 1 fades in from 5658 to 6000.
+        CHECK(fade(5000, c, 0).bit == 0);
+        CHECK(fade(5658, c, 0).bit == 0);
+        const Fade half = fade(5829, c, 0);
+        CHECK(half.bit == 0x01);
+        CHECK(half.level == 63);                      // (127/255)^2, squared for the eye
+        const Fade lamp2 = fade(6100, c, pattern(6100, c, 0));
+        CHECK(lamp2.bit == 0x02);                     // lamp 1 lit, lamp 2 fading
+        CHECK(lamp2.level == 21);                     // 100/342 of the way, squared
+        CHECK(fade(6341, c, 0x01).level > 240);       // nearly there
+        CHECK(fade(9000, c, 0xFF).bit == 0);          // all lit: nothing to fade
+        CHECK(fade(5950, c, 0x01).bit == 0);          // lamp 1 held on by hysteresis
+        for (uint16_t rpm = 5000; rpm < 9000; rpm += 37) {   // never more than one
+            const Fade f = fade(rpm, c, pattern(rpm, c, 0));
+            CHECK((f.bit & (f.bit - 1)) == 0);
+            CHECK((f.bit & pattern(rpm, c, 0)) == 0);
+        }
+    }
+
     return check::report("shift");
 }

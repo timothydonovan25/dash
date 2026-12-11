@@ -37,7 +37,7 @@ public:
     // Full configuration, every output at zero duty. Adds the device to the
     // bus the first time.
     hal::Status init() override;
-    hal::Status set_mask(uint8_t mask) override;
+    hal::Status set_mask(uint8_t mask, uint8_t fade_bit = 0, uint8_t fade_level = 0) override;
     hal::Status set_master(uint8_t percent) override;
 
     hal::Status set_backlight(uint8_t percent);
@@ -64,6 +64,8 @@ private:
     void*   dev_ = nullptr;   // i2c_master_dev_handle_t
     uint8_t mask_ = 0;
     uint8_t lamp_pwm_ = 0;
+    uint8_t fade_bit_ = 0;
+    uint8_t fade_level_ = 0;
 };
 
 }  // namespace drivers
