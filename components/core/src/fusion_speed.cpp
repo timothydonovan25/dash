@@ -62,14 +62,23 @@ void SpeedFilter::track(uint8_t bit, bool accepted, bool offered, uint32_t now,
     if (now - since >= cfg.suspect_ms) out_.suspect |= bit;
 }
 
+// Where a (re)start begins: GPS if it has a fix, else the faster wheel. A
+// dead or unfitted wheel reads 0 and, once the filter starts there, agrees
+// with it for good: GPS is gated out and nothing calls the wheel suspect
+// (the speedo read 0 at 40 mph). A spinning rear starts high instead, and
+// falls back the moment it grips.
+static float restart_mph(const SpeedInput& in) {
+    if (in.gps_ok) return in.gps_mph;
+    if (in.front_ok && in.rear_ok) return std::fmax(in.front_mph, in.rear_mph);
+    return in.front_ok ? in.front_mph : in.rear_mph;
+}
+
 SpeedOutput SpeedFilter::step(const SpeedInput& in, const SpeedConfig& cfg) {
     const uint32_t now = in.t_ms;
     out_.used = 0;
     out_.rejected = 0;
 
-    // The first measurement anyone offers starts the filter. GPS is the
-    // only source that cannot be lying about a spinning wheel, so it wins
-    // a tie; then the front wheel, which does not spin under power.
+    // The first measurement anyone offers starts the filter (restart_mph).
     if (!started_ || now - last_t_ > cfg.max_dt_ms) {
         const bool any = (in.gps_ok && in.gps_new) || in.front_ok || in.rear_ok;
         if (!any) {
@@ -78,9 +87,7 @@ SpeedOutput SpeedFilter::step(const SpeedInput& in, const SpeedConfig& cfg) {
             out_.valid = false;
             return out_;
         }
-        const float v0 = (in.gps_ok && in.gps_new) ? in.gps_mph
-                       : in.front_ok ? in.front_mph : in.rear_mph;
-        start(v0, 4.0f);
+        start(restart_mph(in), 4.0f);
         last_t_ = now;
         last_fix_t_ = now;
     }
@@ -163,7 +170,7 @@ SpeedOutput SpeedFilter::step(const SpeedInput& in, const SpeedConfig& cfg) {
     }
 
     // Everything offered was rejected for a while: the filter is the one
-    // that is wrong. Restart on GPS if it is there, else the front wheel.
+    // that is wrong. Restart on GPS if it is there, else the faster wheel.
     const uint8_t offered = static_cast<uint8_t>((in.gps_ok ? kSrcGps : 0) |
                                                  (in.front_ok ? kSrcFront : 0) |
                                                  (in.rear_ok ? kSrcRear : 0));
@@ -180,8 +187,7 @@ SpeedOutput SpeedFilter::step(const SpeedInput& in, const SpeedConfig& cfg) {
         wheels_stopped && in.gps_mph > cfg.outvote_gps_mph &&
         in.hdop <= cfg.referee_hdop;
     if (gps_outvoted || (offered && (out_.suspect & offered) == offered)) {
-        const float v0 = in.gps_ok ? in.gps_mph : in.front_ok ? in.front_mph : in.rear_mph;
-        start(v0, 4.0f);
+        start(restart_mph(in), 4.0f);
         for (bool& r : rejecting_) r = false;
         out_.suspect = 0;
         last_fix_t_ = now;

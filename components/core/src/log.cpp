@@ -151,7 +151,13 @@ size_t format_csv(char* buf, size_t n, const Record& r) {
     size_t k = 0;
     // Seconds, not milliseconds. This is the one column RaceRender requires
     // and the one it would silently misread.
-    k = put_num(buf, n, k, static_cast<float>(r.t_ms) / 1000.0f, 3);
+    // Exact: a float second loses the millisecond after about 2.3 h.
+    {
+        char tmp[16];
+        std::snprintf(tmp, sizeof tmp, "%u.%03u", static_cast<unsigned>(r.t_ms / 1000u),
+                      static_cast<unsigned>(r.t_ms % 1000u));
+        k = put_str(buf, n, k, tmp);
+    }
     k = put(buf, n, k, ',');
     k = put_deg(buf, n, k, r.lat);
     k = put(buf, n, k, ',');

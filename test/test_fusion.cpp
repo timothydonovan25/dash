@@ -131,6 +131,26 @@ int main() {
         CHECK_NEAR(o.mph, 25.0, 0.2);
     }
 
+    CASE("a restart at speed with a dead front wheel does not stick at 0");
+    {
+        // A reboot mid-ride: front unfitted (reads 0), rear and 1 Hz GPS at 40.
+        SpeedFilter f;
+        SpeedOutput o;
+        for (uint32_t t = 0; t <= 20000; t += 20) {
+            SpeedInput in = at(t);
+            in.accel_ok = true;
+            in.front_ok = in.rear_ok = true;
+            in.front_mph = 0.0f;
+            in.rear_mph = 40.0f;
+            in.gps_ok = t >= 4000;
+            in.gps_new = in.gps_ok && t % 1000 == 0;
+            in.gps_mph = 40.0f;
+            o = f.step(in);
+        }
+        CHECK(o.valid);
+        CHECK_NEAR(o.mph, 40.0, 1.0);
+    }
+
     CASE("a long gap restarts the filter instead of integrating it");
     {
         SpeedFilter f;

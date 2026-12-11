@@ -147,7 +147,7 @@ void Builder::emit(Point p, uint32_t dist_dm, uint32_t time_ds, const Attr& a) {
     q.mph = a.mph;
     q.flags = a.flags;
     q.cap_mph = a.cap_mph;
-    q.pad = 0;
+    q.junction = 0;
 }
 
 void Builder::add(const Leg& leg) {
@@ -170,20 +170,17 @@ void Builder::add(const Leg& leg) {
     const double ds_per_dm = total > 0 ? a.weight_ds / total : 0;
 
     // A new road starts at the junction the last one ended on: mark it for
-    // a cue, unless this is the first road.
-    if (!first_ && r_.n_cues < r_.cues_cap && r_.n_pts) {
-        Cue& c = r_.cues[r_.n_cues++];
-        c.point = r_.n_pts - 1;
-        c.dist_dm = dist_dm_;
-        c.name_off = a.name_off;
-        c.turn_deg = 0;
-        c.kind = CueKind::Straight;
-        c.flags = a.flags;
+    // a cue, unless this is the first road. Marked on the point, not in
+    // `cues`: a long route has thousands of roads and keeps few cues, and a
+    // full raw-cue buffer lost every turn past it.
+    if (!first_ && r_.n_pts) {
         // The junction point is where the new road's segment starts.
-        r_.pts[r_.n_pts - 1].name_off = a.name_off;
-        r_.pts[r_.n_pts - 1].mph = a.mph;
-        r_.pts[r_.n_pts - 1].flags = a.flags;
-        r_.pts[r_.n_pts - 1].cap_mph = a.cap_mph;
+        RoutePoint& j = r_.pts[r_.n_pts - 1];
+        j.junction = 1;
+        j.name_off = a.name_off;
+        j.mph = a.mph;
+        j.flags = a.flags;
+        j.cap_mph = a.cap_mph;
     }
 
     const uint32_t base_dm = dist_dm_;
@@ -284,30 +281,39 @@ void Builder::finish() {
     r_.total_ds = time_ds_;
     // Keep a cue where the road turns or changes name; drop the rest (the
     // junctions where the route simply carries on).
+    const auto next = [&](uint32_t i) {
+        do ++i; while (i < r_.n_pts && !r_.pts[i].junction);
+        return i;
+    };
     uint32_t kept = 0;
-    for (uint32_t c = 0; c < r_.n_cues; ++c) {
-        Cue cue = r_.cues[c];
-        const uint32_t i = cue.point;
-        if (i == 0 || i + 1 >= r_.n_pts) continue;
+    const auto keep = [&](const Cue& cue) {
+        // Two cues on one junction (a zero-length road between them): the later wins.
+        if (kept && r_.cues[kept - 1].dist_dm + 1 >= cue.dist_dm) --kept;
+        if (kept == r_.cues_cap) { fail(Status::TooLong); return false; }
+        r_.cues[kept++] = cue;
+        return true;
+    };
+    for (uint32_t i = next(0); i < r_.n_pts; i = next(i)) {
+        const RoutePoint& at = r_.pts[i];
+        Cue cue{i, at.dist_dm, at.name_off, 0, CueKind::Straight, at.flags};
+        if (i + 1 >= r_.n_pts) continue;
         // A roundabout is one cue, at the way in: the junctions on the ring
         // are not turns the rider makes. Its angle is from the way in to
         // the way out, and its road is the one it leaves by.
         if ((cue.flags & kAttrRoundabout) && !(r_.pts[i - 1].flags & kAttrRoundabout)) {
-            uint32_t k = c + 1;
-            while (k < r_.n_cues && (r_.cues[k].flags & kAttrRoundabout)) ++k;
+            uint32_t k = next(i);
+            while (k < r_.n_pts && (r_.pts[k].flags & kAttrRoundabout)) k = next(k);
             const uint32_t b = walk(r_, i, -1, kCueSpanDm);
             double t = 0;
-            if (k < r_.n_cues) {
-                const uint32_t x = r_.cues[k].point;
-                const uint32_t f = walk(r_, x, +1, kCueSpanDm);
-                t = turn_deg(bearing_deg(r_.pts[b].p, r_.pts[i].p), bearing_deg(r_.pts[x].p, r_.pts[f].p));
-                cue.name_off = r_.cues[k].name_off;
+            if (k < r_.n_pts) {
+                const uint32_t f = walk(r_, k, +1, kCueSpanDm);
+                t = turn_deg(bearing_deg(r_.pts[b].p, r_.pts[i].p), bearing_deg(r_.pts[k].p, r_.pts[f].p));
+                cue.name_off = r_.pts[k].name_off;
             }
             cue.kind = CueKind::Roundabout;
             cue.turn_deg = int16_t(std::lround(t));
-            if (kept && r_.cues[kept - 1].dist_dm + 1 >= cue.dist_dm) --kept;
-            r_.cues[kept++] = cue;
-            c = k;                       // the way out is part of this cue
+            if (!keep(cue)) return;
+            i = k;                       // the way out is part of this cue
             continue;
         }
         if (cue.flags & kAttrRoundabout) continue;   // on the ring, started on it
@@ -320,9 +326,7 @@ void Builder::finish() {
         cue.turn_deg = int16_t(std::lround(t));
         cue.kind = kind_of(t);
         if (cue.kind == CueKind::Straight && !renamed) continue;
-        // Two cues on one junction (a zero-length road between them): the later wins.
-        if (kept && r_.cues[kept - 1].dist_dm + 1 >= cue.dist_dm) --kept;
-        r_.cues[kept++] = cue;
+        if (!keep(cue)) return;
     }
     r_.n_cues = kept;
     if (r_.n_pts && r_.n_cues < r_.cues_cap) {

@@ -47,6 +47,22 @@ int main() {
         CHECK(s.brightness_pct == Settings{}.brightness_pct);
     }
 
+    CASE("a setting changed before the first save is written by it");
+    {
+        // A reboot mid-ride: CONFIG edited before the bike first stops.
+        FakeNvs nvs;
+        nvs.write_f32(hal::kNsCfg, 0x0B02, 3000.0f);  // sweep time, as saved
+        Settings s;
+        services::load_settings(nvs, s);
+        s.sweep_ms = 4000;
+        nvs.writes = 0;
+        services::SettingsSaver saver;
+        CHECK(saver.save_changed(nvs, s) == 1);
+        Settings after_reboot;
+        services::load_settings(nvs, after_reboot);
+        CHECK(after_reboot.sweep_ms == 4000);
+    }
+
     CASE("the first save only takes the baseline: nothing is written");
     {
         FakeNvs nvs;

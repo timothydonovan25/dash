@@ -119,6 +119,17 @@ int main() {
         CHECK(m.report().verdict == Verdict::Weak);
     }
 
+    CASE("a crank dip below the bike/USB line still reads weak");
+    {
+        Monitor m;
+        uint32_t t = hold(m, c, 0, 12000, 12.6f, 0.0f);
+        t = hold(m, c, t, 800, 7.0f, 0.0f);              // starter, before the first edge
+        t = hold(m, c, t, 1200, 7.0f, 300.0f);
+        t = hold(m, c, t, 8000, 14.0f, 1500.0f);
+        CHECK_NEAR(m.report().crank_min_v, 7.0, 0.05);
+        CHECK(m.report().verdict == Verdict::Weak);
+    }
+
     CASE("the starter's inrush is not the crank voltage");
     {
         // A healthy battery: 50 ms of inrush to 9.0 V, then 10.2 V held

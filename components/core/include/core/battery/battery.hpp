@@ -19,7 +19,8 @@
 // ms; a 1 Hz reading never sees it), rest and charge from the mean, which
 // the lowest biased down by the ripple. Both are battery volts: `power`
 // adds the trim (CONFIG -> Battery -> Trim, the input diode's drop) first.
-// Below `bike_min_v` the board is on USB, and nothing is learned.
+// Below `bike_min_v` the board is on USB, and nothing is learned, except
+// a short crank sag (dip_floor_v, dip_max_ms) once on the bike supply.
 //
 // The thresholds are for a 12 V lead-acid / AGM battery. A lithium one
 // rests higher and dips less, so it reads Good on the same numbers.
@@ -30,6 +31,10 @@ namespace core::battery {
 
 struct Config {
     float    bike_min_v       = 8.0f;     // core::power's bike/USB line
+    // Once on the bike supply, a short sag below bike_min_v but above this
+    // is a weak battery cranking, not USB: measured, not thrown away.
+    float    dip_floor_v      = 5.0f;     // USB reads ~4.6 V, key-off 0
+    uint32_t dip_max_ms       = 3000;
     // Rest is read this long after the bike supply appears, for this long.
     // The CRF250F's fuel pump primes for about two seconds at key-on, and
     // the dash takes about one to boot; the window starts after both.
@@ -83,6 +88,8 @@ private:
     Report   out_;
     bool     started_ = false;
     uint32_t started_ms_ = 0;         // when the bike supply appeared
+    bool     dipping_ = false;        // below bike_min_v since dip_ms_
+    uint32_t dip_ms_ = 0;
     bool     running_ = false;
     // The key-on rest window: open until it is read or spoiled, once per
     // key-on. A start, the engine already turning (the dash rebooting mid-

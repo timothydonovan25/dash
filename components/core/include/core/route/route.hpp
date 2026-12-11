@@ -95,7 +95,7 @@ struct RoutePoint {
     uint8_t  mph;          // its tagged limit, 0 if none
     uint8_t  flags;        // its Attr flags
     uint8_t  cap_mph;      // its Attr::cap_mph, for the speed limit
-    uint8_t  pad;
+    uint8_t  junction;     // 1: a new road starts here (a cue, if it turns)
 };
 
 enum class CueKind : uint8_t {

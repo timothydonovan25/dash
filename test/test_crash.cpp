@@ -119,6 +119,19 @@ int main() {
         CHECK(off.run(60000).phase == Phase::Idle);
     }
 
+    CASE("riding off after the SOS went out says OK, as the button would");
+    {
+        Ride r;
+        r.in.mph = 35.0f;
+        r.run(3000);
+        r.hit(6.0f);
+        r.on_side();
+        CHECK(r.run(40000).phase == Phase::Sent);
+        r.in.g_vert = 1.0f; r.in.g_lat = 0.0f; r.in.mph = 15.0f;
+        const State s = r.run(100);
+        CHECK(s.phase == Phase::Idle && s.sos_id == 1 && s.ok_id == 1);
+    }
+
     CASE("no IMU, no crash");
     {
         Ride r;

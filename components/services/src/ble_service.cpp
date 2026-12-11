@@ -212,7 +212,7 @@ struct Event {
     Kind     kind;
     uint8_t  len;       // Line: bytes in `data`
     bool     flag;      // Subscribe: notifications on
-    uint16_t conn;      // Connect: the handle
+    uint16_t conn;      // Connect, Line: the handle
     int32_t  code;      // Disconnect / Reset: NimBLE's reason; Encrypted: status
     core::ble::PeerId peer;   // Encrypted: the peer's identity address; HrAdv: the advertiser
     uint16_t h1 = 0, h2 = 0;  // Hr*, Apple*: attribute handles (a service's start and end)
@@ -299,10 +299,11 @@ void post(const Event& e) {
 
 // --- NimBLE side: runs on the NimBLE host task, copies and returns --------
 
-int feed_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
+int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
     Event e{};
     e.kind = Event::Line;
+    e.conn = conn;
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
     if (len > sizeof(e.data)) len = sizeof(e.data);
     if (ble_hs_mbuf_to_flat(ctxt->om, e.data, len, nullptr) != 0) {
@@ -1854,6 +1855,10 @@ void ble_task(void* arg) {
             }
             switch (e.kind) {
                 case Event::Line: {
+                    // Only the judged phone's lines: Just Works encrypts any
+                    // stranger's link too, and a refused one is dropped only
+                    // once the terminate lands, with its writes still queued.
+                    if (e.conn != conn || !encrypted || dropping) break;
                     uint16_t ack_id = 0;
                     core::crash::Ack ack = core::crash::Ack::None;
                     if (core::crash::parse_ack(e.data, e.len, ack_id, ack)) {

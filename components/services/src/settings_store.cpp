@@ -20,9 +20,12 @@ size_t load_settings(hal::IStorage& storage, cfg::Settings& s) {
 
 size_t SettingsSaver::save_changed(hal::IStorage& storage, const cfg::Settings& now) {
     if (!valid_) {
-        saved_ = now;
+        // The baseline is what flash holds, not `now`: the first call comes
+        // only once the bike is still, and anything changed before it (a
+        // reboot mid-ride) would otherwise never be written.
+        saved_ = cfg::Settings{};
+        load_settings(storage, saved_);
         valid_ = true;
-        return 0;
     }
     // Through the table rather than memcmp, so padding bytes and fields
     // nobody can edit never cause a spurious write.

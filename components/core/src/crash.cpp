@@ -16,15 +16,12 @@ State Detector::update(const Input& in, const Config& c) {
         have_moving_ = true;
     }
     if (!in.enabled) {
-        st_.phase = Phase::Idle;
-        armed_ = down_ = false;
+        cancel();
         return st_;
     }
-    // Riding again ends it, whatever phase: whoever is on it is fine.
-    if (st_.phase != Phase::Idle && in.mph >= c.moving_mph) {
-        st_.phase = Phase::Idle;
-        armed_ = down_ = false;
-    }
+    // Riding again ends it, whatever phase: whoever is on it is fine. After
+    // the SOS that is an "I'm OK" too, or the contacts keep a live alert.
+    if (st_.phase != Phase::Idle && in.mph >= c.moving_mph) cancel();
 
     switch (st_.phase) {
         case Phase::Idle: {

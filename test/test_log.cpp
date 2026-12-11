@@ -479,5 +479,14 @@ int main() {
         CHECK(p.decide(t0 + 2000, false, c) == Flush::Write);
     }
 
+    CASE("Time keeps the millisecond after hours of uptime");
+    {
+        Record r;
+        r.t_ms = 36000007;
+        char line[512];
+        format_csv(line, sizeof line, r);
+        CHECK(std::strncmp(line, "36000.007,", 10) == 0);
+    }
+
     return check::report("log");
 }

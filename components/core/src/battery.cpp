@@ -24,6 +24,18 @@ const char* verdict_name(Verdict v) {
 
 void Monitor::update(float vin_v, float low_v, float rpm, uint32_t t_ms, const Config& c) {
     if (vin_v < c.bike_min_v) {
+        if (!dipping_) {
+            dipping_ = true;
+            dip_ms_ = t_ms;
+        }
+    } else {
+        dipping_ = false;
+    }
+    // A weak battery cranking sags below the bike/USB line for a moment:
+    // that is the reading this monitor exists for, so it is kept.
+    const bool crank_dip = started_ && dipping_ && vin_v >= c.dip_floor_v &&
+                           t_ms - dip_ms_ < c.dip_max_ms;
+    if (vin_v < c.bike_min_v && !crank_dip) {
         // USB, or nothing: not a battery reading. Start over when the bike
         // supply comes back, so a stale bucket is not mistaken for a dip.
         started_ = false;

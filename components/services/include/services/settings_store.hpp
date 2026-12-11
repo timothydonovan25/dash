@@ -21,8 +21,9 @@ size_t load_settings(hal::IStorage& storage, core::config::Settings& s);
 class SettingsSaver {
 public:
     // Writes every value that differs from the last write, without
-    // committing. The first call only takes the baseline. Returns how many
-    // values were written.
+    // committing. The first call reads the baseline from storage, so it
+    // writes only what changed since boot. Returns how many values were
+    // written.
     size_t save_changed(hal::IStorage& storage, const core::config::Settings& now);
 
 private:

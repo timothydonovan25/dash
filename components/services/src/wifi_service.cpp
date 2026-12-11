@@ -826,10 +826,12 @@ esp_err_t fw_post(httpd_req_t* r) {
     d.slots->ota_upload.publish(core::state::OtaUpload{static_cast<uint32_t>(size)});
 
     size_t sent = 0;
+    int quiet = 0;     // receive timeouts in a row (10 s each): a phone gone
+                       // without closing would hold the server, and stop(), forever
     while (sent < size) {
         const size_t want = size - sent < kChunk ? size - sent : kChunk;
         const int n = httpd_req_recv(r, reinterpret_cast<char*>(g_buf), want);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++quiet < 3) continue;
         if (n <= 0) {
             // The phone went away. `ota` notices the stream stall and
             // abandons the half-written slot by itself.
@@ -848,6 +850,7 @@ esp_err_t fw_post(httpd_req_t* r) {
             queued += q;
         }
         sent += n;
+        quiet = 0;
         g_web.touch();
     }
 

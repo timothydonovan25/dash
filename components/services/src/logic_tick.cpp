@@ -411,12 +411,14 @@ void blackbox_row(Deps& d, LogicState& s, uint32_t now,
     core::log::Record rec;
     rec.front_mph = m.front_mph;
     rec.rear_mph = m.rear_mph;
-    rec.gps_mph = g.speed_mph;
+    // Without a fix the parser keeps its last speed and height: write 0, so
+    // the gauge drops in a tunnel instead of freezing.
+    rec.gps_mph = g.fix ? g.speed_mph : 0.0f;
     rec.hdop = g.hdop;
     rec.gps_utc_ms = g.utc_ms;
     rec.fused_mph = fo.mph;
     rec.fused_sigma = fo.sigma_mph;
-    rec.alt_ft = g.alt_m * 3.28084f;
+    rec.alt_ft = g.fix ? g.alt_m * 3.28084f : 0.0f;
     {
         const core::state::Heart h = d.slots->heart.get();
         rec.hr_bpm = core::hr::fresh(h, now) ? h.bpm : 0;

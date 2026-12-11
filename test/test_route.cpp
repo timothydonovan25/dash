@@ -261,6 +261,30 @@ int main() {
         CHECK(lefts >= 1);
     }
 
+    CASE("room for the kept cues is enough: straight-on junctions take none");
+    {
+        // The same route with a cue buffer just big enough for the cues it
+        // keeps. A raw cue per road filled it with straight-on junctions,
+        // and every turn after them was lost.
+        Point from = at(1, 0), to = at(4, 4);
+        from.lon_e7 += kStepLon / 4;
+        to.lat_e7 -= kStepLat / 2;
+        CHECK(query(g, kNoDirt, from, to, rig->search.mem(), rig->route) == Status::Ok);
+        const Route& full = rig->route;
+        CHECK(full.n_cues >= 2);
+        auto few = std::make_unique<RouteStorage<512, 16>>();
+        Route r = few->make();
+        r.cues_cap = full.n_cues;
+        CHECK(query(g, kNoDirt, from, to, rig->search.mem(), r) == Status::Ok);
+        CHECK(r.n_cues == full.n_cues);
+        bool same = r.n_cues == full.n_cues;
+        for (uint32_t i = 0; same && i < r.n_cues; ++i)
+            same = r.cues[i].kind == full.cues[i].kind && r.cues[i].point == full.cues[i].point;
+        CHECK(same);
+        r.cues_cap = full.n_cues - 1;    // one short: refused, not cut
+        CHECK(query(g, kNoDirt, from, to, rig->search.mem(), r) == Status::TooLong);
+    }
+
     CASE("the one-way column is only used northbound");
     {
         const uint32_t n42 = node_at(g, 4, 2), n12 = node_at(g, 1, 2);
