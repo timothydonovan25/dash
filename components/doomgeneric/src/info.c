@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Data.
 #include "sounds.h"
@@ -124,7 +125,10 @@ void A_SpawnFly();
 void A_BrainExplode();
 
 
-state_t	states[NUMSTATES] = {
+// The table as shipped stays in flash (const); Doom plays from a copy in
+// PSRAM, because G_InitNew halves and doubles demon tics for -fast and
+// Nightmare, and a store into flash faults (dash: DG_InitStates).
+const state_t	states_rom[NUMSTATES] = {
     {SPR_TROO,0,-1,{NULL},S_NULL,0,0},	// S_NULL
     {SPR_SHTG,4,0,{A_Light0},S_NULL,0,0},	// S_LIGHTDONE
     {SPR_PUNG,0,1,{A_WeaponReady},S_PUNCH,0,0},	// S_PUNCH
@@ -1093,6 +1097,13 @@ state_t	states[NUMSTATES] = {
     {SPR_TLP2,32770,4,{NULL},S_TECH2LAMP4,0,0},	// S_TECH2LAMP3
     {SPR_TLP2,32771,4,{NULL},S_TECH2LAMP,0,0}	// S_TECH2LAMP4
 };
+
+DG_EXTRAM state_t states[NUMSTATES];
+
+void DG_InitStates(void)
+{
+    memcpy(states, states_rom, sizeof states);
+}
 
 
 mobjinfo_t mobjinfo[NUMMOBJTYPES] = {

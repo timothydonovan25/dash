@@ -1314,8 +1314,12 @@ ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
 - The WAD is the first `.wad` in `games/` on the card, uploaded from the
   Wi-Fi page's Games section (`Deps::games`, `core::wifi::valid_game_name`).
 - **Memory.** The big arrays are in PSRAM by `DG_EXTRAM` (IDF v6.0.2's
-  ldgen emits nothing for a `* (extram_bss)` mapping) and `states` is read
-  from flash; it still costs ~64 kB of internal RAM on either board.
+  ldgen emits nothing for a `* (extram_bss)` mapping); `states` ships const
+  in flash and is copied to PSRAM at start, because Nightmare and `-fast`
+  write its tics (2.24.3: a store into flash had crashed it). It still
+  costs ~64 kB of internal RAM on either board.
+- **Freedoom** (2.24.3): its demos are Boom's format (version 202), which
+  Doom 1.9 cannot play; each is skipped and the title pages cycle.
 
 ---
 

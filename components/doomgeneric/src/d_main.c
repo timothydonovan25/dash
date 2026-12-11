@@ -1165,6 +1165,8 @@ void D_DoomMain (void)
     int p;
     char file[256];
     char demolumpname[9];
+
+    DG_InitStates();
 #if ORIGCODE
     int numiwadlumps;
 #endif

@@ -2183,6 +2183,12 @@ void G_DoPlayDemo (void)
         //I_Error(message, demoversion, G_VanillaVersionCode(),
         printf(message, demoversion, G_VanillaVersionCode(),
                          DemoVersionDescription(demoversion));
+        // dash: skip it. Read on regardless, a Boom demo's header (Freedoom
+        // ships those) became garbage skill, map and -fast for G_InitNew.
+        printf("\n");
+        W_ReleaseLumpName(defdemoname);
+        D_AdvanceDemo();
+        return;
     }
     
     skill = *demo_p++; 

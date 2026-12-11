@@ -1154,6 +1154,7 @@ typedef struct
 } state_t;
 
 extern state_t	states[NUMSTATES];
+void DG_InitStates(void);   // dash: states from states_rom, before anything reads them
 extern char *sprnames[];
 
 typedef enum {
