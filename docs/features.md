@@ -545,7 +545,9 @@ Forget track, Reset to base, Reset trip A, Forget phone, Test crash) show
 CONFIG → Shift → **Test lamps** runs the start-up sweep on the lamps once
 (`Deps::lamp_test_req`, `logic` to `ctrl`); it stops when the wheels turn.
 It takes **Test time** (2.24.12, key 0x030B, 1–20 s, default 1 s), up and
-back; the start-up sweep keeps Startup → Sweep time.
+back; the start-up sweep keeps Startup → Sweep time. The test sweeps from
+where lamp 1 starts to fade in up to Flash above (2.24.13), so none of it
+is spent below the lamps.
 
 **Start where you left off (2.12).** The mode and screen showing are saved
 (`hal::kKeyUiPlace`, by `keeper` while still) and the dash starts on them.

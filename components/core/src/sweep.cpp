@@ -36,7 +36,7 @@ bool apply(state::Frame& f, uint32_t elapsed_ms, const Config& c) {
 float lamp_rpm(uint32_t elapsed_ms, float road_mph, const Config& c) {
     if (!c.enabled || road_mph > kAbortMph) return -1.0f;
     const float x = level(elapsed_ms, c.duration_ms);
-    return x < 0.0f ? -1.0f : x * c.peak_rpm;
+    return x < 0.0f ? -1.0f : c.floor_rpm + x * (c.peak_rpm - c.floor_rpm);
 }
 
 }  // namespace core::sweep

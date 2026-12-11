@@ -201,6 +201,12 @@ void ctrl_task(void* arg) {
                 wc.duration_ms = test_start != 0 ? d.settings->lamp_test_s * 1000u
                                                  : d.settings->sweep_ms;
                 wc.peak_rpm = d.settings->shift_flash_rpm;
+                // The test starts where lamp 1 starts to fade in
+                // (core::shift::fade), so no part of it is dark.
+                if (test_start != 0) {
+                    wc.floor_rpm = 2.0f * core::shift::threshold(sc, 0) -
+                                   core::shift::threshold(sc, 1);
+                }
                 const float road = front.mph() > rear.mph() ? front.mph() : rear.mph();
                 const float sw = core::sweep::lamp_rpm(now - first, road, wc);
                 if (sw < 0.0f) { sweep_done = true; test_start = 0; }

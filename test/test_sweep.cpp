@@ -95,5 +95,16 @@ int main() {
         CHECK(lamp_rpm(c.duration_ms / 2, 0.0f, c) < 0.0f);
     }
 
+    // The lamp test starts at the first lamp, not at 0 rpm.
+    {
+        Config c;
+        c.duration_ms = 2000;
+        c.peak_rpm = 8800.0f;
+        c.floor_rpm = 5658.0f;
+        CHECK_NEAR(lamp_rpm(0, 0.0f, c), 5658.0, 1.0);          // starts at the floor
+        CHECK_NEAR(lamp_rpm(1000, 0.0f, c), 8800.0, 1.0);       // peak at halfway
+        CHECK(lamp_rpm(1, 0.0f, c) >= 5658.0f);
+    }
+
     return check::report("sweep");
 }

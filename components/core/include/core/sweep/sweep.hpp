@@ -25,6 +25,10 @@ struct Config {
     bool     enabled     = true;
     uint32_t duration_ms = 1000;
     float    peak_rpm    = 8800.0f;
+    // Where the lamps' sweep starts and ends. 0 for the start-up sweep,
+    // which follows the tach needle; the lamp test starts where the first
+    // lamp starts to fade in, so none of it is spent below the lamps.
+    float    floor_rpm   = 0.0f;
     uint8_t  gears       = 5;
 };
 
