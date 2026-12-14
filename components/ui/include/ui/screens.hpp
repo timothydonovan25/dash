@@ -818,4 +818,39 @@ private:
     char           prompt_[28] = {};
 };
 
+// What the picker lists, from ui::App: a row per place it can go (every
+// riding screen, DIAG, CONFIG), then its shortcuts.
+class IPickerSource {
+public:
+    virtual uint8_t picker_rows() const = 0;
+    virtual void    picker_row(uint8_t i, char* left, size_t left_n, char* right,
+                               size_t right_n) const = 0;
+protected:
+    ~IPickerSource() = default;
+};
+
+// GO TO: long B from anywhere. Every place in one list, C/D to move, E to
+// go, B to come back, so any screen is a look and a few presses away
+// instead of a count of A and B presses made blind (ui::App drives it).
+class PickerScreen final : public Screen {
+public:
+    static constexpr uint8_t kVisible = Table::kRows;   // 12: as many as Table holds
+    void set_source(const IPickerSource* s) { src_ = s; }
+    const char* name() const override { return "GO TO"; }
+    void enter(Canvas& c) override;
+    void update(const core::state::Frame& f) override;
+    void draw_background(Canvas& c) override;
+    WidgetList widgets() override;
+    void set_cursor(uint8_t i);
+    uint8_t cursor() const { return cursor_; }
+
+private:
+    void fill();
+    const IPickerSource* src_ = nullptr;
+    Table   table_;
+    Widget* list_[1] = {};
+    uint8_t cursor_ = 0;
+    uint8_t first_ = 0;   // the list's row at the top of the window
+};
+
 }  // namespace ui

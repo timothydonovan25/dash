@@ -1,7 +1,10 @@
 // Mode and screen navigation. Pure logic — no hardware, no timing.
 //
-// Button A cycles mode. Button B cycles screens within a mode. C and D
-// move the focus. E accepts, and long-E toggles the overlay menu.
+// Button A cycles the riding modes (DIAG and CONFIG are reached from the
+// picker, ui::App's long B). B walks forward through the screens of a mode.
+// C and D move the focus, or, on a riding screen with nothing to focus,
+// step back and forward through its mode's screens. Short E belongs to the
+// screen; long E is the screen's own action (nav does nothing with it).
 #pragma once
 #include <cstdint>
 
@@ -40,18 +43,34 @@ inline bool is_diag(const Layout& l, Mode m) {
 inline bool is_config(const Layout& l, Mode m) {
     return static_cast<uint8_t>(m) + 1 == l.mode_count;
 }
+// The modes A cycles through: all but DIAG and CONFIG, which are the last two.
+inline uint8_t riding_modes(const Layout& l) {
+    return static_cast<uint8_t>(l.mode_count > 2 ? l.mode_count - 2 : 1);
+}
+inline bool is_riding(const Layout& l, Mode m) {
+    return static_cast<uint8_t>(m) < riding_modes(l);
+}
 
 struct State {
     Mode    mode      = Mode::Cruise;
     uint8_t screen    = 0;
     uint8_t focus     = 0;
-    bool    menu_open = false;
 
     bool operator==(const State& o) const {
-        return mode == o.mode && screen == o.screen &&
-               focus == o.focus && menu_open == o.menu_open;
+        return mode == o.mode && screen == o.screen && focus == o.focus;
     }
 };
+
+// Every place the picker (ui::App, long B) can go: each riding mode's
+// screens in order, then DIAG (its menu), then CONFIG. Index 0 is home.
+struct Place {
+    Mode    mode = Mode::Cruise;
+    uint8_t screen = 0;
+};
+uint8_t place_count(const Layout& l);
+Place   place_at(const Layout& l, uint8_t i);   // past the end: home
+// Where `s` is in that list; any DIAG page is DIAG's entry.
+uint8_t place_index(const Layout& l, const State& s);
 
 // `focus_count` is how many focusable rows the CURRENT screen has right
 // now. Pass 0 for a screen with nothing to focus; C and D then do nothing.

@@ -63,11 +63,11 @@ struct Config {
     // A button with a long-press meaning has to wait for the release to
     // know which press it was; one without has nothing to wait for, and
     // waiting cost the length of the press itself -- 80 to 150 ms with a
-    // gloved thumb -- on every cursor move, and on every screen flip. B, C
-    // and D have no long meaning anywhere (nav, and every screen's
-    // handle()): B used to step back a screen when held, and gave that up
-    // so the most-used button would not lag. A button given a long meaning
-    // must come out of this mask.
+    // gloved thumb -- on every cursor move, and on every screen flip. C and
+    // D have no long meaning anywhere (nav, and every screen's handle()).
+    // B's (the picker, held) arrives on top of the short press, so B is in
+    // press_long_mask too and still never waits. A button given a long
+    // meaning that must not follow its short one comes out of this mask.
     uint8_t  on_press_mask   = (1u << 1) | (1u << 2) | (1u << 3);   // B, C, D
     // Buttons that act on the press and, held on to long_press_ms, say Long
     // as well, after it. Only for a button whose long meaning is fine to
@@ -75,7 +75,9 @@ struct Config {
     // to CRUISE wherever short A took the rider, so the next mode shows for
     // the hold and the escape still lands. Not E: its short and long are
     // different acts (arm a lap or set the line), and doing both is wrong.
-    uint8_t  press_long_mask = (1u << 0);                            // A
+    // B: held, it opens ui::App's picker, which first puts back the screen
+    // the short press moved to.
+    uint8_t  press_long_mask = (1u << 0) | (1u << 1);                // A, B (B held: the picker)
 };
 
 class Decoder {

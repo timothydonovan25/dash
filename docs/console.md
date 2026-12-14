@@ -57,19 +57,25 @@ line names it, and SIGUSR1 kills a shell.
 
 ## Menu routes
 
-From anywhere: `long A` is CRUISE screen 0. Presses 350 ms apart. If one
-stops working, the sim shows the same screens.
+From anywhere: `long A` is CRUISE screen 0, and `long B` is GO TO with its
+cursor on that screen (2.26; A no longer reaches DIAG or CONFIG). Presses
+350 ms apart. If one stops working, the sim shows the same screens.
 
 | What | Presses |
 |---|---|
-| Wi-Fi on/off | `long A`, A×4, D×6, E, D×2, E — then E again toggles |
-| Eject card | `long A`, A×4, D×6, E, E |
-| DIAG → Update | `long A`, A×3, D×7, E |
+| Wi-Fi on/off | `long A`, `long B`, C, E — the list stays up: E again toggles, B leaves |
+| Eject card | `long A`, `long B`, C×2, E, D×6, E, E |
+| DIAG → Update | `long A`, `long B`, C×3, E, D×7, E |
 | Boot dev once | then D, E, E |
 
-These counts follow CONFIG's sections (`kSections` in `core/src/config.cpp`;
-Card & Wi-Fi is the seventh) and DIAG's menu; a new section, a setting
-added ahead in that section, or a new page moves them.
+GO TO's list ends DIAG, CONFIG, Wi-Fi, and C from home wraps to it, so these
+hold whatever the riding screens are. CONFIG reopens where it was left (since
+2.26), so the Eject route assumes CONFIG has not been opened since boot;
+otherwise B×2 leaves any section, with the cursor on that section, and the
+D count is from there. The CONFIG counts follow its sections
+(`kSections` in `core/src/config.cpp`; Card & Wi-Fi is the seventh) and the
+DIAG count its menu; a new section, a setting added ahead in that section,
+or a new page moves them.
 
 ## Before fuzzing the menus, back up NVS
 

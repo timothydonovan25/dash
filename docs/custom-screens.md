@@ -245,7 +245,9 @@ type, unit, enum names), streamed in chunks; about 20 kB of JSON.
   wants E twice, any other button cancels, and a small hint along the
   bottom says `E again`. Storing the CONFIG **key**, not the command id,
   means the binding means the same thing in every firmware (keys are
-  permanent). Long E stays nav's (the overlay menu); C and D do nothing on a
+  permanent). Long E does nothing (2.26: nav's overlay menu was never drawn, and is
+  gone); C and D step to the previous and next screen of the mode (2.26), as
+  on any riding screen with nothing to focus; they did nothing on a
   custom screen.
 - **Limits**: 16 readouts on a screen (render's `kMaxDamage` is 64 for the
   whole frame), 2 sparklines. `sizeof(CustomScreen)` must stay at or under
@@ -510,7 +512,8 @@ Settled (2026-11-14):
   at a boot that finds no card or no good active file.
 - **DIAG and CONFIG pinned** as the last two modes, outside any layout.
 - **Short E on a custom screen runs one CONFIG action**, with CONFIG's
-  confirm rule. Long E stays the overlay menu.
+  confirm rule. Long E stays free (2.26: the overlay menu it was kept for is
+  gone; GO TO is long B).
 - **A screen may appear in several modes**, built-in or custom.
 - Pixel placement with optional snapping, Lopaka's way.
 - Built-in screens stay code: moved, hidden and repeated, not edited

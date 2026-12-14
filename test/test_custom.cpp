@@ -141,16 +141,32 @@ int main() {
         CHECK(fx.app.current_id() == static_cast<ScreenId>(kSecond));
         press(fx.app, g.canvas, Button::B);
         CHECK(fx.app.current_id() == ScreenId::Custom);
+        // A cycles the riding modes: from the last, CRUISE.
         press(fx.app, g.canvas, Button::A);
+        CHECK(std::strcmp(fx.app.mode_name(), "CRUISE") == 0);
+        // DIAG and CONFIG come after the deck's places in GO TO: 7 + 5 + 6
+        // + 2 riding screens, then DIAG (20), CONFIG (21), Wi-Fi (22).
+        auto go = [&](int ups) {
+            press(fx.app, g.canvas, Button::A, Press::Long);
+            press(fx.app, g.canvas, Button::B);
+            press(fx.app, g.canvas, Button::B, Press::Long);
+            CHECK(fx.app.current_id() == ScreenId::Picker);
+            for (int i = 0; i < ups; ++i) press(fx.app, g.canvas, Button::C);
+            press(fx.app, g.canvas, Button::E);
+        };
+        go(3);
         CHECK(std::strcmp(fx.app.mode_name(), "DIAG") == 0);
         CHECK(fx.app.current_id() == ScreenId::DiagMenu);
         press(fx.app, g.canvas, Button::E);   // the menu's first page: DIAG still works
         CHECK(fx.app.current_id() == ScreenId::Sensors);
-        press(fx.app, g.canvas, Button::A);
+        go(2);
         CHECK(std::strcmp(fx.app.mode_name(), "CONFIG") == 0);
         CHECK(fx.app.current_id() == ScreenId::Config);
         press(fx.app, g.canvas, Button::A);
         CHECK(std::strcmp(fx.app.mode_name(), "CRUISE") == 0);
+        // The deck's own screen is in GO TO under its own name and mode.
+        go(0);   // home is place 0: GO TO's cursor starts there
+        CHECK(fx.app.current_id() == ScreenId::Speed);
         // Long A is home from anywhere.
         for (int i = 0; i < 3; ++i) press(fx.app, g.canvas, Button::A);
         press(fx.app, g.canvas, Button::A, Press::Long);
@@ -203,8 +219,10 @@ int main() {
         CHECK(fx.app.current().prompt() != nullptr);
         fx.app.update(f);
         CHECK(fx.app.toast().active());
-        press(fx.app, g.canvas, Button::C);                // cancels
+        press(fx.app, g.canvas, Button::C);                // cancels (and steps back a screen)
         CHECK(fx.app.current().prompt() == nullptr);
+        press(fx.app, g.canvas, Button::D);                // and forward again
+        CHECK(fx.app.current_id() == ScreenId::Custom);
         press(fx.app, g.canvas, Button::E);
         press(fx.app, g.canvas, Button::E);
         CHECK(fx.sink.posted.size() == 1);

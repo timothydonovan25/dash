@@ -140,6 +140,7 @@ void App::destroy_active() {
     if (!active_) return;
     if (active_id_ == ScreenId::Config) {
         config_memo_ = static_cast<ConfigScreen*>(active_)->memo();
+        config_seen_ = true;
     }
     active_->leave();
     active_->~Screen();
@@ -221,15 +222,27 @@ void App::build(ScreenId id) {
             s = t;
             break;
         }
+        case ScreenId::Picker: {
+            auto* t = make<PickerScreen>(slot_);
+            t->set_source(this);
+            s = t;
+            break;
+        }
         case ScreenId::Config:
         case ScreenId::None:
         default: {
             auto* t = make<ConfigScreen>(slot_);
             t->bind_settings(settings_);
-            if (config_resume_) {
-                config_resume_ = false;
-                t->resume(config_memo_);
+            // Back where the rider left it: a section and a row, so tuning
+            // one thing (ride, come back, change it again) does not walk the
+            // whole menu each time. An edit in progress only comes back from
+            // gear calibration, which is part of one.
+            if (config_seen_) {
+                ConfigScreen::Memo m = config_memo_;
+                if (!config_resume_) m.editing = false;
+                t->resume(m);
             }
+            config_resume_ = false;
             s = t;
             id = ScreenId::Config;
             break;
@@ -251,12 +264,116 @@ void App::enter_current(Canvas& c) {
     needs_full_ = true;
 }
 
-const char* App::mode_name() const {
-    if (!deck_) return core::nav::mode_name(nav_.mode);
-    if (core::nav::is_diag(layout_, nav_.mode)) return "DIAG";
-    if (core::nav::is_config(layout_, nav_.mode)) return "CONFIG";
-    const uint8_t m = static_cast<uint8_t>(nav_.mode);
+const char* App::mode_name() const { return mode_name_of(nav_.mode); }
+
+void App::draw_title(Canvas& c) {
+    if (!current().wants_title()) return;
+    // Where in its mode a riding screen is, as dots after its name: riding
+    // blind, "MAP" alone does not say how many B presses home is.
+    const uint8_t n = !picker_ && core::nav::is_riding(layout_, nav_.mode)
+                          ? layout_.screens[static_cast<uint8_t>(nav_.mode)] : 0;
+    chrome::title(c, mode_name(), current().name(), nav_.screen, n);
+}
+
+const char* App::mode_name_of(Mode mode) const {
+    if (!deck_) return core::nav::mode_name(mode);
+    if (core::nav::is_diag(layout_, mode)) return "DIAG";
+    if (core::nav::is_config(layout_, mode)) return "CONFIG";
+    const uint8_t m = static_cast<uint8_t>(mode);
     return m < deck_->mode_count ? deck_->modes[m].name : "?";
+}
+
+const char* App::screen_name_of(Mode m, uint8_t screen) const {
+    uint8_t custom = 0;
+    const ScreenId id = screen_for(m, screen, &custom);
+    if (id == ScreenId::Custom) return deck_ && custom < deck_->screen_count ? deck_->screens[custom].name : "?";
+    const char* n = core::layout::builtin_name(static_cast<uint8_t>(id));
+    return n ? n : "?";
+}
+
+// --- GO TO -------------------------------------------------------------------
+
+uint8_t App::picker_rows() const {
+    return static_cast<uint8_t>(core::nav::place_count(layout_) + 1);   // + Wi-Fi
+}
+
+void App::picker_row(uint8_t i, char* left, size_t ln, char* right, size_t rn) const {
+    const uint8_t places = core::nav::place_count(layout_);
+    if (i >= places) {
+        std::snprintf(left, ln, "Wi-Fi");
+        std::snprintf(right, rn, "%s", wifi_on_ ? "ON" : "off");
+        return;
+    }
+    const core::nav::Place p = core::nav::place_at(layout_, i);
+    const bool here = i == core::nav::place_index(layout_, picker_from_);
+    if (core::nav::is_diag(layout_, p.mode)) {
+        std::snprintf(left, ln, "DIAG");
+        std::snprintf(right, rn, "%s", here ? "pages  <" : "pages");
+    } else if (core::nav::is_config(layout_, p.mode)) {
+        std::snprintf(left, ln, "CONFIG");
+        std::snprintf(right, rn, "%s", here ? "settings  <" : "settings");
+    } else {
+        std::snprintf(left, ln, "%s", screen_name_of(p.mode, p.screen));
+        std::snprintf(right, rn, "%s%s", mode_name_of(p.mode), here ? "  <" : "");
+    }
+}
+
+void App::open_picker(const core::nav::State& from, Canvas& c) {
+    picker_ = true;
+    picker_from_ = from;
+    nav_ = from;
+    build(ScreenId::Picker);
+    active_->enter(c);
+    static_cast<PickerScreen*>(active_)->set_cursor(core::nav::place_index(layout_, from));
+    needs_full_ = true;
+}
+
+void App::close_picker(const core::nav::State& to, Canvas& c) {
+    picker_ = false;
+    nav_ = to;
+    enter_current(c);   // the picker is up, so this always builds
+    // A screen that came back with a cursor of its own (CONFIG, where the
+    // rider left it) keeps it; the rest get nav's.
+    const int f = current().focus_now();
+    if (f >= 0) nav_.focus = static_cast<uint8_t>(f);
+    else current().set_focus(nav_.focus);
+}
+
+bool App::picker_input(const core::nav::InputEvent& e, Canvas& c) {
+    auto* pk = static_cast<PickerScreen*>(active_);
+    const uint8_t rows = picker_rows();
+    switch (e.button) {
+        case Button::C:
+        case Button::D: {
+            const uint8_t k = pk->cursor();
+            pk->set_cursor(static_cast<uint8_t>(e.button == Button::D ? (k + 1) % rows : (k + rows - 1) % rows));
+            return true;
+        }
+        case Button::E: {
+            if (e.press != Press::Short) return true;
+            const uint8_t k = pk->cursor();
+            if (k < core::nav::place_count(layout_)) {
+                const core::nav::Place p = core::nav::place_at(layout_, k);
+                core::nav::State to;
+                to.mode = p.mode;
+                to.screen = p.screen;
+                close_picker(to, c);
+            } else if (ctx_.commands) {
+                // Wi-Fi: the same command as CONFIG's row. The picker stays
+                // up, so the row shows it change.
+                ctx_.commands->post(core::state::Command(core::state::CommandId::WifiToggle));
+            }
+            return true;
+        }
+        case Button::B:
+            close_picker(picker_from_, c);
+            swallow_long_b_ = e.press == Press::Short;   // this hold's long half
+            return true;
+        case Button::A:
+        default:
+            close_picker(picker_from_, c);
+            return false;   // and A does what A does, from there
+    }
 }
 
 void App::set_deck(const core::layout::Deck* d, Canvas* c, uint16_t place) {
@@ -269,6 +386,7 @@ void App::set_deck(const core::layout::Deck* d, Canvas* c, uint16_t place) {
         layout_.screens[d->mode_count + 1] = 1;
     }
     nav_ = core::nav::State{};
+    picker_ = false;
     resume_place(place);   // ignored, so home, when it is not in this deck
     cal_active_ = false;
     if (c && active_) {
@@ -363,6 +481,20 @@ void App::on_input(const core::nav::InputEvent& e, Canvas& c) {
         return;
     }
 
+    // GO TO. Long B opens it on the screen the hold began on: the short B
+    // that started the hold has already moved one on, so it goes back.
+    if (picker_ && active_id_ != ScreenId::Picker) picker_ = false;   // rebuilt under it
+    const bool b_followed = b_moved_;
+    b_moved_ = false;
+    const bool swallow = swallow_long_b_;
+    swallow_long_b_ = false;
+    if (picker_) {
+        if (picker_input(e, c)) return;
+    } else if (e.button == Button::B && e.press == Press::Long) {
+        if (!swallow) open_picker(b_followed ? b_from_ : nav_, c);
+        return;
+    }
+
     Screen& s = current();
     if (s.handle(e)) {
         const int f = s.focus_now();
@@ -387,6 +519,8 @@ void App::on_input(const core::nav::InputEvent& e, Canvas& c) {
         }
         if (e.button == Button::B) {
             if (nav_.screen != 0) {
+                b_from_ = nav_;
+                b_moved_ = true;
                 go_screen(0, static_cast<uint8_t>(nav_.screen - 1), c);
             }
             return;
@@ -397,7 +531,14 @@ void App::on_input(const core::nav::InputEvent& e, Canvas& c) {
     const core::nav::State before = nav_;
     nav_ = core::nav::step(nav_, e, layout_, focus);
 
-    if (nav_.focus != before.focus) s.set_focus(nav_.focus);
+    // Only a screen that stays is told its focus moved: one being left would
+    // save the reset cursor as where it was (CONFIG's memo).
+    const bool same_screen = nav_.mode == before.mode && nav_.screen == before.screen;
+    if (nav_.focus != before.focus && same_screen) s.set_focus(nav_.focus);
+    if (e.button == Button::B && e.press == Press::Short && !(nav_ == before)) {
+        b_from_ = before;
+        b_moved_ = true;
+    }
     if (nav_.mode != before.mode || nav_.screen != before.screen) {
         enter_current(c);
         current().set_focus(nav_.focus);
@@ -723,6 +864,7 @@ void App::update(const core::state::Frame& f) {
     if (!active_) return;
     // STAT -> HEART's ten minutes, kept whatever screen is up.
     if (hr_history_) hr_history_->update(f.heart, f.t_ms);
+    wifi_on_ = f.wifi.state != core::wifi::State::Off;
     update_alert(f);
     update_slip(f);
     update_toast(f);
@@ -863,7 +1005,7 @@ void App::paint_region(Canvas& c) {
     // canvas is windowed onto, without touching any widget's dirty state:
     // this is one rectangle among the frame's damage, not a new frame.
     c.fill(color::kBg);
-    if (current().wants_title()) chrome::title(c, mode_name(), current().name());
+    draw_title(c);
     current().draw_background(c);
     for (Widget* w : current().widgets()) {
         if (w && c.intersects(w->bounds)) w->render(c);
@@ -894,9 +1036,7 @@ void App::render(Canvas& c, bool full) {
         // Drawn here rather than by each screen: the App is the only thing
         // that knows both halves, and fifteen hardcoded title strings would
         // be fifteen chances to disagree with the screen's own name().
-        if (current().wants_title()) {
-            chrome::title(c, mode_name(), current().name());
-        }
+        draw_title(c);
         current().draw_background(c);
         // A band-based repaint has no memory of what was on the panel, so
         // everything has to be redrawn, not just what changed.

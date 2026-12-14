@@ -200,17 +200,24 @@ int main() {
         CHECK(q.shorts[2] == 1);
     }
 
-    CASE("B acts on the press and says nothing more, however long it is held");
+    CASE("B acts on the press, and a hold is one long press after it (the picker)");
     {
         // The screen flip: the most-used button does not wait for the thumb.
+        // Held, it says Long once on top (ui::App's GO TO), and never repeats.
         Pod p;
         p.poll(0, 200);
         p.poll(kB, 10);
         CHECK(p.shorts[1] == 1);
-        p.poll(kB, 2000);                      // no long, no repeat
+        CHECK(p.longs[1] == 0);
+        p.poll(kB, 2000);                      // one long, no repeat
         p.poll(0, 200);
         CHECK(p.shorts[1] == 1);
-        CHECK(p.longs[1] == 0);
+        CHECK(p.longs[1] == 1);
+        // A tap is a tap: no long.
+        p.poll(kB, 100);
+        p.poll(0, 200);
+        CHECK(p.shorts[1] == 2);
+        CHECK(p.longs[1] == 1);
     }
 
     CASE("A acts on the press, and a hold is still a long press after it");

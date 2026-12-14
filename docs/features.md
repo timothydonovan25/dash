@@ -167,18 +167,38 @@ read is never a press. A press registers 5–10 ms after it lands.
 
 | Button | Short press | Long press (600 ms, `core::input::Config::long_press_ms`) |
 |---|---|---|
-| **A** | Next mode, acted on the press | Jump to CRUISE screen 0. Fires on top of the short press, so the escape works from anywhere |
-| **B** | Next screen in this mode, acted on the press | — (gave up "previous screen" so it would not lag) |
-| **C** | Up / previous, acted on the press | Repeats while held |
-| **D** | Down / next, acted on the press | Repeats while held |
-| **E** | Accept / select, acted on release | The screen's context action |
+| **A** | Next riding mode, acted on the press (2.26: DIAG and CONFIG are no longer in the loop; A from either goes to the first riding mode) | Jump to CRUISE screen 0. Fires on top of the short press, so the escape works from anywhere |
+| **B** | Next screen in this mode, acted on the press | **GO TO** (2.26), the picker: fires on top of the short press, and puts back the screen that press moved to first |
+| **C** | Up / previous, acted on the press. On a riding screen with nothing to focus: the previous screen (2.26) | Repeats while held |
+| **D** | Down / next, acted on the press. On a riding screen with nothing to focus: the next screen (2.26) | Repeats while held |
+| **E** | Accept / select, acted on release | The screen's own action (2.26: it no longer toggles an overlay menu nothing drew) |
 
 E alone waits for its release, because its short and long presses do
 different things. Which buttons act on the press is `core::input`'s
 `on_press_mask`: a button given a long meaning must leave that mask. Long presses fire when the hold reaches 600 ms, not on
 release, so a rider holding E to set the finish line knows when it took.
 
-**Modes**, cycled by A: CRUISE → TRACK → STAT → DIAG → CONFIG.
+**Modes**, cycled by A: CRUISE → TRACK → STAT (or a custom layout's riding
+modes). DIAG and CONFIG are always there, last, and reached from GO TO.
+
+**GO TO** (2.26, `ui::PickerScreen`, `App::open_picker`). Hold B anywhere:
+a list of every riding screen in order (screen name, then its mode, the one
+you were on marked `<`), then DIAG, CONFIG and Wi-Fi. C and D move (and
+wrap, so from home C once is Wi-Fi, twice CONFIG, three times DIAG), E goes,
+B comes back to where the hold began, A closes it and changes mode from
+there. E on Wi-Fi turns the hotspot on or off and the list stays up to show
+it. Any screen is a look and a few presses away rather than a count of A
+and B presses made blind.
+
+**Where you are**: a riding screen's title has a dot per screen of its mode
+after its name, the current one filled (2.26). **CONFIG reopens where it was
+left** (section and row; not an edit in progress), so tuning one thing over
+several rides does not walk the menu each time.
+
+Reaching a screen from home (stock layout), in presses: CRUISE 0–6 with B,
+or 1 back with C from anywhere in the mode; TRACK and STAT 1–7; DIAG 3 and
+CONFIG 2 through GO TO (hold B, C, C or C, C, C, E), where both used to take
+3–4 A presses and CONFIG's items 12 on average.
 
 Screens get first refusal on a button. CONFIG takes C and D while a value is
 being edited, and SPEED takes C, D and short E for media control. Anything a

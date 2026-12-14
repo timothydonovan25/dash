@@ -14,6 +14,7 @@ idf_component_register(
          "src/screen_config.cpp"
          "src/screen_gearcal.cpp"
          "src/screen_custom.cpp"
+         "src/screen_picker.cpp"
          "src/app.cpp"
          "src/shadow.cpp"
     INCLUDE_DIRS "include"

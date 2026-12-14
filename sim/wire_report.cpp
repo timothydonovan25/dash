@@ -51,11 +51,20 @@ public:
 };
 
 // Navigate the way a rider does, because that is the only way in: A steps
-// the mode, B steps the screen. Copied in spirit from test/test_ui.cpp.
+// the riding modes, B the screen, and DIAG and CONFIG are in GO TO (hold B),
+// last but for Wi-Fi. Copied in spirit from test/test_ui.cpp.
 void go_to(App& app, Canvas& c, core::nav::Mode m, uint8_t screen) {
     using core::nav::Button;
     using core::nav::InputEvent;
     using core::nav::Press;
+    if ((m == core::nav::Mode::Diag || m == core::nav::Mode::Config) && app.nav_state().mode != m) {
+        app.on_input(InputEvent{Button::A, Press::Long}, c);
+        app.on_input(InputEvent{Button::B, Press::Short}, c);
+        app.on_input(InputEvent{Button::B, Press::Long}, c);
+        for (int i = 0; i < (m == core::nav::Mode::Config ? 2 : 3); ++i)
+            app.on_input(InputEvent{Button::C, Press::Short}, c);
+        app.on_input(InputEvent{Button::E, Press::Short}, c);
+    }
     for (int i = 0; i < 8 && app.nav_state().mode != m; ++i) {
         app.on_input(InputEvent{Button::A, Press::Short}, c);
     }

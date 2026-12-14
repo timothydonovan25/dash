@@ -30,7 +30,11 @@ inline constexpr int16_t kBodyTop  = 30;   // first row below the title rule
 //
 // The mode is drawn dim and the screen bright, so the eye lands on the half
 // that changed most recently.
-inline void title(Canvas& c, const char* mode, const char* screen) {
+//
+// With `count` > 1, a dot per screen of the mode after the name, the one at
+// `index` lit: where this screen is in its mode, at a glance.
+inline void title(Canvas& c, const char* mode, const char* screen, uint8_t index = 0,
+                  uint8_t count = 0) {
     char lead[24];
     size_t k = 0;
     for (const char* p = mode; *p && k + 2 < sizeof lead; ++p) lead[k++] = *p;
@@ -38,8 +42,16 @@ inline void title(Canvas& c, const char* mode, const char* screen) {
     lead[k] = '\0';
 
     c.draw_text(14, kTitleY, lead, theme::secondary, 1, Align::Left);
-    c.draw_text(static_cast<int16_t>(14 + c.text_width(lead, 1)), kTitleY,
-                screen, theme::primary, 1, Align::Left);
+    const int16_t sx = static_cast<int16_t>(14 + c.text_width(lead, 1));
+    c.draw_text(sx, kTitleY, screen, theme::primary, 1, Align::Left);
+    if (count > 1) {
+        int16_t x = static_cast<int16_t>(sx + c.text_width(screen, 1) + 10);
+        for (uint8_t i = 0; i < count; ++i, x = static_cast<int16_t>(x + 9)) {
+            const Rect d{x, static_cast<int16_t>(kTitleY + 1), 5, 5};
+            if (i == index) c.fill_rect(d, theme::primary);
+            else c.draw_rect(d, theme::secondary);
+        }
+    }
     c.fill_rect(Rect{14, 22, static_cast<int16_t>(kScreenW - 28), 1},
                 theme::rule);
 }

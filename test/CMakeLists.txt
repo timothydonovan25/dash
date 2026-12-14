@@ -91,6 +91,7 @@ add_library(ui STATIC
     ${UI}/src/screen_config.cpp
     ${UI}/src/screen_gearcal.cpp
     ${UI}/src/screen_custom.cpp
+    ${UI}/src/screen_picker.cpp
     ${UI}/src/app.cpp
     ${UI}/src/shadow.cpp)
 target_include_directories(ui PUBLIC ${UI}/include)

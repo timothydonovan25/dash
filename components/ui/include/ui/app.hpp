@@ -24,7 +24,7 @@ using AllScreens = ScreenStorage<
     SpeedScreen, MediaScreen, MinimalScreen, TripScreen, NavScreen, TripMapScreen, PhoneScreen,
     RaceScreen, LapScreen, LapHistoryScreen, TrackMapScreen, SessionScreen, AllDataScreen, EngineScreen,
     AttitudeScreen, PerfScreen, StuntScreen, HeartScreen, DiagMenuScreen, SensorsScreen, GpsScreen, FusionScreen, SystemScreen, PowerScreen, BusScreen,
-    RadioScreen, UpdateScreen, ConfigScreen, GearCalScreen, CustomScreen>;
+    RadioScreen, UpdateScreen, ConfigScreen, GearCalScreen, CustomScreen, PickerScreen>;
 
 // Which screen is alive. Order follows the modes, but nothing depends on it.
 enum class ScreenId : uint8_t {
@@ -36,9 +36,11 @@ enum class ScreenId : uint8_t {
     Config, GearCal,
     // A screen the rider drew: which one is App::custom_index_.
     Custom,
+    // GO TO, over whichever screen long B was held on (never in a deck).
+    Picker,
 };
 
-class App {
+class App : private IPickerSource {
 public:
     explicit App(const Context& ctx);
     ~App();
@@ -163,7 +165,23 @@ public:
     // Screen count per mode, for tests and for the diag dump.
     const core::nav::Layout& layout() const { return layout_; }
 
+    // GO TO (long B) is up.
+    bool picker_open() const { return picker_; }
+
 private:
+    // GO TO's rows (IPickerSource): every place, then Wi-Fi.
+    uint8_t picker_rows() const override;
+    void    picker_row(uint8_t i, char* left, size_t left_n, char* right,
+                       size_t right_n) const override;
+    void open_picker(const core::nav::State& from, Canvas& c);
+    void close_picker(const core::nav::State& to, Canvas& c);
+    // A press while GO TO is up. False: closed, and the press goes on to be
+    // what it would have been (A changes mode from where the rider was).
+    bool picker_input(const core::nav::InputEvent& e, Canvas& c);
+    const char* mode_name_of(core::nav::Mode m) const;
+    void        draw_title(Canvas& c);
+    const char* screen_name_of(core::nav::Mode m, uint8_t screen) const;
+
     // `custom`, for ScreenId::Custom: the deck's screen index.
     ScreenId screen_for(core::nav::Mode m, uint8_t index, uint8_t* custom = nullptr) const;
     void     enter_current(Canvas& c);
@@ -176,6 +194,17 @@ private:
 
     const Context&    ctx_;
     core::nav::State  nav_{};
+    // GO TO. `picker_from_` is where the rider was, and where B goes back to.
+    bool              picker_ = false;
+    core::nav::State  picker_from_{};
+    // The short B a hold begins with moves a screen on before the long one
+    // says "picker": this is where it moved from, so the picker opens on the
+    // screen the rider was looking at.
+    bool              b_moved_ = false;
+    core::nav::State  b_from_{};
+    // A hold of B that closed the picker: its long half must not reopen it.
+    bool              swallow_long_b_ = false;
+    bool              wifi_on_ = false;   // for GO TO's Wi-Fi row
     core::nav::Layout layout_{};
 
     // The one live screen. 21 screens held at once were 12.9 kB of the
@@ -204,6 +233,7 @@ private:
     // its place, and given back when CONFIG is built again.
     ConfigScreen::Memo      config_memo_{};
     bool                    config_resume_ = false;
+    bool                    config_seen_ = false;   // config_memo_ holds a place
 
     AlertOverlay     alert_;
     // Decides what goes in alert_; see update_alert().

@@ -343,7 +343,22 @@ void cfg_walk_to(App& app, Canvas& c, uint16_t key) {
 
 // Walk to a given mode and screen with real button presses, the way a rider
 // would, rather than reaching into nav state.
+// GO TO, as a hold of B makes it: the short press, then the long one.
+void hold_b(App& app, Canvas& c) {
+    app.on_input(InputEvent{Button::B, Press::Short}, c);
+    app.on_input(InputEvent{Button::B, Press::Long}, c);
+}
+
 void go_to(App& app, Canvas& c, Mode m, uint8_t screen) {
+    if ((m == Mode::Diag || m == Mode::Config) && app.nav_state().mode != m) {
+        // Not on A any more: home, GO TO, and up from the cursor there. The
+        // list ends ... DIAG, CONFIG, Wi-Fi, and C from the top wraps to it.
+        app.on_input(InputEvent{Button::A, Press::Long}, c);
+        hold_b(app, c);
+        for (int i = 0; i < (m == Mode::Config ? 2 : 3); ++i)
+            app.on_input(InputEvent{Button::C, Press::Short}, c);
+        app.on_input(InputEvent{Button::E, Press::Short}, c);
+    }
     for (int i = 0; i < 8 && app.nav_state().mode != m; ++i) {
         app.on_input(InputEvent{Button::A, Press::Short}, c);
     }
@@ -2634,10 +2649,12 @@ int main() {
         auto press = [&](Button b, Press p = Press::Short) {
             fx.app.on_input(InputEvent{b, p}, s.canvas);
         };
-        // B on the menu walks nowhere.
+        // B on the menu walks nowhere; held, it is GO TO, and B back.
         press(Button::B);
         CHECK(fx.app.current_id() == ScreenId::DiagMenu);
         press(Button::B, Press::Long);
+        CHECK(fx.app.current_id() == ScreenId::Picker);
+        press(Button::B);
         CHECK(fx.app.current_id() == ScreenId::DiagMenu);
         // Down three to Power... (Sensors, GPS, Fusion, System, Power)
         for (int i = 0; i < 4; ++i) press(Button::D);
@@ -2649,8 +2666,14 @@ int main() {
         CHECK(fx.app.nav_state().focus == 4);
         press(Button::E);
         CHECK(fx.app.current_id() == ScreenId::Power);
-        // Long B from a page is back too, not the previous page.
-        press(Button::B, Press::Long);
+        // A hold of B on a page: its short half goes back to the menu, its
+        // long half opens GO TO over the page it began on, and B from there
+        // is that page again. Then B, a tap, is the menu.
+        hold_b(fx.app, s.canvas);
+        CHECK(fx.app.current_id() == ScreenId::Picker);
+        press(Button::B);
+        CHECK(fx.app.current_id() == ScreenId::Power);
+        press(Button::B);
         CHECK(fx.app.current_id() == ScreenId::DiagMenu);
         // C wraps to the last page: Update, whose own E still belongs to it.
         while (fx.app.nav_state().focus != 0) press(Button::C);
@@ -2662,10 +2685,11 @@ int main() {
         press(Button::E);
         CHECK(fx.sink.posted.size() == 1);
         CHECK(fx.app.current_id() == ScreenId::Update);
-        // A still leaves DIAG, and coming back starts at the menu.
+        // A leaves DIAG for the first riding mode, and coming back starts at
+        // the menu.
         press(Button::A);
-        CHECK(fx.app.nav_state().mode == Mode::Config);
-        for (int i = 0; i < 4; ++i) press(Button::A);
+        CHECK(fx.app.nav_state().mode == Mode::Cruise);
+        go_to(fx.app, s.canvas, Mode::Diag, 0);
         CHECK(fx.app.current_id() == ScreenId::DiagMenu);
     }
 
@@ -4209,6 +4233,122 @@ int main() {
         Rect r[4];
         const int n = l.damage(r, 4);
         CHECK(n == 1 && r[0].x == 100 && r[0].w == 136);
+    }
+
+    CASE("GO TO: a hold of B opens it on the screen it began on");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        auto press = [&](Button b, Press p = Press::Short) { fx.app.on_input(InputEvent{b, p}, s.canvas); };
+        auto cursor = [&] { return static_cast<PickerScreen&>(fx.app.current()).cursor(); };
+        press(Button::B);
+        press(Button::B);
+        CHECK(fx.app.current_id() == ScreenId::Trip);
+        // The hold's short half moves on to MAP; its long half puts TRIP back.
+        hold_b(fx.app, s.canvas);
+        CHECK(fx.app.current_id() == ScreenId::Picker);
+        CHECK(fx.app.picker_open());
+        CHECK(cursor() == 2);
+        CHECK(fx.app.nav_state().screen == 2);   // the place a key-off keeps
+        press(Button::B);                        // back
+        CHECK(fx.app.current_id() == ScreenId::Trip);
+        CHECK(!fx.app.picker_open());
+
+        // C and D move and wrap; E goes. STAT/HEART is place 17.
+        hold_b(fx.app, s.canvas);
+        for (int i = 0; i < 15; ++i) press(Button::D);
+        CHECK(cursor() == 17);
+        press(Button::E);
+        CHECK(fx.app.current_id() == ScreenId::Heart);
+        CHECK(fx.app.nav_state().mode == Mode::Stat && fx.app.nav_state().screen == 5);
+
+        // From home, C once is Wi-Fi: E toggles it, and GO TO stays up.
+        press(Button::A, Press::Long);
+        hold_b(fx.app, s.canvas);
+        CHECK(cursor() == 0);
+        press(Button::C);
+        fx.sink.posted.clear();
+        press(Button::E);
+        CHECK(fx.sink.posted.size() == 1 && fx.sink.posted[0].id == core::state::CommandId::WifiToggle);
+        CHECK(fx.app.current_id() == ScreenId::Picker);
+
+        // Held to close: the long half that follows does not reopen it.
+        hold_b(fx.app, s.canvas);
+        CHECK(fx.app.current_id() == ScreenId::Speed);
+        CHECK(!fx.app.picker_open());
+
+        // A from GO TO: closed, and A is A from where the rider was.
+        hold_b(fx.app, s.canvas);
+        press(Button::A);
+        CHECK(fx.app.nav_state().mode == Mode::Track && fx.app.current_id() == ScreenId::Race);
+    }
+
+    CASE("GO TO repaints in part what a full repaint draws");
+    {
+        Fixture fx;
+        Screen320x480 panel;
+        fx.app.begin(panel.canvas);
+        hold_b(fx.app, panel.canvas);
+        Frame f = busy_frame();
+        fx.app.update(f);
+        fx.app.render(panel.canvas, true);
+        fx.app.clear_full_repaint();
+        fx.app.clear_damage();
+        for (int i = 0; i < 30; ++i) {
+            fx.app.on_input(InputEvent{i % 3 ? Button::D : Button::C, Press::Short}, panel.canvas);
+            f.t_ms += 50;
+            f.wifi.state = i % 7 ? core::wifi::State::Off : core::wifi::State::On;
+            fx.app.update(f);
+            if (fx.app.needs_full_repaint()) { fx.app.render(panel.canvas, true); fx.app.clear_full_repaint(); }
+            else send_damage(fx.app, panel.px);
+            Screen320x480 whole;
+            fx.app.render(whole.canvas, true);
+            size_t diff = 0;
+            for (size_t k = 0; k < panel.px.size(); ++k) diff += panel.px[k] != whole.px[k];
+            CHECK(diff == 0);
+        }
+    }
+
+    CASE("CONFIG opens where the rider left it");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        go_to(fx.app, s.canvas, Mode::Config, 0);
+        cfg_walk_to(fx.app, s.canvas, 0x0D01);   // Card & Wi-Fi -> Wi-Fi on/off
+        const ConfigScreen::Memo was = static_cast<ConfigScreen&>(fx.app.current()).memo();
+        CHECK(was.in_group);
+        fx.app.on_input(InputEvent{Button::A, Press::Long}, s.canvas);
+        CHECK(fx.app.current_id() == ScreenId::Speed);
+        go_to(fx.app, s.canvas, Mode::Config, 0);
+        const ConfigScreen::Memo now = static_cast<ConfigScreen&>(fx.app.current()).memo();
+        CHECK(now.in_group && now.group == was.group && now.focus == was.focus);
+        CHECK(!now.editing);
+    }
+
+    CASE("a riding screen's title shows where it is in its mode");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        fx.app.on_input(InputEvent{Button::B, Press::Short}, s.canvas);
+        fx.app.on_input(InputEvent{Button::B, Press::Short}, s.canvas);   // TRIP, 3 of 7
+        fx.app.update(busy_frame());
+        fx.app.render(s.canvas, true);
+        // Seven dots after "CRUISE/TRIP", the third filled.
+        const int16_t x0 = static_cast<int16_t>(14 + text_width_px("CRUISE/", 1) + text_width_px("TRIP", 1) + 10);
+        auto filled = [&](int i) {
+            int n = 0;
+            for (int y = 7; y < 12; ++y)
+                for (int x = x0 + 9 * i; x < x0 + 9 * i + 5; ++x)
+                    n += s.px[static_cast<size_t>(y) * kScreenW + x] != color::kBg;
+            return n;
+        };
+        CHECK(filled(2) == 25);
+        CHECK(filled(0) > 0 && filled(0) < 25);   // an outline
+        CHECK(filled(6) > 0 && filled(6) < 25);
+        CHECK(filled(7) == 0);                    // seven, no more
     }
 
     return check::report("ui");
