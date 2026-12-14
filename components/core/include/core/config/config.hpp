@@ -52,6 +52,9 @@ struct Settings {
     // The screen's colours (ui::theme::palette_color): 0 Standard, 1 Contrast,
     // darker surfaces and brighter captions for a panel that looks washed out.
     uint8_t palette        = 0;
+    // Antialiased edges on discs, arcs, needles, panel corners and lines
+    // (ui::Canvas::set_smooth_shapes); small features stay crisp either way.
+    bool    smooth_shapes  = true;
     // The wheelspin / lockup bar across the top of every screen (core/slip).
     bool    slip_bar       = true;
     // The toast along the bottom of every screen when a trick lands or a

@@ -778,7 +778,10 @@ private:
     const char*  unit_ = "";
     bool         valid_ = false;
     bool         lit_ = false;
-    int16_t      fill_px_ = 0;   // bar and gauge, at display resolution
+    // Where the value sits, in the steps the style can show (a bar's pixels,
+    // a gauge's degrees, a segment count, a heading): it repaints only
+    // when this changes. -1: no reading.
+    int16_t      level_ = 0;
     Color        ink_ = 0;
     uint8_t*     trace_ = nullptr;
     uint8_t      trace_n_ = 0;

@@ -121,9 +121,26 @@ void Label::set_text(const char* text) {
     if (text_.set(text)) touch_part();
 }
 
+namespace {
+// What of `text` fits `w` pixels at `scale`: whole characters, never half a
+// glyph. Into `out` (cap bytes).
+const char* fit_text(const char* text, int16_t w, uint8_t scale, char* out, size_t cap) {
+    if (text_width_px(text, scale) <= w) return text;
+    size_t n = std::strlen(text);
+    if (n >= cap) n = cap - 1;
+    std::memcpy(out, text, n);
+    out[n] = '\0';
+    while (n > 0 && text_width_px(out, scale) > w) out[--n] = '\0';
+    return out;
+}
+}  // namespace
+
 int Label::damage(Rect* out, int max) const {
     (void)max;
-    if (!whole_) {
+    // A label cut to fit is laid out from its cut text, which the cells
+    // below know nothing of: the whole box, whichever end was too long.
+    const bool cut = text_width_px(sent_.s, scale_) > bounds.w || text_width_px(text_.s, scale_) > bounds.w;
+    if (!whole_ && !cut) {
         int16_t x = bounds.x;
         if (align_ == Align::Center) x = bounds.cx();
         else if (align_ == Align::Right) x = bounds.right();
@@ -144,7 +161,13 @@ void Label::render(Canvas& c) {
     int16_t x = bounds.x;
     if (align_ == Align::Center) x = bounds.cx();
     else if (align_ == Align::Right) x = bounds.right();
-    c.draw_text(x, bounds.y, text_.s, color_, scale_, align_);
+    // Text longer than the box (a long name, a big number) used to run out
+    // of it, over whatever was beside it, and stay there after the label
+    // changed, since a repaint clears only the box.
+    char cut[64];
+    c.set_clip(bounds);
+    c.draw_text(x, bounds.y, fit_text(text_.s, bounds.w, scale_, cut, sizeof cut), color_, scale_, align_);
+    c.clear_clip();
 }
 
 // --- ValueBox -----------------------------------------------------------
@@ -178,14 +201,28 @@ void ValueBox::render(Canvas& c) {
     char buf[24];
     core::units::fmt_value(buf, sizeof buf, value_, decimals_, valid_);
     const int16_t y = static_cast<int16_t>(bounds.y + c.text_height(1) + 4);
-    c.draw_text(bounds.x, y, buf, valid_ ? color::kText : color::kDim,
-                scale_, Align::Left);
-
-    if (!unit_.empty()) {
-        const int16_t vx = static_cast<int16_t>(bounds.x + c.text_width(buf, scale_) + 6);
-        const int16_t vy = static_cast<int16_t>(y + c.text_height(scale_) - c.text_height(1));
+    // A value too wide for the box (an engine past 1000 hours, an odometer's
+    // sixth digit) used to run over the unit, out of the box and into the
+    // next one, where a repaint of that one would cut it. It fits instead:
+    // the unit tucks in closer first, then goes, then the number shrinks a
+    // size at a time; the clip is the backstop.
+    bool unit = !unit_.empty();
+    int16_t gap = 6;
+    uint8_t scale = scale_;
+    auto width = [&] {
+        return static_cast<int16_t>(c.text_width(buf, scale) + (unit ? gap + c.text_width(unit_.s, 1) : 0));
+    };
+    if (width() > bounds.w) gap = 3;
+    if (width() > bounds.w) unit = false;
+    while (scale > 1 && width() > bounds.w) --scale;
+    c.set_clip(bounds);
+    c.draw_text(bounds.x, y, buf, valid_ ? color::kText : color::kDim, scale, Align::Left);
+    if (unit) {
+        const int16_t vx = static_cast<int16_t>(bounds.x + c.text_width(buf, scale) + gap);
+        const int16_t vy = static_cast<int16_t>(y + c.text_height(scale) - c.text_height(1));
         c.draw_text(vx, vy, unit_.s, color::kDim, 1, Align::Left);
     }
+    c.clear_clip();
 }
 
 // --- BigNumber ----------------------------------------------------------
@@ -222,8 +259,10 @@ int BigNumber::damage(Rect* out, int max) const {
         core::units::fmt_value(now, sizeof now, value_, decimals_, valid_);
         const int16_t th = static_cast<int16_t>(font_5x7().height * scale_);
         const int16_t y = static_cast<int16_t>(bounds.cy() - th / 2);
+        // A number render() had to shrink is laid out at another scale.
+        const bool fits = text_width_px(was, scale_) <= bounds.w && text_width_px(now, scale_) <= bounds.w;
         Rect r;
-        if (changed_cells(was, now, bounds.cx(), y, scale_, Align::Center, r)) {
+        if (fits && changed_cells(was, now, bounds.cx(), y, scale_, Align::Center, r)) {
             r = r.clipped_to(bounds);
             if (r.empty()) return 0;
             out[0] = r;
@@ -241,15 +280,21 @@ void BigNumber::render(Canvas& c) {
     char buf[16];
     core::units::fmt_value(buf, sizeof buf, value_, decimals_, valid_);
 
-    const int16_t th = c.text_height(scale_);
+    // A number wider than the box (a speed spike, a fourth digit) is drawn
+    // smaller rather than out over its neighbours; the clip is the backstop.
+    uint8_t scale = scale_;
+    while (scale > 1 && c.text_width(buf, scale) > bounds.w) --scale;
+    const int16_t th = c.text_height(scale);
     const int16_t y = static_cast<int16_t>(bounds.cy() - th / 2);
-    c.draw_text(bounds.cx(), y, buf, valid_ ? color_ : color::kDim, scale_,
+    c.set_clip(bounds);
+    c.draw_text(bounds.cx(), y, buf, valid_ ? color_ : color::kDim, scale,
                 Align::Center);
 
     if (!unit_.empty()) {
         c.draw_text(bounds.cx(), static_cast<int16_t>(y + th + 6), unit_.s,
                     color::kDim, 2, Align::Center);
     }
+    c.clear_clip();
 }
 
 // --- Bar ----------------------------------------------------------------
@@ -487,19 +532,26 @@ void Sparkline::render(Canvas& c) {
     c.fill_rect(bounds, color::kPanel);
     if (count_ < 2) return;
 
-    const float span = (max_ - min_) != 0.0f ? (max_ - min_) : 1.0f;
+    const float d = max_ - min_;
+    const float span = d != 0.0f && std::isfinite(d) ? d : 1.0f;
     int16_t prev_x = 0, prev_y = 0;
+    bool have_prev = false;
     for (size_t i = 0; i < count_; ++i) {
         const size_t idx = (head_ + kPoints - count_ + i) % kPoints;
         float f = (points_[idx] - min_) / span;
+        // A sample that is not a number breaks the line rather than landing
+        // anywhere: the clamps below let NaN straight through, and its cast
+        // to a pixel row is undefined.
+        if (!std::isfinite(f)) { have_prev = false; continue; }
         if (f < 0.0f) f = 0.0f;
         if (f > 1.0f) f = 1.0f;
         const int16_t x = static_cast<int16_t>(
             bounds.x + (bounds.w - 1) * static_cast<int>(i) / static_cast<int>(count_ - 1));
         const int16_t y = static_cast<int16_t>(bounds.bottom() - 1 - f * (bounds.h - 2));
-        if (i > 0) c.draw_line(prev_x, prev_y, x, y, color_);
+        if (have_prev) c.draw_line(prev_x, prev_y, x, y, color_);
         prev_x = x;
         prev_y = y;
+        have_prev = true;
     }
 }
 
@@ -1007,7 +1059,7 @@ void RevBar::set_scale(uint16_t full_rpm) {
 }
 
 int16_t RevBar::edge_for(float rpm) const {
-    if (full_rpm_ == 0 || rpm <= 0.0f) return 0;
+    if (full_rpm_ == 0 || !(rpm > 0.0f)) return 0;   // NaN too: its cast to int is undefined
     float frac = rpm / static_cast<float>(full_rpm_);
     if (frac > 1.0f) frac = 1.0f;
     const int16_t e = static_cast<int16_t>(frac * bounds.w);
@@ -1017,8 +1069,13 @@ int16_t RevBar::edge_for(float rpm) const {
 void RevBar::set(float rpm, bool lamps, bool flash, bool valid) {
     // The number first: it changes on its own 100 rpm steps, and only its
     // box goes out when that is all that moved.
+    // Capped first: a float past int32's range (an infinite reading from a
+    // bad sensor) is undefined behaviour to convert.
+    // 99900, not 99999: that rounds up to six digits, and number_box() is
+    // five wide.
+    const float shown = rpm < 99900.0f ? rpm : 99900.0f;
     const int32_t n = number_ && valid && rpm > 0.0f
-                          ? static_cast<int32_t>(rpm / 100.0f + 0.5f) * 100 : -1;
+                          ? static_cast<int32_t>(shown / 100.0f + 0.5f) * 100 : -1;
     if (n != number_rpm_) {
         number_rpm_ = n;
         if (number_) touch_part();
@@ -1426,8 +1483,9 @@ void LeanGauge::render(Canvas& c) {
     const int16_t cx = bounds.cx();
     const int16_t cy = static_cast<int16_t>(bounds.y + r + ov + 1);
 
-    c.fill_arc(cx, cy, r, ri, 270.0f, 360.0f, color::kGrid);
-    c.fill_arc(cx, cy, r, ri, 0.0f, 90.0f, color::kGrid);
+    // One arc across north, not two meeting there: smoothed, two would each
+    // half-cover the pixels at 12 o'clock and leave a dark line through it.
+    c.fill_arc(cx, cy, r, ri, 270.0f, 450.0f, color::kGrid);
 
     if (valid_) {
         float a = lean_deg_;
@@ -1879,15 +1937,15 @@ void TurnArrow::set(uint8_t kind, int16_t turn_deg, bool valid) {
 }
 
 namespace {
-// A segment `w` px wide, as two triangles, with a round end at b.
+// A segment `w` px wide, one quad (two smoothed triangles would leave a
+// seam down the diagonal), with a round end at b.
 void thick(Canvas& c, float ax, float ay, float bx, float by, float w, Color col) {
     const float dx = bx - ax, dy = by - ay;
     const float len = std::sqrt(dx * dx + dy * dy);
     if (len < 1.0f) return;
     const float px = -dy / len * w / 2, py = dx / len * w / 2;
     const auto r = [](float v) { return static_cast<int16_t>(std::lround(v)); };
-    c.fill_triangle(r(ax + px), r(ay + py), r(bx + px), r(by + py), r(bx - px), r(by - py), col);
-    c.fill_triangle(r(ax + px), r(ay + py), r(bx - px), r(by - py), r(ax - px), r(ay - py), col);
+    c.fill_quad(r(ax + px), r(ay + py), r(bx + px), r(by + py), r(bx - px), r(by - py), r(ax - px), r(ay - py), col);
     c.fill_circle(r(bx), r(by), static_cast<int16_t>(w / 2), col);
 }
 // An arrowhead at (x, y), pointing along `a` radians (0 = up, + clockwise).

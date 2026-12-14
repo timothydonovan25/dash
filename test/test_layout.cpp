@@ -261,5 +261,49 @@ int main() {
         CHECK(refused(d, "a shape crosses a readout"));
     }
 
+    CASE("the styles added after 2.23: stored, ranged where they draw a range");
+    {
+        // Their numbers are in .dui files: never renumbered.
+        CHECK(static_cast<int>(Style::VBar) == 7);
+        CHECK(static_cast<int>(Style::Segments) == 8);
+        CHECK(static_cast<int>(Style::Dial) == 9);
+        CHECK(static_cast<int>(Style::Center) == 10);
+        CHECK(static_cast<int>(Style::Badge) == 11);
+        CHECK(static_cast<int>(Style::Compass) == 12);
+        CHECK(static_cast<int>(Style::kCount) == 13);
+
+        const Style ranged[] = {Style::VBar, Style::Segments, Style::Dial, Style::Center};
+        for (Style st : ranged) {
+            Deck& d = with_custom();
+            d.readouts[1].style = st;
+            CHECK(validate(d));
+            d.readouts[1].hi = d.readouts[1].lo;
+            CHECK(refused(d, "range: hi must be above lo"));
+        }
+        // A badge or a compass draws no range, so any lo..hi will do.
+        for (Style st : {Style::Badge, Style::Compass}) {
+            Deck& d = with_custom();
+            d.readouts[1].style = st;
+            d.readouts[1].lo = d.readouts[1].hi = 0;
+            CHECK(validate(d));
+        }
+
+        // Every style through the file and back.
+        Deck& d = with_custom();
+        d.readouts[1].style = Style::Compass;
+        d.readouts[0].style = Style::Dial;
+        d.readouts[0].lo = -60; d.readouts[0].hi = 60;
+        Error e;
+        std::vector<uint8_t> b = enc(d);
+        static Deck back;
+        CHECK(decode(b.data(), b.size(), back, &e));
+        CHECK(back.readouts[0].style == Style::Dial && back.readouts[0].lo == -60.0f);
+        CHECK(back.readouts[1].style == Style::Compass);
+
+        // A style from a firmware newer still is refused, not guessed at.
+        d.readouts[1].style = static_cast<Style>(13);
+        CHECK(refused(d, "unknown readout style"));
+    }
+
     return check::report("layout");
 }

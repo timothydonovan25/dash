@@ -38,6 +38,62 @@ float fraction(const lay::Readout& r, double v) {
     const float f = static_cast<float>((v - r.lo) / (r.hi - r.lo));
     return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
 }
+
+// Segments: taller than wide is a column, filling upwards. Each segment is
+// about half as long as the bar is thick, 3 to 32 of them.
+bool segments_vertical(const lay::Readout& r) { return r.h > r.w; }
+int segment_count(const lay::Readout& r) {
+    const int along = segments_vertical(r) ? r.h : r.w;
+    const int across = segments_vertical(r) ? r.w : r.h;
+    const int pitch = across / 2 + 2 > 6 ? across / 2 + 2 : 6;
+    const int n = along / pitch;
+    return n < 3 ? 3 : n > 32 ? 32 : n;
+}
+
+// What a value past the readout's limits is drawn in: alarm, then warn,
+// else `ink`. The same rule as the readout's own ink, for any value on its
+// scale (a segment, a stretch of a dial).
+Color zone_color(const lay::Readout& r, double v, Color ink) {
+    const bool below = r.flags & lay::Readout::kBelow;
+    auto past = [&](float t) { return below ? v <= t : v >= t; };
+    if ((r.flags & lay::Readout::kAlarm) && past(r.alarm)) return color::kAlarm;
+    if ((r.flags & lay::Readout::kWarn) && past(r.warn)) return color::kWarn;
+    return ink;
+}
+
+// The steps a style's level is counted in (see ReadoutWidget::level_).
+int16_t level_span(const lay::Readout& r) {
+    switch (r.style) {
+        case lay::Style::Bar:
+        case lay::Style::Center:   return r.w;
+        case lay::Style::VBar:     return r.h;
+        case lay::Style::Gauge:
+        case lay::Style::Dial:     return 240;
+        case lay::Style::Segments: return static_cast<int16_t>(segment_count(r));
+        default:                   return 0;
+    }
+}
+
+// Degrees clockwise from north to a point `rad` out from (cx, cy).
+int16_t polar_x(int16_t cx, float deg, float rad) {
+    return static_cast<int16_t>(std::lround(cx + rad * std::sin(deg * 3.14159265f / 180.0f)));
+}
+int16_t polar_y(int16_t cy, float deg, float rad) {
+    return static_cast<int16_t>(std::lround(cy - rad * std::cos(deg * 3.14159265f / 180.0f)));
+}
+
+// A needle from just behind the hub to `len` out, `half` pixels either side
+// at the hub: one kite-shaped quad, so it has a body and not a 1-pixel line,
+// and no seam across it when smoothed.
+void needle(Canvas& c, int16_t cx, int16_t cy, float deg, float len, float tail, float half, Color ink) {
+    const int16_t tx = polar_x(cx, deg, len), ty = polar_y(cy, deg, len);
+    const int16_t bx = polar_x(cx, deg + 180.0f, tail), by = polar_y(cy, deg + 180.0f, tail);
+    const int16_t lx = polar_x(cx, deg - 90.0f, half), ly = polar_y(cy, deg - 90.0f, half);
+    const int16_t rx = polar_x(cx, deg + 90.0f, half), ry = polar_y(cy, deg + 90.0f, half);
+    c.fill_quad(tx, ty, rx, ry, bx, by, lx, ly, ink);
+}
+
+const char* const kPoints[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 }  // namespace
 
 // --- ReadoutWidget ------------------------------------------------------------
@@ -76,10 +132,18 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
                                      ? ink != r_->ink : s.number != 0.0);
     changed |= assign_t(lit_, lit);
 
-    if (r_->style == lay::Style::Bar || r_->style == lay::Style::Gauge) {
-        const int16_t span = r_->style == lay::Style::Bar ? r_->w : 240;
-        const int16_t px = s.valid ? static_cast<int16_t>(fraction(*r_, s.number) * span) : -1;
-        changed |= assign_t(fill_px_, px);
+    if (const int16_t span = level_span(*r_)) {
+        const float f = fraction(*r_, s.number);
+        // Segments light when the value reaches their middle; the rest are
+        // pixels or degrees, so the nearest step.
+        const int16_t lv = !s.valid ? -1
+                         : static_cast<int16_t>(r_->style == lay::Style::Segments ? f * span + 0.5f
+                                                                                  : f * span);
+        changed |= assign_t(level_, lv);
+    } else if (r_->style == lay::Style::Compass) {
+        int deg = static_cast<int>(std::lround(s.number)) % 360;
+        if (deg < 0) deg += 360;
+        changed |= assign_t(level_, static_cast<int16_t>(s.valid ? deg : -1));
     }
     if (r_->style == lay::Style::Spark && trace_ && fr.t_ms >= trace_next_ms_) {
         trace_next_ms_ = fr.t_ms + kTraceStepMs;
@@ -149,24 +213,26 @@ void ReadoutWidget::render(Canvas& c) {
         case lay::Style::Bar: {
             c.fill_rect(bounds, color::kPanel);
             c.draw_rect(bounds, color::kGrid);
-            if (fill_px_ < 0) {
+            if (level_ < 0) {
                 c.draw_text(bounds.cx(), static_cast<int16_t>(bounds.cy() - 3), "--", color::kDim, 1, Align::Center);
                 return;
             }
             const Rect in = bounds.inset(2);
-            const int16_t w = static_cast<int16_t>(static_cast<int32_t>(in.w) * fill_px_ / (bounds.w ? bounds.w : 1));
+            const int16_t w = static_cast<int16_t>(static_cast<int32_t>(in.w) * level_ / (bounds.w ? bounds.w : 1));
             if (w > 0) c.fill_rect(Rect{in.x, in.y, w, in.h}, ink_);
             return;
         }
         case lay::Style::Gauge: {
-            const int16_t rad = static_cast<int16_t>((bounds.w < bounds.h ? bounds.w : bounds.h) / 2);
+            // A circle of radius r spans 2r + 1 pixels: (side - 1) / 2 keeps
+            // it inside the box, which is all a repaint clears.
+            const int16_t rad = static_cast<int16_t>(((bounds.w < bounds.h ? bounds.w : bounds.h) - 1) / 2);
             const int16_t th = static_cast<int16_t>(rad / 5 > 2 ? rad / 5 : 2);
             const int16_t cx = bounds.cx(), cy = bounds.cy();
             c.fill_arc(cx, cy, rad, static_cast<int16_t>(rad - th), kGaugeStart,
                        kGaugeStart + kGaugeSweep, color::kGrid);
-            if (fill_px_ > 0) {
+            if (level_ > 0) {
                 c.fill_arc(cx, cy, rad, static_cast<int16_t>(rad - th), kGaugeStart,
-                           kGaugeStart + kGaugeSweep * fill_px_ / 240.0f, ink_);
+                           kGaugeStart + kGaugeSweep * level_ / 240.0f, ink_);
             }
             fit(t, static_cast<int16_t>(2 * (rad - th) - 4), r.scale);
             const int16_t h = c.text_height(r.scale);
@@ -183,7 +249,7 @@ void ReadoutWidget::render(Canvas& c) {
         }
         case lay::Style::Lamp: {
             const int16_t d = bounds.h < bounds.w ? bounds.h : bounds.w;
-            const int16_t rad = static_cast<int16_t>(d / 2);
+            const int16_t rad = static_cast<int16_t>((d - 1) / 2);   // 2r + 1 pixels: inside the box
             const int16_t cx = static_cast<int16_t>(bounds.x + rad);
             const int16_t cy = bounds.cy();
             c.fill_circle(cx, cy, rad, lit_ ? ink_ : color::kPanel);
@@ -215,6 +281,152 @@ void ReadoutWidget::render(Canvas& c) {
                 if (px >= 0) c.draw_line(px, py, x, y, ink_);
                 px = x;
                 py = y;
+            }
+            return;
+        }
+        case lay::Style::VBar: {
+            c.fill_rect(bounds, color::kPanel);
+            c.draw_rect(bounds, color::kGrid);
+            if (level_ < 0) {
+                c.draw_text(bounds.cx(), static_cast<int16_t>(bounds.cy() - 3), "--", color::kDim, 1, Align::Center);
+                return;
+            }
+            const Rect in = bounds.inset(2);
+            const int16_t h = static_cast<int16_t>(static_cast<int32_t>(in.h) * level_ / (bounds.h ? bounds.h : 1));
+            if (h > 0) c.fill_rect(Rect{in.x, static_cast<int16_t>(in.bottom() - h), in.w, h}, ink_);
+            return;
+        }
+        case lay::Style::Segments: {
+            const int n = segment_count(r);
+            const bool vert = segments_vertical(r);
+            const int along = vert ? bounds.h : bounds.w;
+            const int gap = along / n >= 8 ? 2 : 1;
+            for (int i = 0; i < n; ++i) {
+                // Segment i covers [a0, a1) along the bar, from lo's end.
+                const int a0 = along * i / n, a1 = along * (i + 1) / n - gap;
+                const double v = r.lo + (r.hi - r.lo) * (i + 0.5) / n;
+                const Color on = zone_color(r, v, r.ink);
+                const Color fill = level_ > i ? on : color::kPanel;
+                const Rect seg = vert ? Rect{bounds.x, static_cast<int16_t>(bounds.bottom() - a1), bounds.w,
+                                             static_cast<int16_t>(a1 - a0)}
+                                      : Rect{static_cast<int16_t>(bounds.x + a0), bounds.y,
+                                             static_cast<int16_t>(a1 - a0), bounds.h};
+                c.fill_rect(seg, fill);
+            }
+            return;
+        }
+        case lay::Style::Dial: {
+            const int16_t rad = static_cast<int16_t>((bounds.w < bounds.h ? bounds.w : bounds.h) / 2 - 1);
+            if (rad < 8) return;
+            const int16_t cx = bounds.cx(), cy = bounds.cy();
+            const float span = r.hi - r.lo;
+            auto deg_of = [&](double v) {
+                float f = static_cast<float>((v - r.lo) / span);
+                f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+                return kGaugeStart + kGaugeSweep * f;
+            };
+            // The scale, then its warn and alarm stretches over it.
+            const int16_t band = static_cast<int16_t>(rad / 14 > 2 ? rad / 14 : 2);
+            c.fill_arc(cx, cy, rad, static_cast<int16_t>(rad - 1), kGaugeStart, kGaugeStart + kGaugeSweep, color::kGrid);
+            const bool below = r.flags & lay::Readout::kBelow;
+            auto zone = [&](float from, float to, Color col) {
+                const float a = deg_of(below ? r.lo : from), b = deg_of(below ? from : to);
+                if (b > a) c.fill_arc(cx, cy, rad, static_cast<int16_t>(rad - band), a, b, col);
+            };
+            if (r.flags & lay::Readout::kWarn)
+                zone(r.warn, (r.flags & lay::Readout::kAlarm) ? r.alarm : r.hi, color::kWarn);
+            if (r.flags & lay::Readout::kAlarm) zone(r.alarm, r.hi, color::kAlarm);
+            // Six intervals, a minor tick between majors.
+            const int16_t major = static_cast<int16_t>(rad / 6 > 4 ? rad / 6 : 4);
+            for (int k = 0; k <= 12; ++k) {
+                const float a = kGaugeStart + kGaugeSweep * k / 12.0f;
+                const float in = static_cast<float>(rad - (k % 2 ? major / 2 : major));
+                c.draw_line(polar_x(cx, a, rad - 1.0f), polar_y(cy, a, rad - 1.0f), polar_x(cx, a, in),
+                            polar_y(cy, a, in), k % 2 ? color::kGrid : color::kDim);
+            }
+            const int16_t th = c.text_height(r.scale);
+            const int16_t vy = static_cast<int16_t>(cy + rad / 3);
+            fit(t, static_cast<int16_t>(rad + rad / 2), r.scale);
+            c.draw_text(cx, vy, t, ink, r.scale, Align::Center);
+            if (unit_on) c.draw_text(cx, static_cast<int16_t>(vy + th + 3), unit_, color::kDim, 1, Align::Center);
+            if (cap_on) {
+                char cp[lay::kCaptionLen];
+                std::snprintf(cp, sizeof cp, "%s", cap);
+                fit(cp, rad, 1);
+                c.draw_text(cx, static_cast<int16_t>(cy - rad / 2), cp, color::kDim, 1, Align::Center);
+            }
+            if (level_ >= 0) {
+                const float a = kGaugeStart + kGaugeSweep * level_ / 240.0f;
+                needle(c, cx, cy, a, static_cast<float>(rad - major - 2), rad / 7.0f,
+                       rad / 28.0f > 1.5f ? rad / 28.0f : 1.5f, ink_);
+            }
+            c.fill_circle(cx, cy, static_cast<int16_t>(rad / 12 > 2 ? rad / 12 : 2), color::kGrid);
+            return;
+        }
+        case lay::Style::Center: {
+            c.fill_rect(bounds, color::kPanel);
+            c.draw_rect(bounds, color::kGrid);
+            const Rect in = bounds.inset(2);
+            // Zero if lo..hi spans it, else lo.
+            const float zf = fraction(r, 0.0);
+            const int16_t zx = static_cast<int16_t>(in.x + static_cast<int32_t>(in.w) * zf);
+            if (level_ >= 0) {
+                const int16_t vx = static_cast<int16_t>(in.x + static_cast<int32_t>(in.w) * level_ / (bounds.w ? bounds.w : 1));
+                const int16_t x0 = vx < zx ? vx : zx, x1 = vx < zx ? zx : vx;
+                if (x1 > x0) c.fill_rect(Rect{x0, in.y, static_cast<int16_t>(x1 - x0), in.h}, ink_);
+            } else {
+                c.draw_text(bounds.cx(), static_cast<int16_t>(bounds.cy() - 3), "--", color::kDim, 1, Align::Center);
+            }
+            c.fill_rect(Rect{zx, bounds.y, 1, bounds.h}, color::kText);
+            return;
+        }
+        case lay::Style::Badge: {
+            const int16_t rad = static_cast<int16_t>(bounds.h / 2 < 12 ? bounds.h / 2 : 12);
+            c.fill_round_rect(bounds, rad, valid_ ? ink_ : color::kPanel);
+            // The text in the readout's ground, so a pill on a dark screen reads
+            // dark-on-bright; if those are the same colour, the screen's black.
+            const Color fg = !valid_ ? color::kDim : r.ground != ink_ ? r.ground : color::kBg;
+            fit(t, static_cast<int16_t>(bounds.w - 2 * rad), r.scale);
+            c.draw_text(bounds.cx(), static_cast<int16_t>(bounds.cy() - c.text_height(r.scale) / 2), t, fg, r.scale,
+                        Align::Center);
+            return;
+        }
+        case lay::Style::Compass: {
+            const int16_t rad = static_cast<int16_t>((bounds.w < bounds.h ? bounds.w : bounds.h) / 2 - 1);
+            if (rad < 10) return;
+            const int16_t cx = bounds.cx(), cy = bounds.cy();
+            c.draw_circle(cx, cy, rad, color::kGrid);
+            const float hd = level_ >= 0 ? level_ : 0.0f;
+            // Heading-up: the rose turns, the lubber mark stays at the top.
+            for (int k = 0; k < 12; ++k) {
+                const float a = k * 30.0f - hd;
+                const float in = static_cast<float>(rad - (k % 3 ? rad / 10 : rad / 6));
+                c.draw_line(polar_x(cx, a, rad - 1.0f), polar_y(cy, a, rad - 1.0f), polar_x(cx, a, in),
+                            polar_y(cy, a, in), k % 3 ? color::kGrid : color::kDim);
+            }
+            const uint8_t ls = rad >= 56 ? 2 : 1;
+            const int16_t lh = c.text_height(ls);
+            const float lr = static_cast<float>(rad - rad / 6 - 2 - lh);
+            for (int k = 0; k < 4; ++k) {
+                const float a = k * 90.0f - hd;
+                c.draw_text(polar_x(cx, a, lr), static_cast<int16_t>(polar_y(cy, a, lr) - lh / 2), kPoints[k * 2],
+                            k == 0 ? color::kAlarm : (level_ >= 0 ? color::kText : color::kDim), ls, Align::Center);
+            }
+            const int16_t m = static_cast<int16_t>(rad / 8 > 4 ? rad / 8 : 4);
+            c.fill_triangle(cx, static_cast<int16_t>(cy - rad + 1), static_cast<int16_t>(cx - m),
+                            static_cast<int16_t>(cy - rad - 1 + m + m / 2), static_cast<int16_t>(cx + m),
+                            static_cast<int16_t>(cy - rad - 1 + m + m / 2), ink_);
+            // In the middle: the point of the compass, the degrees under it.
+            char pt[12];
+            if (level_ >= 0) std::snprintf(pt, sizeof pt, "%s", kPoints[((level_ + 22) % 360) / 45]);
+            else std::snprintf(pt, sizeof pt, "--");
+            const int16_t th = c.text_height(r.scale);
+            c.draw_text(cx, static_cast<int16_t>(cy - th / 2 - (unit_on || cap_on ? 5 : 0)), pt, ink, r.scale,
+                        Align::Center);
+            if (level_ >= 0 && (unit_on || cap_on)) {
+                char dg[8];
+                std::snprintf(dg, sizeof dg, "%d", level_);
+                c.draw_text(cx, static_cast<int16_t>(cy + th / 2), dg, color::kDim, 1, Align::Center);
             }
             return;
         }

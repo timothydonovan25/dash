@@ -31,6 +31,8 @@ public:
     void fill_round_rect(const Rect& r, int16_t radius, Color c) override;
     void fill_triangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
                        int16_t x2, int16_t y2, Color c) override;
+    void fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+                   int16_t x2, int16_t y2, int16_t x3, int16_t y3, Color c) override;
     void fill_arc(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_inner,
                   float start_deg, float end_deg, Color c) override;
     void draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, Color c) override;
@@ -77,15 +79,36 @@ public:
     void set_antialias(bool on) { antialias_ = on; }
     void set_smooth_small(bool on) override { smooth_small_ = on; }
     void set_palette(uint8_t p) override { palette_ = p; }
+    void set_smooth_shapes(bool on) override { smooth_ = on; }
+    bool smooth_shapes() const { return smooth_; }
+
+    // Below these a shape is drawn crisp, smoothing or not: a 3-pixel dot, a
+    // 2-pixel ring or a hairline needle reads better hard-edged in sunlight
+    // than as a soft smudge.
+    static constexpr int   kSmoothMinRadius = 4;     // discs, panel corners
+    static constexpr int   kSmoothMinBand   = 3;     // a ring's or arc's thickness
+    static constexpr float kSmoothMinWidth  = 3.0f;  // a triangle's or quad's narrowest width
 
 private:
     void put(int16_t x, int16_t y, Color c);
+    // `c` over the pixel at coverage a/15, clipped like put().
+    void blend(int16_t x, int16_t y, Color c, uint32_t a);
+    // The screen area that can land: the window, intersected with the clip.
+    void visible(int& x0, int& y0, int& x1, int& y1) const;
+    // A convex polygon, smoothed; false if it is too narrow or degenerate
+    // and the caller should draw it crisp.
+    bool fill_convex_smooth(const int16_t* xs, const int16_t* ys, int n, Color c);
+    void fill_arc_smooth(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_inner,
+                         float start_deg, float end_deg, Color c);
+    void fill_triangle_crisp(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+                             int16_t x2, int16_t y2, Color c);
     // One smoothed glyph, its cell's corner at (cx, cy), blended over the
     // buffer inside `vis` (the window, clipped).
     void draw_aa_glyph(const AaFont& font, const AaGlyph& g, int16_t cx,
                        int16_t cy, Color c, const Rect& vis);
     bool    antialias_ = true;
     bool    smooth_small_ = false;
+    bool    smooth_ = true;
     uint8_t palette_ = 0;
 
     Color*  px_;

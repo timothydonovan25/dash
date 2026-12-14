@@ -31,7 +31,14 @@ main{flex:1;display:flex;min-height:0}
 #wrap canvas{display:block;image-rendering:pixelated;touch-action:none}
 #over{position:absolute;left:0;top:0}
 #bar{display:flex;gap:10px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);background:var(--pane);font-size:13px;flex-wrap:wrap}
-#bar .sp{flex:1}#msg.bad{color:var(--red)}#msg.good{color:var(--grn)}
+#bar .sp{flex:1}#msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}#msg.bad{color:var(--red)}#msg.good{color:var(--grn)}#msg.go{cursor:pointer;text-decoration:underline dotted}
+#bar button{padding:2px 8px}
+#help[hidden]{display:none}
+#help{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:9}
+#help>div{background:var(--pane);border:1px solid var(--line);border-radius:8px;padding:14px 18px;max-width:440px;font-size:13px}
+#help kbd{background:#24272c;border:1px solid var(--line);border-radius:4px;padding:0 5px;font:12px monospace}
+#help td{padding:2px 10px 2px 0;vertical-align:top}
+.banner{background:#3a3016;color:#ffd77a;padding:6px 10px;font-size:13px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
 #side{width:330px;background:var(--pane);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #tabs{display:flex}#tabs button{flex:1;border-radius:0;border:0;border-bottom:1px solid var(--line);background:none;padding:8px}
 #tabs button.on{border-bottom:2px solid var(--acc);color:#fff}
@@ -91,13 +98,26 @@ h3{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);m
 <button data-t="r:Gauge" title="Arc gauge, lo to hi">&#9684;<br>gauge</button>
 <button data-t="r:Lamp" title="Lit while on, or past warn">&#9673;<br>lamp</button>
 <button data-t="r:Spark" title="The last seconds as a trace">&#8767;<br>trace</button>
+<button data-t="r:VBar" title="Upright bar, lo at the bottom">&#9647;<br>vbar</button>
+<button data-t="r:Segments" title="LED segments, lo to hi; warn and alarm segments light in their colours">&#9646;&#9646;<br>leds</button>
+<button data-t="r:Dial" title="Needle dial with ticks; warn and alarm marked on the scale">&#9719;<br>dial</button>
+<button data-t="r:Center" title="Bar filled from zero: lean, pitch, lap delta">&#8866;&#8867;<br>centre</button>
+<button data-t="r:Badge" title="The value in a pill that turns amber or red">&#9673;<br>badge</button>
+<button data-t="r:Compass" title="Heading-up compass rose (a heading in degrees)">&#10050;<br>compass</button>
+<hr><span class="lbl">READY</span>
+<select id="preset" title="A ready-made readout: field, style and range set" style="width:50px;font-size:11px;padding:2px"></select>
 </div>
 <div id="center">
 <div id="stage"><div id="wrap"><canvas id="glass" width="480" height="320"></canvas><canvas id="over"></canvas></div></div>
 <div id="bar">
-<span>zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></span>
+<span>zoom <select id="zoom"><option value="fit">fit</option><option>1</option><option selected>2</option><option>3</option><option>4</option></select></span>
 <span>snap <select id="snap"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></span>
 <label><input type="checkbox" id="grid"> grid</label>
+<label title="Snap to other items' edges and centres while dragging (hold Alt to drag freely)"><input type="checkbox" id="guides" checked> guides</label>
+<label title="As the dash's CONFIG -> Display -> Smooth shapes: soft edges on big shapes, small ones crisp"><input type="checkbox" id="smooth" checked> smooth</label>
+<label title="Sweep every readout through its range, to see needles and warn/alarm colours move"><input type="checkbox" id="animate"> animate</label>
+<button id="bundo" title="Undo (Ctrl+Z)">&#8630;</button><button id="bredo" title="Redo (Ctrl+Y)">&#8631;</button>
+<button id="bhelp" title="Keyboard shortcuts (?)">?</button>
 <span id="xy" class="dim">&nbsp;</span>
 <span class="sp"></span>
 <span id="budget" class="dim"></span>
@@ -124,13 +144,33 @@ DIAG and CONFIG always come last and cannot be changed.</div>
 </div>
 </div>
 </main>
+<div id="help" hidden><div>
+<h3>Shortcuts</h3>
+<table>
+<tr><td><kbd>V</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>P</kbd> <kbd>T</kbd></td><td>select, line, box, panel, text</td></tr>
+<tr><td>Arrows, <kbd>Shift</kbd>+arrows</td><td>nudge 1 px, 10 px</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>copy, paste (onto any screen)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>duplicate</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>undo, redo</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>save to the card</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>delete the selection</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>back to select, nothing selected</td></tr>
+<tr><td><kbd>Alt</kbd> while dragging</td><td>ignore the guides</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous, next screen</td></tr>
+</table>
+<p class="dim small">Drag a corner or edge handle to resize. A red message is the problem that stops a save: tap it to go to it.
+The editor keeps unsaved work in this browser, in case the page is closed.</p>
+<button onclick="this.closest('#help').hidden=true">Close</button>
+</div></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 // ---------- constants shared with core/layout/deck.hpp ----------
 const W = 480, H = 320, TITLE_H = 30, CUSTOM = 0x80, USER_IMG = 0x80;
 const SHAPES = ["Line","Rect","FillRect","RoundRect","FillRoundRect","Circle","Disc","Arc","Triangle","Text","Icon"];
-const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark"];
+const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark","VBar","Segments","Dial","Center","Badge","Compass"];
+// The styles drawn against lo..hi (core::layout::uses_range).
+const RANGED = ["Bar","Gauge","Spark","VBar","Segments","Dial","Center"];
 const F_CAP = 1, F_UNIT = 2, F_WARN = 4, F_ALARM = 8, F_BELOW = 16;
 const LIM = {modes: 8, perMode: 12, screens: 16, chrome: 512, readouts: 192, perScreen: 16, sparks: 2, images: 8, imgBytes: 4096, name: 7, text: 23, caption: 15};
 const rgb = (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
@@ -247,7 +287,7 @@ function validate(d) {
       if (r.style === "Spark" && ++sparks > LIM.sparks) return {what: "two traces per screen at most", ...at};
       if (r.w < 4 || r.h < 4) return {what: "readout too small", ...at};
       if (r.x < 0 || r.y < top || r.x + r.w > W || r.y + r.h > H) return {what: r.y < top ? "readout under the title" : "readout off the glass", ...at};
-      if (["Bar","Gauge","Spark"].includes(r.style) && !(r.hi > r.lo)) return {what: "range: hi must be above lo", ...at};
+      if (RANGED.includes(r.style) && !(r.hi > r.lo)) return {what: "range: hi must be above lo", ...at};
       const rb = [r.x, r.y, r.x + r.w, r.y + r.h];
       for (let k = 0; k < ri; k++) { const p = s.readouts[k]; if (overlaps(rb, [p.x, p.y, p.x + p.w, p.y + p.h])) return {what: "two readouts overlap", ...at}; }
       for (const [ci, c] of s.chrome.entries()) {
@@ -274,21 +314,74 @@ function inRound(i, j, x, y, w, h, r) {
   const cx = i < x + r ? x + r : i > x + w - 1 - r ? x + w - 1 - r : i, cy = j < y + r ? y + r : j > y + h - 1 - r ? y + h - 1 - r : j;
   const dx = i - cx, dy = j - cy; return dx * dx + dy * dy <= r * r + r * 0.8;
 }
-function fillRound(x, y, w, h, r, c) { r = Math.min(r, w >> 1, h >> 1); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (inRound(i, j, x, y, w, h, r)) pset(i, j, c); }
-function drawRound(x, y, w, h, r, c) { r = Math.min(r, w >> 1, h >> 1); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++)
+function fillRound(x, y, w, h, r, c) { r = Math.min(r, w >> 1, h >> 1);
+  if (SMOOTH && r >= MIN_R) { const cr = r - 0.5;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const ix = i < x + r ? x + r - 1 - i : i > x + w - 1 - r ? i - (x + w - r) : -1, iy = j < y + r ? y + r - 1 - j : j > y + h - 1 - r ? j - (y + h - r) : -1;
+      if (ix < 0 || iy < 0) { pset(i, j, c); continue; } blendPx(i, j, c, cov15(r + 0.5 - Math.hypot(cr - (r - 1 - ix), cr - (r - 1 - iy)))); } return; }
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (inRound(i, j, x, y, w, h, r)) pset(i, j, c); }
+function drawRound(x, y, w, h, r, c) { r = Math.min(r, w >> 1, h >> 1);
+  if (SMOOTH && r >= MIN_R) { // as the dash: straight runs, and corners with a full core and a fringe
+    fillRect(x + r, y, w - 2 * r, 1, c); fillRect(x + r, y + h - 1, w - 2 * r, 1, c); fillRect(x, y + r, 1, h - 2 * r, c); fillRect(x + w - 1, y + r, 1, h - 2 * r, c);
+    const cr = r - 0.5; for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) { const e = Math.abs(Math.hypot(cr - i, cr - j) - cr), a = e <= 0.5 ? 15 : cov15(1 - e); if (!a) continue;
+      blendPx(x + i, y + j, c, a); blendPx(x + w - 1 - i, y + j, c, a); blendPx(x + i, y + h - 1 - j, c, a); blendPx(x + w - 1 - i, y + h - 1 - j, c, a); }
+    return; } for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++)
   if (inRound(i, j, x, y, w, h, r) && !(inRound(i, j, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1)))) pset(i, j, c); }
-function line(x0, y0, x1, y1, c) { const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+function line(x0, y0, x1, y1, c) {
+  const adx = Math.abs(x1 - x0), ady = Math.abs(y1 - y0);
+  if (SMOOTH && adx && ady && adx !== ady) { const xm = adx > ady, n = xm ? adx : ady, st = (xm ? x1 - x0 : y1 - y0) > 0 ? 1 : -1, sl = xm ? (y1 - y0) / (x1 - x0) : (x1 - x0) / (y1 - y0);
+    for (let i = 0; i <= n; i++) { const mj = (xm ? x0 : y0) + i * st, mn = (xm ? y0 : x0) + sl * i * st, core = Math.floor(mn + 0.5), f = mn - core, side = f > 0 ? core + 1 : core - 1, a = cov15(Math.abs(f));
+      if (xm) { pset(mj, core, c); blendPx(mj, side, c, a); } else { pset(core, mj, c); blendPx(side, mj, c, a); } } return; }
+  const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1; let e = dx + dy;
   for (;;) { pset(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } }
-function disc(cx, cy, r, c) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) pset(cx + i, cy + j, c); }
-function circle(cx, cy, r, c) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = i * i + j * j; if (d <= r * r && d > (r - 1) * (r - 1)) pset(cx + i, cy + j, c); } }
+function disc(cx, cy, r, c) {
+  if (SMOOTH && r >= MIN_R) { const R = r + 0.5; for (let j = -r - 1; j <= r + 1; j++) for (let i = -r - 1; i <= r + 1; i++) blendPx(cx + i, cy + j, c, cov15(R - Math.hypot(i, j))); return; }
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) pset(cx + i, cy + j, c); }
+function circle(cx, cy, r, c) {
+  if (SMOOTH && r >= MIN_R) { for (let j = -r - 1; j <= r + 1; j++) for (let i = -r - 1; i <= r + 1; i++) { const e = Math.abs(Math.hypot(i, j) - r); if (e < 1) blendPx(cx + i, cy + j, c, e <= 0.5 ? 15 : cov15(1 - e)); } return; }
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = i * i + j * j; if (d <= r * r && d > (r - 1) * (r - 1)) pset(cx + i, cy + j, c); } }
 function arc(cx, cy, ro, ri, a0, a1, c) { // degrees clockwise from north
+  if (SMOOTH && (ri <= 0 ? ro >= MIN_R : ro - ri >= MIN_BAND)) {
+    const R = ro + 0.5, Ri = ri > 0 ? ri - 0.5 : -1, rad = Math.PI / 180, full = a1 - a0 >= 360, reflex = a1 - a0 > 180;
+    const sx = Math.sin(a0 * rad), sy = Math.cos(a0 * rad), ex = Math.sin(a1 * rad), ey = Math.cos(a1 * rad);
+    for (let j = -ro - 1; j <= ro + 1; j++) for (let i = -ro - 1; i <= ro + 1; i++) {
+      const d = Math.hypot(i, j); let cv = Math.min(1, R - d); if (Ri > 0) cv = Math.min(cv, d - Ri); if (cv <= 0) continue;
+      if (!full) { const cs = sx * -j - sy * i, ce = ex * -j - ey * i, as = Math.max(0, Math.min(1, 0.5 - cs)), ae = Math.max(0, Math.min(1, 0.5 + ce)); cv = Math.min(cv, reflex ? Math.max(as, ae) : Math.min(as, ae)); }
+      blendPx(cx + i, cy + j, c, cov15(cv)); }
+    return; }
   for (let j = -ro; j <= ro; j++) for (let i = -ro; i <= ro; i++) { const d = i * i + j * j; if (d > ro * ro || d < ri * ri) continue;
     let a = Math.atan2(i, -j) * 180 / Math.PI; if (a < 0) a += 360; if ((a >= a0 && a <= a1) || (a + 360 >= a0 && a + 360 <= a1)) pset(cx + i, cy + j, c); } }
-function tri(x0, y0, x1, y1, x2, y2, c) {
+function tri(x0, y0, x1, y1, x2, y2, c) { if (SMOOTH && convexSmooth([x0, x1, x2], [y0, y1, y2], c)) return; triCrisp(x0, y0, x1, y1, x2, y2, c); }
+function triCrisp(x0, y0, x1, y1, x2, y2, c) {
   const minx = Math.min(x0, x1, x2), maxx = Math.max(x0, x1, x2), miny = Math.min(y0, y1, y2), maxy = Math.max(y0, y1, y2);
   const e = (ax, ay, bx, by, px_, py) => (bx - ax) * (py - ay) - (by - ay) * (px_ - ax);
   for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++) { const a = e(x0, y0, x1, y1, x, y), b = e(x1, y1, x2, y2, x, y), d = e(x2, y2, x0, y0, x, y);
     if ((a >= 0 && b >= 0 && d >= 0) || (a <= 0 && b <= 0 && d <= 0)) pset(x, y, c); } }
+// ---------- smoothing: FrameBufferCanvas's rules (CONFIG -> Display -> Smooth shapes) ----------
+// Coverage from the geometry at each pixel's centre, blended over what is
+// there; small features crisp: discs under radius 4, rings and arcs under 3 px
+// thick, polygons under 3 px wide; 1-px lines and circles keep a full-strength
+// core and gain a fringe of up to half strength.
+let SMOOTH = true;
+const MIN_R = 4, MIN_BAND = 3, MIN_W = 3;
+const cov15 = f => f <= 0 ? 0 : f >= 1 ? 15 : Math.floor(f * 15 + 0.5);
+function blendPx(x, y, c, a) {
+  if (a <= 0 || x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x;
+  if (a >= 15) { px[i] = c; return; } const b = px[i], na = 15 - a;
+  px[i] = ((((c >> 11) & 31) * a + ((b >> 11) & 31) * na + 7) / 15 | 0) << 11 | ((((c >> 5) & 63) * a + ((b >> 5) & 63) * na + 7) / 15 | 0) << 5 | (((c & 31) * a + (b & 31) * na + 7) / 15 | 0);
+}
+// A convex polygon, corners in order; false when too narrow to smooth.
+function convexSmooth(xs, ys, c) {
+  const n = xs.length; let a2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += xs[i] * ys[j] - xs[j] * ys[i]; }
+  if (Math.abs(a2) < 1) return false; const sg = a2 > 0 ? 1 : -1, E = [];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ex = xs[j] - xs[i], ey = ys[j] - ys[i], len = Math.hypot(ex, ey); if (len < 0.5) return false;
+    const a = -sg * ey / len, b = sg * ex / len; E.push([a, b, -(a * xs[i] + b * ys[i])]); }
+  let width = 1e9; for (const [a, b, k] of E) { let far = 0; for (let v = 0; v < n; v++) far = Math.max(far, a * xs[v] + b * ys[v] + k); width = Math.min(width, far); }
+  if (width < MIN_W) return false;
+  for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
+    let d = 1e9; for (const [a, b, k] of E) d = Math.min(d, a * x + b * y + k); blendPx(x, y, c, cov15(d + 0.5)); }
+  return true;
+}
+function quad(x0, y0, x1, y1, x2, y2, x3, y3, c) { if (SMOOTH && convexSmooth([x0, x1, x2, x3], [y0, y1, y2, y3], c)) return; triCrisp(x0, y0, x1, y1, x2, y2, c); triCrisp(x0, y0, x2, y2, x3, y3, c); }
 let glyphs = null, FW = 5, FH = 7, FFIRST = 32, FLAST = 126, FADV = 6;
 const textW = (s, sc) => s.length ? (s.length * FADV - (FADV - FW)) * sc : 0;
 function text(x, y, s, c, sc, align) {
@@ -316,9 +409,24 @@ function drawChrome(e) {
   }
 }
 
+// Animate: every readout swept through its own range, so needles, segments
+// and warn/alarm colours can be seen moving without the bike.
+let animate = false, animT = 0;
+function swept(r, f) {
+  const ph = Math.sin(animT * 0.9 + r.x * 0.013 + r.y * 0.021) * 0.5 + 0.5;
+  if (r.style === "Compass") { const n = (animT * 25 + r.x) % 360; return {t: String(Math.round(n)), u: f.u || "", n, v: true}; }
+  if (f.t === "bool") { const on = ph > 0.5; return {t: on ? "ON" : "OFF", u: "", n: on ? 1 : 0, v: true}; }
+  if (f.t === "str" || f.t === "enum") return null;
+  const lo = RANGED.includes(r.style) || r.flags & (F_WARN | F_ALARM) ? r.lo : 0, hi = r.hi > lo ? r.hi : lo + 100;
+  const n = lo + (hi - lo) * (r.flags & (F_WARN | F_ALARM) && !RANGED.includes(r.style) ? ph * 1.1 : ph);
+  if (f.q === 8) { const ms = Math.abs(n) * 1000 | 0; return {t: `${ms / 60000 | 0}:${String((ms / 1000 | 0) % 60).padStart(2, "0")}.${(ms / 100 | 0) % 10}`, u: "", n, v: true}; }
+  const d = r.decimals >= 0 ? r.decimals : f.d || 0;
+  return {t: f.t === "int" ? String(Math.round(n)) : n.toFixed(d), u: f.u || "", n, v: true};
+}
 function shown(r) {   // what the readout would say: the bike's value if we have it
   const f = fieldById.get(r.field), v = values.get(r.field);
   if (!f) return {t: "?", u: "", n: 0, v: true};
+  if (animate) { const a = swept(r, f); if (a) return a; }
   if (v) return v;
   const sample = {num: "12.3", int: "123", bool: "ON", str: f.c, enum: f.e ? f.e[0] : "0"}[f.t] || "123";
   return {t: f.q === 8 ? "1:23.4" : f.q === 10 ? "12:34" : sample, u: f.u || "", n: (r.lo + r.hi) / 2, v: true};
@@ -345,18 +453,71 @@ function drawReadout(r) {
     case "Bar": fillRect(r.x, r.y, r.w, r.h, C.panel); drawRect(r.x, r.y, r.w, r.h, C.grid);
       if (!s.v) { text(r.x + (r.w >> 1), r.y + (r.h >> 1) - 3, "--", C.dim, 1, 1); break; }
       fillRect(r.x + 2, r.y + 2, Math.round((r.w - 4) * frac), r.h - 4, ink); break;
-    case "Gauge": { const rad = Math.min(r.w, r.h) >> 1, th = Math.max(2, (rad / 5) | 0), cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
+    case "Gauge": { const rad = (Math.min(r.w, r.h) - 1) >> 1, th = Math.max(2, (rad / 5) | 0), cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
       arc(cx, cy, rad, rad - th, 240, 480, C.grid); if (s.v && frac > 0) arc(cx, cy, rad, rad - th, 240, 240 + 240 * frac, ink);
       text(cx, cy - ((7 * r.scale) >> 1), fit(s.t, 2 * (rad - th) - 4, r.scale), col, r.scale, 1);
       if (capOn) text(cx, cy + ((7 * r.scale) >> 1) + 4, fit(cap, 2 * (rad - th), 1), C.dim, 1, 1);
       if (unitOn) text(cx, cy - ((7 * r.scale) >> 1) - 11, s.u, C.dim, 1, 1); break; }
-    case "Lamp": { const d = Math.min(r.w, r.h), rad = d >> 1, cx = r.x + rad, cy = r.y + (r.h >> 1);
+    case "Lamp": { const d = Math.min(r.w, r.h), rad = (d - 1) >> 1, cx = r.x + rad, cy = r.y + (r.h >> 1);
       disc(cx, cy, rad, lit ? ink : C.panel); circle(cx, cy, rad, C.grid);
       if (capOn && r.w > d + 8) text(r.x + d + 6, cy - 3, fit(cap, r.w - d - 6, 1), lit ? C.text : C.dim, 1, 0); break; }
     case "Spark": { fillRect(r.x, r.y, r.w, r.h, C.panel); let py = null;
       for (let i = 0; i < r.w; i += 4) { const y = r.y + 1 + (r.h - 3) * (0.5 - 0.35 * Math.sin(i / 23) * Math.cos(i / 61)) | 0; if (py !== null) line(r.x + i - 4, py, r.x + i, y, ink); py = y; } break; }
+    case "VBar": fillRect(r.x, r.y, r.w, r.h, C.panel); drawRect(r.x, r.y, r.w, r.h, C.grid);
+      if (!s.v) { text(r.x + (r.w >> 1), r.y + (r.h >> 1) - 3, "--", C.dim, 1, 1); break; }
+      { const h = Math.round((r.h - 4) * frac); fillRect(r.x + 2, r.y + r.h - 2 - h, r.w - 4, h, ink); } break;
+    case "Segments": { const n = segCount(r), vert = r.h > r.w, along = vert ? r.h : r.w, gap = along / n >= 8 ? 2 : 1, lv = s.v ? Math.floor(frac * n + 0.5) : -1;
+      for (let i = 0; i < n; i++) { const a0 = Math.floor(along * i / n), a1 = Math.floor(along * (i + 1) / n) - gap;
+        const c = lv > i ? zoneColor(r, r.lo + (r.hi - r.lo) * (i + 0.5) / n, r.ink) : C.panel;
+        if (vert) fillRect(r.x, r.y + r.h - a1, r.w, a1 - a0, c); else fillRect(r.x + a0, r.y, a1 - a0, r.h, c); } break; }
+    case "Dial": { const rad = (Math.min(r.w, r.h) >> 1) - 1; if (rad < 8) break; const cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
+      const degOf = v => 240 + 240 * Math.max(0, Math.min(1, (v - r.lo) / (r.hi - r.lo || 1))), band = Math.max(2, rad / 14 | 0);
+      arc(cx, cy, rad, rad - 1, 240, 480, C.grid);
+      const zone = (from, to, c) => { const a = degOf(below ? r.lo : from), b = degOf(below ? from : to); if (b > a) arc(cx, cy, rad, rad - band, a, b, c); };
+      if (r.flags & F_WARN) zone(r.warn, (r.flags & F_ALARM) ? r.alarm : r.hi, C.warn);
+      if (r.flags & F_ALARM) zone(r.alarm, r.hi, C.alarm);
+      const major = Math.max(4, rad / 6 | 0);
+      for (let k = 0; k <= 12; k++) { const a = 240 + 240 * k / 12, inr = rad - (k % 2 ? major >> 1 : major);
+        line(polX(cx, a, rad - 1), polY(cy, a, rad - 1), polX(cx, a, inr), polY(cy, a, inr), k % 2 ? C.grid : C.dim); }
+      const vy = cy + (rad / 3 | 0);
+      text(cx, vy, fit(s.t, rad + (rad >> 1), r.scale), col, r.scale, 1);
+      if (unitOn) text(cx, vy + 7 * r.scale + 3, s.u, C.dim, 1, 1);
+      if (capOn) text(cx, cy - (rad >> 1), fit(cap, rad, 1), C.dim, 1, 1);
+      if (s.v) needle(cx, cy, 240 + 240 * frac, rad - major - 2, rad / 7, Math.max(1.5, rad / 28), ink);
+      disc(cx, cy, Math.max(2, rad / 12 | 0), C.grid); break; }
+    case "Center": { fillRect(r.x, r.y, r.w, r.h, C.panel); drawRect(r.x, r.y, r.w, r.h, C.grid);
+      const iw = r.w - 4, zf = Math.max(0, Math.min(1, (0 - r.lo) / (r.hi - r.lo || 1))), zx = r.x + 2 + Math.floor(iw * zf);
+      if (s.v) { const vx = r.x + 2 + Math.floor(iw * frac), x0 = Math.min(vx, zx), x1 = Math.max(vx, zx); if (x1 > x0) fillRect(x0, r.y + 2, x1 - x0, r.h - 4, ink); }
+      else text(r.x + (r.w >> 1), r.y + (r.h >> 1) - 3, "--", C.dim, 1, 1);
+      fillRect(zx, r.y, 1, r.h, C.text); break; }
+    case "Badge": { const rad = Math.min(r.h >> 1, 12); fillRound(r.x, r.y, r.w, r.h, rad, s.v ? ink : C.panel);
+      const fg = !s.v ? C.dim : r.ground !== ink ? r.ground : C.bg;
+      text(r.x + (r.w >> 1), r.y + (r.h >> 1) - ((7 * r.scale) >> 1), fit(s.t, r.w - 2 * rad, r.scale), fg, r.scale, 1); break; }
+    case "Compass": { const rad = (Math.min(r.w, r.h) >> 1) - 1; if (rad < 10) break; const cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
+      const hd = s.v ? ((Math.round(s.n) % 360) + 360) % 360 : 0; circle(cx, cy, rad, C.grid);
+      for (let k = 0; k < 12; k++) { const a = k * 30 - hd, inr = rad - (k % 3 ? rad / 10 | 0 : rad / 6 | 0);
+        line(polX(cx, a, rad - 1), polY(cy, a, rad - 1), polX(cx, a, inr), polY(cy, a, inr), k % 3 ? C.grid : C.dim); }
+      const ls = rad >= 56 ? 2 : 1, lh = 7 * ls, lr = rad - (rad / 6 | 0) - 2 - lh;
+      ["N", "E", "S", "W"].forEach((p, k) => { const a = k * 90 - hd; text(polX(cx, a, lr), polY(cy, a, lr) - (lh >> 1), p, k === 0 ? C.alarm : s.v ? C.text : C.dim, ls, 1); });
+      const m = Math.max(4, rad / 8 | 0), ty = cy - rad - 1 + m + (m >> 1); tri(cx, cy - rad + 1, cx - m, ty, cx + m, ty, ink);
+      const th = 7 * r.scale, sub = unitOn || capOn;
+      text(cx, cy - (th >> 1) - (sub ? 5 : 0), s.v ? POINTS[Math.floor(((hd + 22) % 360) / 45)] : "--", col, r.scale, 1);
+      if (s.v && sub) text(cx, cy + (th >> 1), String(hd), C.dim, 1, 1); break; }
   }
 }
+const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const polX = (cx, deg, rad) => Math.round(cx + rad * Math.sin(deg * Math.PI / 180));
+const polY = (cy, deg, rad) => Math.round(cy - rad * Math.cos(deg * Math.PI / 180));
+function needle(cx, cy, deg, len, tail, half, c) {
+  const t = [polX(cx, deg, len), polY(cy, deg, len)], b = [polX(cx, deg + 180, tail), polY(cy, deg + 180, tail)];
+  const l = [polX(cx, deg - 90, half), polY(cy, deg - 90, half)], rr = [polX(cx, deg + 90, half), polY(cy, deg + 90, half)];
+  quad(...t, ...rr, ...b, ...l, c);
+}
+// As screen_custom.cpp: taller than wide is a column; a segment about half as long as the bar is thick.
+function segCount(r) { const vert = r.h > r.w, along = vert ? r.h : r.w, across = vert ? r.w : r.h, pitch = Math.max(6, (across >> 1) + 2);
+  return Math.max(3, Math.min(32, Math.floor(along / pitch))); }
+function zoneColor(r, v, ink) { const below = r.flags & F_BELOW, past = t => below ? v <= t : v >= t;
+  if ((r.flags & F_ALARM) && past(r.alarm)) return C.alarm; if ((r.flags & F_WARN) && past(r.warn)) return C.warn; return ink; }
 
 function modeOfScreen(i) { for (const [m, md] of deck.modes.entries()) if (md.screens.includes(CUSTOM + i)) return md.name; return "--"; }
 
@@ -377,8 +538,8 @@ function paint() {
 
 let problem = null;
 function overlay() {
-  const z = +$("zoom").value, o = $("over"), g = o.getContext("2d");
-  o.width = W * z; o.height = H * z; $("glass").style.width = W * z + "px"; $("glass").style.height = H * z + "px";
+  const z = zoom(), o = $("over"), g = o.getContext("2d");
+  o.width = Math.round(W * z); o.height = Math.round(H * z); $("glass").style.width = o.width + "px"; $("glass").style.height = o.height + "px";
   g.clearRect(0, 0, o.width, o.height);
   if ($("grid").checked && z >= 2) { g.strokeStyle = "#ffffff14"; g.beginPath(); const st = Math.max(+$("snap").value, 4);
     for (let x = 0; x <= W; x += st) { g.moveTo(x * z + .5, 0); g.lineTo(x * z + .5, H * z); } for (let y = 0; y <= H; y += st) { g.moveTo(0, y * z + .5); g.lineTo(W * z, y * z + .5); } g.stroke(); }
@@ -387,20 +548,67 @@ function overlay() {
   s.readouts.forEach(r => box([r.x, r.y, r.x + r.w, r.y + r.h], "#3d9cff55", [3, 3]));
   if (problem && problem.screen === cur && problem.kind) { const e = problem.kind === "r" ? s.readouts[problem.i] : s.chrome[problem.i];
     if (e) box(problem.kind === "r" ? [e.x, e.y, e.x + e.w, e.y + e.h] : chromeBox(e), "#e5484d"); }
+  // Guides the item being dragged has snapped to.
+  g.strokeStyle = "#ff4fd8"; g.lineWidth = 1; g.setLineDash([4, 3]);
+  for (const x of guides.x) { g.beginPath(); g.moveTo(x * z + .5, 0); g.lineTo(x * z + .5, H * z); g.stroke(); }
+  for (const y of guides.y) { g.beginPath(); g.moveTo(0, y * z + .5); g.lineTo(W * z, y * z + .5); g.stroke(); }
+  g.setLineDash([]);
   const e = selected(); if (!e) return;
   const b = sel.kind === "r" ? [e.x, e.y, e.x + e.w, e.y + e.h] : chromeBox(e);
   box(b, "#ffcc33");
-  const hd = handle(e); g.fillStyle = "#ffcc33"; g.fillRect(hd[0] * z - 4, hd[1] * z - 4, 8, 8);
-  if (sel.kind === "c" && e.shape === "Triangle") g.fillRect(e.x3 * z - 4, e.y3 * z - 4, 8, 8);
+  g.fillStyle = "#ffcc33";
+  for (const hd of handles(e)) g.fillRect(hd.x * z - 4, hd.y * z - 4, 8, 8);
 }
-function handle(e) { if (sel.kind === "c" && e.shape === "Line") return [e.x + e.w, e.y + e.h];
-  if (sel.kind === "c" && e.shape === "Triangle") return [e.x + e.w, e.y + e.h]; if (sel.kind === "c" && ["Text","Icon"].includes(e.shape)) { const b = chromeBox(e); return [b[2], b[3]]; }
-  return [e.x + e.w, e.y + e.h]; }
+// A box-like item (a readout, a rectangle, a circle, an arc) has a handle on
+// each corner and edge; a line or triangle its end points; text and icons
+// one handle (text: drag it to change the scale).
+const BOXY = ["Rect","FillRect","RoundRect","FillRoundRect","Circle","Disc","Arc"];
+const isBoxy = e => sel.kind === "r" || BOXY.includes(e.shape);
+function handles(e) {
+  if (isBoxy(e)) { const x0 = e.x, y0 = e.y, x1 = e.x + e.w, y1 = e.y + e.h, xm = e.x + (e.w >> 1), ym = e.y + (e.h >> 1);
+    return [{id: "nw", x: x0, y: y0}, {id: "n", x: xm, y: y0}, {id: "ne", x: x1, y: y0}, {id: "e", x: x1, y: ym},
+            {id: "se", x: x1, y: y1}, {id: "s", x: xm, y: y1}, {id: "sw", x: x0, y: y1}, {id: "w", x: x0, y: ym}]; }
+  if (e.shape === "Line") return [{id: "p0", x: e.x, y: e.y}, {id: "p1", x: e.x + e.w, y: e.y + e.h}];
+  if (e.shape === "Triangle") return [{id: "p0", x: e.x, y: e.y}, {id: "p1", x: e.x + e.w, y: e.y + e.h}, {id: "p3", x: e.x3, y: e.y3}];
+  const b = chromeBox(e); return e.shape === "Text" ? [{id: "scale", x: b[2], y: b[3]}] : [];
+}
+function handleAt(e, x, y, reach) { let best = null, bd = reach + 1;
+  for (const h of handles(e)) { const d = Math.max(Math.abs(x - h.x), Math.abs(y - h.y)); if (d <= reach && d < bd) { best = h; bd = d; } } return best; }
+
+// ---------- guides: snap to other items' edges and centres, and the glass's ----------
+let guides = {x: [], y: []};
+function guideLines(skip) {
+  const s = deck.screens[cur], xs = [0, W >> 1, W], ys = [s.title ? TITLE_H : 0, (H + (s.title ? TITLE_H : 0)) >> 1, H];
+  const add = (b) => { xs.push(b[0], (b[0] + b[2]) >> 1, b[2]); ys.push(b[1], (b[1] + b[3]) >> 1, b[3]); };
+  s.readouts.forEach((r, i) => { if (!(skip.kind === "r" && skip.i === i)) add([r.x, r.y, r.x + r.w, r.y + r.h]); });
+  s.chrome.forEach((c, i) => { if (!(skip.kind === "c" && skip.i === i)) add(chromeBox(c)); });
+  return {xs, ys};
+}
+// The nearest guide to any of `edges` within reach: [shift, guide] or null.
+function nearest(edges, lines, reach) { let best = null;
+  for (const v of edges) for (const l of lines) { const d = l - v; if (Math.abs(d) <= reach && (!best || Math.abs(d) < Math.abs(best[0]))) best = [d, l]; }
+  return best; }
+const guidesOn = ev => $("guides").checked && !(ev && ev.altKey);
 const selected = () => sel && deck.screens[cur] ? (sel.kind === "r" ? deck.screens[cur].readouts : deck.screens[cur].chrome)[sel.i] : null;
 
 // ---------- editing ----------
 function snapshot() { undo.push(JSON.stringify(deck)); if (undo.length > 80) undo.shift(); redo = []; }
-function changed(redraw = true) { dirty = true; check(); if (redraw) { paint(); panels(); } schedule(); }
+function changed(redraw = true) { dirty = true; check(); if (redraw) { paint(); panels(); } schedule(); keep(); }
+// Unsaved work is kept in the browser, so a closed tab or a phone that
+// dropped off the hotspot loses nothing: the next visit offers it back.
+const KEEP = "dash-screens-unsaved";
+let keepTimer = 0;
+function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => {
+  try { if (dirty) localStorage.setItem(KEEP, JSON.stringify({t: Date.now(), file: fileName, deck})); else localStorage.removeItem(KEEP); } catch (e) {} }, 800); }
+function forget() { clearTimeout(keepTimer); try { localStorage.removeItem(KEEP); } catch (e) {} }
+function offerKept() {
+  let k = null; try { k = JSON.parse(localStorage.getItem(KEEP) || "null"); } catch (e) {}
+  if (!k || !k.deck || !k.deck.screens) return;
+  const when = new Date(k.t).toLocaleString(), bar = el("div", {cls: "banner"}, `Unsaved changes${k.file ? " to " + k.file : ""} from ${when}.`,
+    el("button", {onclick: () => { bar.remove(); load(k.deck, k.file || ""); dirty = true; check(); keep(); say("restored: Save to keep it on the card"); }}, "Restore"),
+    el("button", {onclick: () => { bar.remove(); forget(); }}, "Discard"));
+  document.body.insertBefore(bar, document.querySelector("main"));
+}
 function check() {
   problem = validate(deck);
   let enc = 0; try { enc = encode(deck).length; } catch (e) { problem = problem || {what: String(e)}; }
@@ -408,7 +616,21 @@ function check() {
   $("budget").textContent = `${nc}/${LIM.chrome} shapes · ${nr}/${LIM.readouts} readouts · ${(enc / 1024).toFixed(1)} kB`;
   say(problem ? problem.what : (dirty ? "unsaved" : "saved"), problem ? "bad" : dirty ? "" : "good");
 }
-function say(t, cls) { $("msg").textContent = t; $("msg").className = cls || ""; }
+function say(t, cls) { $("msg").textContent = t; $("msg").className = (cls || "") + (cls === "bad" && problem && t === problem.what && (problem.screen !== undefined || problem.mode !== undefined) ? " go" : ""); }
+// The problem that stops a save, tapped: go to it.
+$("msg").onclick = () => {
+  if (!problem || $("msg").textContent !== problem.what) return;
+  if (problem.mode !== undefined) { document.querySelector('#tabs button[data-p="pmodes"]').click(); return; }
+  if (problem.screen === undefined) return;
+  document.querySelector('#tabs button[data-p="pscreen"]').click();
+  cur = problem.screen; sel = problem.kind ? {kind: problem.kind, i: problem.i} : null; paint(); panels();
+};
+// The zoom: a whole number, or "fit": as big as the stage allows (a phone).
+function zoom() { const v = $("zoom").value; if (v !== "fit") return +v;
+  const st = $("stage"), cs = getComputedStyle(st), w = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+  const h = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+  return Math.max(0.5, Math.min(w / W, h > 100 ? h / H : 99, 4)); }
+addEventListener("resize", () => { if ($("zoom").value === "fit") overlay(); });
 const snapv = v => { const s = +$("snap").value; return Math.round(v / s) * s; };
 
 function newChrome(shape, x, y) {
@@ -420,32 +642,73 @@ function newChrome(shape, x, y) {
   if (shape === "Triangle") c.color = C.accent;
   return c;
 }
+const DEFAULT_SIZE = {Value: [120, 40], Big: [200, 90], Text: [120, 20], Bar: [200, 16], Gauge: [120, 120], Lamp: [100, 20], Spark: [200, 40],
+  VBar: [28, 140], Segments: [240, 24], Dial: [150, 150], Center: [240, 20], Badge: [80, 56], Compass: [140, 140]};
+// The field a new readout of a style starts on: one it suits.
+const STYLE_FIELD = {Dial: "engine.rpm", Segments: "engine.rpm", Gauge: "engine.rpm", VBar: "engine.tps_pct", Center: "att.lean_deg",
+  Badge: "engine.gear", Compass: "gnss.course_deg", Lamp: "engine.neutral", Spark: "engine.rpm"};
+const fieldByPath = p => info.fields.find(f => f.p === p);
 function newReadout(style, x, y) {
-  const f = info.fields.find(f => f.p === "motion.best_mph") || info.fields[0];
-  const r = {field: f.id, style, scale: style === "Big" ? 8 : 2, decimals: -1, flags: F_CAP | F_UNIT, align: style === "Big" ? 1 : 0,
+  const f = fieldByPath(STYLE_FIELD[style] || "motion.best_mph") || fieldByPath("motion.best_mph") || info.fields[0];
+  const r = {field: f.id, style, scale: style === "Big" ? 8 : style === "Badge" ? 4 : 2, decimals: -1, flags: F_CAP | F_UNIT, align: style === "Big" ? 1 : 0,
     x, y, w: 0, h: 0, ink: C.text, ground: deck.screens[cur].bg, lo: 0, hi: 100, warn: 80, alarm: 90, caption: ""};
-  if (style === "Bar" || style === "Spark" || style === "Gauge") r.ink = C.accent;
-  if (style === "Lamp") { r.ink = C.good; r.scale = 1; }
+  if (RANGED.includes(style) || style === "Compass") r.ink = C.accent;
+  if (style === "Segments" || style === "Badge" || style === "Lamp") r.ink = C.good;
+  if (style === "Lamp") r.scale = 1;
+  if (style === "Compass") r.ink = C.warn;
+  applyRange(r, f);
   return r;
+}
+// A range, and limits where the bike has an obvious one, from the field:
+// what a new readout or a newly chosen field starts with. In the field's
+// native unit, as the dash compares them. rpm follows the shift lamps'
+// defaults (CONFIG -> Shift: full at 8400, flashing at 8800).
+function rangeFor(f) {
+  const p = f.p, u = f.u || "";
+  const R = (lo, hi, extra) => Object.assign({lo, hi}, extra || {});
+  if (f.t === "bool") return R(0, 1);
+  if (f.q === 11) return R(0, 10000, {warn: 8400, alarm: 8800, on: F_WARN | F_ALARM});
+  if (f.q === 1) return R(0, 80);
+  if (p === "elec.vbat" || u === "V") return R(11, 15, {warn: 12.2, alarm: 11.8, on: F_WARN | F_ALARM | F_BELOW});
+  if (f.q === 6) return R(0, 30);
+  if (f.q === 5) return R(0, 120);
+  if (u === "%") return R(0, 100);
+  if (/heading|course/.test(p)) return R(0, 360);
+  if (/lean/.test(p)) return R(-60, 60);
+  if (/pitch/.test(p)) return R(-30, 30);
+  if (u === "deg") return R(-90, 90);
+  if (u === "g") return R(-2, 2);
+  if (u === "bpm") return R(50, 190, {warn: 170, alarm: 180});
+  if (/delta_ms/.test(p)) return R(-2000, 2000);
+  if (p === "engine.gear") return R(0, 6);
+  return null;
+}
+function applyRange(r, f) {
+  const g = f && rangeFor(f); if (!g) return;
+  r.lo = g.lo; r.hi = g.hi;
+  r.flags &= ~(F_WARN | F_ALARM | F_BELOW);
+  if (g.on) { r.warn = g.warn; r.alarm = g.alarm; r.flags |= g.on; }
 }
 // A readout dropped inside a panel takes the panel's colour as its ground.
 function groundFor(r) { const s = deck.screens[cur], rb = [r.x, r.y, r.x + r.w, r.y + r.h]; let g = s.bg;
   for (const c of s.chrome) if (["FillRect","FillRoundRect","Disc"].includes(c.shape) && contains(chromeBox(c), rb)) g = c.color; return g; }
 
 let drag = null;
-function glassAt(ev) { const r = $("over").getBoundingClientRect(), z = +$("zoom").value; return [Math.floor((ev.clientX - r.left) / z), Math.floor((ev.clientY - r.top) / z)]; }
+function glassAt(ev) { const r = $("over").getBoundingClientRect(), z = zoom(); return [Math.floor((ev.clientX - r.left) / z), Math.floor((ev.clientY - r.top) / z)]; }
 function hit(x, y) { const s = deck.screens[cur]; if (!s) return null;
   for (let i = s.readouts.length - 1; i >= 0; i--) { const r = s.readouts[i]; if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) return {kind: "r", i}; }
   for (let i = s.chrome.length - 1; i >= 0; i--) { const b = chromeBox(s.chrome[i]); if (x >= b[0] - 2 && y >= b[1] - 2 && x < b[2] + 2 && y < b[3] + 2) return {kind: "c", i}; }
   return null; }
+// How far from a handle still grabs it, in glass pixels: more for a finger.
+const reachOf = ev => Math.max(3, Math.ceil((ev.pointerType === "touch" ? 18 : 7) / zoom()));
 
 $("over").addEventListener("pointerdown", ev => {
   if (!deck.screens[cur]) return say("Make a screen first: + New screen", "bad");
   $("over").setPointerCapture(ev.pointerId);
   const [x, y] = glassAt(ev), sx = snapv(x), sy = snapv(y), e = selected();
   if (tool === "select") {
-    if (e) { const hd = handle(e); if (Math.abs(x - hd[0]) <= 5 && Math.abs(y - hd[1]) <= 5) { snapshot(); drag = {mode: "resize", x, y}; return; }
-      if (sel.kind === "c" && e.shape === "Triangle" && Math.abs(x - e.x3) <= 5 && Math.abs(y - e.y3) <= 5) { snapshot(); drag = {mode: "p3"}; return; } }
+    if (e) { const hd = handleAt(e, x, y, reachOf(ev));
+      if (hd) { snapshot(); drag = {mode: "resize", h: hd.id, x, y, ox: e.x, oy: e.y, ow: e.w, oh: e.h}; return; } }
     sel = hit(x, y); panels(); overlay();
     if (sel) { snapshot(); const t = selected(); drag = {mode: "move", x, y, ox: t.x, oy: t.y, o3: [t.x3, t.y3]}; }
     return;
@@ -460,26 +723,55 @@ $("over").addEventListener("pointerdown", ev => {
   drag = {mode: "create", x0: sx, y0: sy};
 });
 $("over").addEventListener("pointermove", ev => {
-  const [x, y] = glassAt(ev); $("xy").textContent = `${x}, ${y}`;
-  if (!drag) return; const e = selected(); if (!e) return;
-  const sx = snapv(x), sy = snapv(y);
-  if (drag.mode === "move") { const dx = snapv(drag.ox + x - drag.x) - e.x, dy = snapv(drag.oy + y - drag.y) - e.y; e.x += dx; e.y += dy; if (sel.kind === "c") { e.x3 += dx; e.y3 += dy; } }
-  else if (drag.mode === "p3") { e.x3 = sx; e.y3 = sy; }
-  else if (drag.mode === "resize") { if (sel.kind === "c" && ["Text","Icon"].includes(e.shape)) { if (e.shape === "Text") e.scale = Math.max(1, Math.min(12, Math.round((y - e.y) / 7))); }
-    else if (sel.kind === "c" && (e.shape === "Line" || e.shape === "Triangle")) { e.w = sx - e.x; e.h = sy - e.y; }
-    else { e.w = Math.max(4, sx - e.x); e.h = Math.max(4, sy - e.y); } }
-  else if (drag.mode === "create") {
-    if (sel.kind === "c" && e.shape === "Line") { e.w = sx - drag.x0; e.h = sy - drag.y0; }
-    else if (sel.kind === "c" && e.shape === "Triangle") { const x0 = Math.min(drag.x0, sx), x1 = Math.max(drag.x0, sx), y0 = Math.min(drag.y0, sy), y1 = Math.max(drag.y0, sy);
+  const [x, y] = glassAt(ev);
+  if (!drag) { $("xy").textContent = `${x}, ${y}`; return; }
+  const e = selected(); if (!e) return;
+  const sx = snapv(x), sy = snapv(y), on = guidesOn(ev), reach = Math.max(+$("snap").value, Math.ceil(6 / zoom()));
+  if (x !== drag.x || y !== drag.y) drag.moved = true;
+  if ((drag.mode === "move" || drag.mode === "resize") && !drag.moved) return;
+  guides = {x: [], y: []};
+  const gl = on ? guideLines(sel) : {xs: [], ys: []};
+  const snapX = (v) => { const n = nearest([v], gl.xs, reach); if (n) { guides.x.push(n[1]); return v + n[0]; } return v; };
+  const snapY = (v) => { const n = nearest([v], gl.ys, reach); if (n) { guides.y.push(n[1]); return v + n[0]; } return v; };
+  if (drag.mode === "move") {
+    let nx = snapv(drag.ox + x - drag.x), ny = snapv(drag.oy + y - drag.y);
+    // Snap the item's left, centre or right (top, middle, bottom) to a guide.
+    if (on) { const b = sel.kind === "r" ? [e.x, e.y, e.x + e.w, e.y + e.h] : chromeBox(e), bw = b[2] - b[0], bh = b[3] - b[1], ex = nx - e.x + b[0], ey = ny - e.y + b[1];
+      const gx = nearest([ex, ex + (bw >> 1), ex + bw], gl.xs, reach), gy = nearest([ey, ey + (bh >> 1), ey + bh], gl.ys, reach);
+      if (gx) { nx += gx[0]; guides.x.push(gx[1]); } if (gy) { ny += gy[0]; guides.y.push(gy[1]); } }
+    const dx = nx - e.x, dy = ny - e.y; e.x += dx; e.y += dy; if (sel.kind === "c") { e.x3 += dx; e.y3 += dy; }
+  } else if (drag.mode === "resize") {
+    const h = drag.h;
+    if (h === "scale") e.scale = Math.max(1, Math.min(12, Math.round((y - e.y) / 7)));
+    else if (h === "p0") { const ex = e.x + e.w, ey = e.y + e.h; e.x = snapX(sx); e.y = snapY(sy); e.w = ex - e.x; e.h = ey - e.y; }
+    else if (h === "p1") { e.w = snapX(sx) - e.x; e.h = snapY(sy) - e.y; }
+    else if (h === "p3") { e.x3 = snapX(sx); e.y3 = snapY(sy); }
+    else { // a box: move the edges the handle holds, keep the others
+      let x0 = drag.ox, y0 = drag.oy, x1 = drag.ox + drag.ow, y1 = drag.oy + drag.oh;
+      if (h.includes("w")) x0 = Math.min(snapX(sx), x1 - 4); if (h.includes("e")) x1 = Math.max(snapX(sx), x0 + 4);
+      if (h.includes("n")) y0 = Math.min(snapY(sy), y1 - 4); if (h.includes("s")) y1 = Math.max(snapY(sy), y0 + 4);
+      if (sel.kind === "r") { const top = deck.screens[cur].title ? TITLE_H : 0; x0 = Math.max(0, x0); y0 = Math.max(top, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1); }
+      e.x = x0; e.y = y0; e.w = x1 - x0; e.h = y1 - y0;
+    }
+  } else if (drag.mode === "create") {
+    const cx = snapX(sx), cy = snapY(sy);
+    if (sel.kind === "c" && e.shape === "Line") { e.w = cx - drag.x0; e.h = cy - drag.y0; }
+    else if (sel.kind === "c" && e.shape === "Triangle") { const x0 = Math.min(drag.x0, cx), x1 = Math.max(drag.x0, cx), y0 = Math.min(drag.y0, cy), y1 = Math.max(drag.y0, cy);
       e.x = x0; e.y = y1; e.w = x1 - x0; e.h = 0; e.x3 = (x0 + x1) >> 1; e.y3 = y0; }
-    else { e.x = Math.min(drag.x0, sx); e.y = Math.min(drag.y0, sy); e.w = Math.abs(sx - drag.x0); e.h = Math.abs(sy - drag.y0); }
+    else { e.x = Math.min(drag.x0, cx); e.y = Math.min(drag.y0, cy); e.w = Math.abs(cx - drag.x0); e.h = Math.abs(cy - drag.y0); }
   }
+  const b = sel.kind === "r" ? [e.x, e.y, e.x + e.w, e.y + e.h] : chromeBox(e);
+  $("xy").textContent = `${b[0]}, ${b[1]}  ·  ${b[2] - b[0]} × ${b[3] - b[1]}`;
   paint();
 });
 $("over").addEventListener("pointerup", () => {
-  if (!drag) return; const e = selected(), mode = drag.mode; drag = null;
+  if (!drag) return; const e = selected(), mode = drag.mode, moved = drag.moved; drag = null; guides = {x: [], y: []};
+  // Only selected: no undo step, nothing unsaved, nothing nudged onto the grid.
+  if ((mode === "move" || mode === "resize") && !moved) { undo.pop(); overlay(); return; }
   if (mode === "create" && e) {
-    if (sel.kind === "r" && (e.w < 8 || e.h < 8)) { const d = {Value: [120, 40], Big: [200, 90], Text: [120, 20], Bar: [200, 16], Gauge: [120, 120], Lamp: [100, 20], Spark: [200, 40]}[e.style]; e.w = d[0]; e.h = d[1]; }
+    if (sel.kind === "r" && (e.w < 8 || e.h < 8)) { const d = DEFAULT_SIZE[e.style]; e.w = d[0]; e.h = d[1];
+      // Dropped near the edge: keep it on the glass.
+      e.x = Math.max(0, Math.min(W - e.w, e.x)); e.y = Math.max(deck.screens[cur].title ? TITLE_H : 0, Math.min(H - e.h, e.y)); }
     else if (sel.kind === "c" && e.shape !== "Line" && e.shape !== "Triangle" && (e.w < 4 || e.h < 4)) { e.w = Math.max(e.w, 60); e.h = Math.max(e.h, 40); }
     if (sel.kind === "r") e.ground = groundFor(e);
     setTool("select");
@@ -498,7 +790,12 @@ document.addEventListener("keydown", ev => {
   if (mod && k.toLowerCase() === "y") { ev.preventDefault(); return doRedo(); }
   if (mod && k.toLowerCase() === "s") { ev.preventDefault(); return save(); }
   if (!mod && ({v: "select", l: "Line", r: "FillRect", p: "FillRoundRect", t: "Text"})[k]) return setTool(({v: "select", l: "Line", r: "FillRect", p: "FillRoundRect", t: "Text"})[k]);
+  if (k === "Escape") { $("help").hidden = true; setTool("select"); sel = null; panels(); overlay(); return; }
+  if (k === "?") { $("help").hidden = !$("help").hidden; return; }
+  if (!mod && (k === "[" || k === "]") && deck.screens.length) { cur = (cur + (k === "]" ? 1 : deck.screens.length - 1)) % deck.screens.length; sel = null; check(); paint(); panels(); schedule(); return; }
+  if (mod && k.toLowerCase() === "v") { ev.preventDefault(); return paste(); }
   if (!e) return;
+  if (mod && k.toLowerCase() === "c") { ev.preventDefault(); return copySel(); }
   const step = ev.shiftKey ? 10 : 1;
   const mv = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[k];
   if (mv) { ev.preventDefault(); snapshot(); e.x += mv[0]; e.y += mv[1]; if (sel.kind === "c") { e.x3 += mv[0]; e.y3 += mv[1]; } return changed(); }
@@ -511,9 +808,29 @@ function fixCur() { if (cur >= deck.screens.length) cur = Math.max(0, deck.scree
 function removeSel() { const s = deck.screens[cur]; if (!sel) return; snapshot(); (sel.kind === "r" ? s.readouts : s.chrome).splice(sel.i, 1); sel = null; changed(); }
 function duplicateSel() { const e = selected(), s = deck.screens[cur]; if (!e) return; snapshot(); const c = JSON.parse(JSON.stringify(e)); c.x += 8; c.y += 8; if (sel.kind === "c") { c.x3 += 8; c.y3 += 8; }
   const list = sel.kind === "r" ? s.readouts : s.chrome; list.push(c); sel = {kind: sel.kind, i: list.length - 1}; changed(); }
+// Copy and paste: within a screen or onto another one.
+let clip = null;
+function copySel() { const e = selected(); if (!e) return; clip = {kind: sel.kind, obj: JSON.parse(JSON.stringify(e)), from: cur}; say("copied: Ctrl+V or Paste on any screen"); }
+function paste() {
+  const s = deck.screens[cur]; if (!clip || !s) return;
+  if (clip.kind === "r" && s.readouts.length >= LIM.perScreen) return say("16 readouts per screen at most", "bad");
+  snapshot(); const c = JSON.parse(JSON.stringify(clip.obj));
+  // Onto the screen it came from: beside the original, not on it.
+  if (clip.from === cur) { c.x += 8; c.y += 8; if (clip.kind === "c") { c.x3 += 8; c.y3 += 8; } }
+  const list = clip.kind === "r" ? s.readouts : s.chrome; list.push(c); sel = {kind: clip.kind, i: list.length - 1};
+  if (clip.kind === "r") c.ground = groundFor(c);
+  changed();
+}
+// Centre the selection on the glass (the body under the title, if there is one).
+function centreSel(axis) {
+  const e = selected(), s = deck.screens[cur]; if (!e) return; snapshot();
+  const b = sel.kind === "r" ? [e.x, e.y, e.x + e.w, e.y + e.h] : chromeBox(e), top = s.title ? TITLE_H : 0;
+  const dx = axis === "x" ? ((W - (b[2] - b[0])) >> 1) - b[0] : 0, dy = axis === "y" ? ((H + top - (b[3] - b[1])) >> 1) - b[1] : 0;
+  e.x += dx; e.y += dy; if (sel.kind === "c") { e.x3 += dx; e.y3 += dy; } changed();
+}
 
 // ---------- panels ----------
-function el(tag, attrs = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith("on")) e[k] = v; else if (k === "cls") e.className = v; else e.setAttribute(k, v); } for (const k of kids) e.append(k); return e; }
+function el(tag, attrs = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined) continue; if (k.startsWith("on")) e[k] = v; else if (k === "cls") e.className = v; else e.setAttribute(k, v); } for (const k of kids) e.append(k); return e; }
 function row(label, ...kids) { return el("div", {cls: "r"}, el("label", {}, label), ...kids); }
 function num(obj, key, min, max, after) { const i = el("input", {type: "number", value: obj[key], min, max});
   i.onchange = () => { snapshot(); obj[key] = Math.max(min, Math.min(max, Math.round(+i.value) || 0)); if (after) after(); changed(); }; return i; }
@@ -539,7 +856,9 @@ function fieldPicker(r) {
       const o = el("option", {value: f.id}, `${f.c}  ·  ${f.p}${f.u ? " (" + f.u + ")" : ""}`); if (f.id === r.field) o.selected = true; s.append(o); if (s.length > 300) break; } } };
   q.oninput = fill; fill();
   s.onchange = () => { snapshot(); r.field = +s.value; const f = fieldById.get(r.field);
-    if (f && f.t === "bool" && r.style === "Value") r.style = "Lamp"; if (f && f.t === "str" && r.style === "Value") { r.style = "Text"; } changed(); };
+    if (f && f.t === "bool" && r.style === "Value") r.style = "Lamp"; if (f && f.t === "str" && r.style === "Value") { r.style = "Text"; }
+    if (f && /heading|course/.test(f.p) && r.style === "Value") r.style = "Compass";
+    applyRange(r, f); changed(); };
   wrap.append(row("Field", q), s, el("div", {cls: "dim small"}, f0 ? `${f0.p} · ${f0.t}${f0.col ? " · log column " + f0.col : ""}` : "a field this firmware does not have"));
   return wrap;
 }
@@ -569,7 +888,9 @@ function panels() {
   }
   // properties
   const p = $("props"); p.innerHTML = ""; const e = selected();
-  if (!e) { p.append(el("span", {cls: "dim"}, "Select something, or draw with a tool.")); return; }
+  if (!e) { $("ptitle").textContent = "Properties"; p.append(el("span", {cls: "dim"}, "Select something, or draw with a tool."));
+    if (clip) p.append(el("div", {cls: "r"}, el("button", {onclick: paste}, "Paste " + (clip.kind === "r" ? "readout" : clip.obj.shape.toLowerCase()))));
+    return; }
   const geo = () => { p.append(row("x, y", num(e, "x", -999, 999), num(e, "y", -999, 999))); };
   if (sel.kind === "r") {
     $("ptitle").textContent = "Readout";
@@ -597,7 +918,10 @@ function panels() {
     if (e.shape === "Arc") p.append(row("Thickness", num(e, "radius", 1, 120)), row("From, to °", num(e, "a0", -360, 720), num(e, "a1", -360, 720)));
     p.append(row("Colour", colour(e, "color")));
   }
-  p.append(el("div", {cls: "r"}, el("button", {onclick: duplicateSel}, "Duplicate"), el("button", {cls: "danger", onclick: removeSel}, "Delete")));
+  p.append(el("div", {cls: "r"}, el("button", {onclick: () => centreSel("x"), title: "Centre left to right"}, "⟷ centre"),
+    el("button", {onclick: () => centreSel("y"), title: "Centre top to bottom"}, "↕ centre")));
+  p.append(el("div", {cls: "r"}, el("button", {onclick: duplicateSel}, "Duplicate"), el("button", {onclick: copySel, title: "Ctrl+C: then Paste on any screen"}, "Copy"),
+    el("button", {onclick: paste, disabled: clip ? null : ""}, "Paste"), el("button", {cls: "danger", onclick: removeSel}, "Delete")));
 }
 function move(kind, i, dir) { const s = deck.screens[cur], list = kind === "r" ? s.readouts : s.chrome, j = i + dir; if (j < 0 || j >= list.length) return;
   snapshot(); [list[i], list[j]] = [list[j], list[i]]; sel = {kind, i: j}; changed(); }
@@ -652,6 +976,53 @@ $("sdel").onclick = () => { if (!deck.screens[cur] || !confirm("Delete screen " 
   deck.modes = deck.modes.filter(m => m.screens.length); if (!deck.modes.length) deck.modes.push({name: "CRUISE", screens: [info.riding[0]]});
   fixCur(); sel = null; changed(); };
 
+// Ready-made readouts: a field, a style, a size and a range that suit each
+// other. Placed in the first free spot, selected, ready to drag.
+const PRESETS = [
+  ["Speed, big", "motion.best_mph", "Big", 200, 100, {scale: 8}],
+  ["Rpm dial", "engine.rpm", "Dial", 160, 160],
+  ["Shift LEDs", "engine.rpm", "Segments", 440, 24, {lo: 6000, hi: 8800}],
+  ["Gear", "engine.gear", "Badge", 64, 64, {scale: 6, flags: 0}],
+  ["Throttle", "engine.tps_pct", "VBar", 28, 140],
+  ["Lean bar", "att.lean_deg", "Center", 280, 20],
+  ["Lean, number", "att.lean_deg", "Value", 110, 40, {scale: 3, decimals: 0}],
+  ["Heading", "gnss.course_deg", "Compass", 140, 140],
+  ["Battery", "elec.vbat", "Value", 110, 40, {scale: 3}],
+  ["Battery LEDs", "elec.vbat", "Segments", 120, 24],
+  ["Front tyre", "tpms.front.psi", "Badge", 100, 40, {scale: 3, flags: 0}],
+  ["Rear tyre", "tpms.rear.psi", "Badge", 100, 40, {scale: 3, flags: 0}],
+  ["Engine temp", "engine.engine_c", "Gauge", 120, 120],
+  ["Lap time", "lap.current_ms", "Value", 180, 44, {scale: 4}],
+  ["Lap delta", "lap.delta_ms", "Center", 280, 20],
+  ["Heart rate", "heart.bpm", "Value", 110, 40, {scale: 3}],
+  ["Neutral lamp", "engine.neutral", "Lamp", 100, 20, {caption: "N"}],
+  ["Song", "media.title", "Text", 300, 20, {scale: 2}],
+];
+function freeSpot(w, h) {
+  const s = deck.screens[cur], top = s.title ? TITLE_H : 0;
+  const clear = (x, y) => { const b = [x - 4, y - 4, x + w + 4, y + h + 4];
+    return s.readouts.every(r => !overlaps(b, [r.x, r.y, r.x + r.w, r.y + r.h])) &&
+           s.chrome.every(c => { const cb = chromeBox(c); return !overlaps(cb, b) || (PANELS.includes(c.shape) && contains(cb, b)); }); };
+  for (let y = top + 4; y + h <= H; y += 4) for (let x = 4; x + w <= W; x += 4) if (clear(x, y)) return [x, y];
+  return null;
+}
+function placePreset(i) {
+  const [label, path, style, w, h, extra] = PRESETS[i], s = deck.screens[cur], f = fieldByPath(path);
+  if (!s) return say("Make a screen first: + New screen", "bad");
+  if (!f) return say(label + ": this firmware has no " + path, "bad");
+  if (s.readouts.length >= LIM.perScreen) return say("16 readouts per screen at most", "bad");
+  const at = freeSpot(w, h); if (!at) return say(`no room for ${label} (${w} × ${h}): make some, or draw it smaller`, "bad");
+  snapshot();
+  const r = newReadout(style, at[0], at[1]); r.field = f.id; r.w = w; r.h = h; applyRange(r, f);
+  Object.assign(r, extra || {});
+  if (style === "Center" || style === "Dial" || style === "Compass" || style === "Badge") r.align = 1;
+  s.readouts.push(r); r.ground = groundFor(r); sel = {kind: "r", i: s.readouts.length - 1}; setTool("select"); changed();
+  say(label + " placed: drag it where you want it");
+}
+(() => { const ps = $("preset"); ps.append(el("option", {value: ""}, "+ add…"));
+  PRESETS.forEach((p, i) => ps.append(el("option", {value: i}, p[0])));
+  ps.onchange = () => { if (ps.value !== "") placePreset(+ps.value); ps.value = ""; ps.blur(); }; })();
+
 // A 1-bit picture: thresholded at half brightness, at most 64x64.
 $("bimg").onclick = () => $("imgfile").click();
 $("imgfile").onchange = async () => {
@@ -687,7 +1058,7 @@ async function save(asName) {
   if (problem) return say("not saved: " + problem.what, "bad");
   let n = asName || fileName;
   if (!n) { n = prompt("Name for this layout (a-z, 0-9 and -)", "my-layout"); if (!n) return; n = n.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 16) + ".dui"; }
-  try { await api("PUT", "/ui/" + n, encode(deck)); fileName = n; dirty = false; check(); await files(); say("saved " + n, "good");
+  try { await api("PUT", "/ui/" + n, encode(deck)); fileName = n; dirty = false; forget(); check(); await files(); say("saved " + n, "good");
     if (live) await api("DELETE", "/api/draft"); } catch (e) { say("not saved: " + e, "bad"); }
 }
 $("bsave").onclick = () => save();
@@ -719,6 +1090,13 @@ async function poll() {
 }
 
 ["zoom", "grid", "snap"].forEach(id => $(id).onchange = () => overlay());
+$("smooth").onchange = () => { SMOOTH = $("smooth").checked; paint(); };
+$("bundo").onclick = () => doUndo(); $("bredo").onclick = () => doRedo();
+$("bhelp").onclick = () => { $("help").hidden = false; };
+$("help").onclick = ev => { if (ev.target === $("help")) $("help").hidden = true; };
+$("animate").onchange = () => { animate = $("animate").checked; if (animate) requestAnimationFrame(tick); else paint(); };
+let lastTick = 0;
+function tick(t) { if (!animate) return; if (t - lastTick > 90 && !drag && !document.hidden) { lastTick = t; animT = t / 1000; paint(); } requestAnimationFrame(tick); }
 window.onbeforeunload = () => dirty ? "unsaved" : undefined;
 
 (async function start() {
@@ -727,11 +1105,12 @@ window.onbeforeunload = () => dirty ? "unsaved" : undefined;
   FW = info.font.w; FH = info.font.h; FFIRST = info.font.first; FLAST = info.font.last; FADV = info.font.advance;
   info.icons.forEach(ic => { const b = []; for (let i = 0; i < ic.bits.length; i += 2) b.push(parseInt(ic.bits.substr(i, 2), 16)); ic.bits = b; });
   for (const f of info.fields) fieldById.set(f.id, f);
-  if (innerWidth < 820) $("zoom").value = "1";
+  if (innerWidth < 820) $("zoom").value = "fit";
   setTool("select");
   const st = await files();
   if (st.active) { try { const r = await fetch("/ui/" + st.active); load(decode(new Uint8Array(await r.arrayBuffer())), st.active); } catch (e) { load(await stockDeck(), ""); } }
   else { load(await stockDeck(), ""); }
+  offerKept();
   poll();
 })();
 </script>

@@ -15,6 +15,7 @@
 #include <cstring>
 #include <algorithm>
 #include <vector>
+#include <limits>
 
 using namespace ui;
 using core::nav::Button;
@@ -4078,6 +4079,136 @@ int main() {
         f.hr_recovery.seq = 1;
         fx.app.update(f);
         CHECK(fx.app.toast().active());
+    }
+
+    CASE("no widget's box covers its screen's background lines");
+    {
+        // A widget clears its whole box before drawing, so a frame line
+        // under it is erased the first time it repaints, and on every full
+        // repaint: SPEED's gear tile was missing its sides from y 10 to 80.
+        const core::nav::Layout counts;
+        for (uint8_t m = 0; m < core::nav::kModeCount; ++m) {
+            for (uint8_t sn = 0; sn < counts.screens[m]; ++sn) {
+                Fixture fx;
+                fx.settings.gauge_sweep = false;
+                Screen320x480 s;
+                fx.app.begin(s.canvas);
+                go_to(fx.app, s.canvas, static_cast<Mode>(m), sn);
+                fx.app.update(busy_frame());
+                Screen320x480 bg;
+                for (Color& c : bg.px) c = color::kBg;
+                fx.app.current().draw_background(bg.canvas);
+                Screen320x480 full;
+                fx.app.render(full.canvas, true);
+                const WidgetList wl = fx.app.current().widgets();
+                for (size_t i = 0; i < wl.count; ++i) {
+                    const Widget* w = wl.items[i];
+                    if (!w || w->bounds.empty()) continue;
+                    const Rect b = w->bounds.clipped_to(Rect{0, 0, kScreenW, kScreenH});
+                    size_t lost = 0;
+                    for (int y = b.y; y < b.bottom(); ++y)
+                        for (int x = b.x; x < b.right(); ++x) {
+                            const size_t k = static_cast<size_t>(y) * kScreenW + x;
+                            lost += bg.px[k] != color::kBg && full.px[k] != bg.px[k];
+                        }
+                    if (lost) std::printf("       %s/%s widget %zu: %zu background px erased\n",
+                                          fx.app.mode_name(), fx.app.current().name(), i, lost);
+                    CHECK(lost == 0);
+                }
+            }
+        }
+    }
+
+    CASE("values too wide for their box, NaN or infinite, stay inside it");
+    {
+        // A repaint clears only a widget's box: anything drawn outside it is
+        // left behind when the value changes, over whatever is next to it.
+        auto inside = [](Widget& w) {
+            std::vector<Color> px(static_cast<size_t>(kScreenW) * kScreenH, 0x1234);
+            FrameBufferCanvas c(px.data(), kScreenW, kScreenH);
+            w.render(c);
+            size_t out = 0;
+            for (int y = 0; y < kScreenH; ++y)
+                for (int x = 0; x < kScreenW; ++x)
+                    out += px[static_cast<size_t>(y) * kScreenW + x] != 0x1234 &&
+                           !w.bounds.contains(static_cast<int16_t>(x), static_cast<int16_t>(y));
+            return out == 0;
+        };
+        ValueBox v;
+        v.set_bounds(Rect{100, 100, 96, 66});
+        v.configure("ENG HOURS", "h", 1, 4);
+        for (float x : {143.2f, 1703.6f, 99999.9f, 1e9f}) {
+            v.set(x, true);
+            CHECK(inside(v));
+        }
+        BigNumber b;
+        b.set_bounds(Rect{100, 100, 150, 70});
+        b.configure("", 0, 8);
+        for (float x : {42.0f, 999.0f, 123456.0f, 1e9f}) {
+            b.set(x, true);
+            CHECK(inside(b));
+        }
+        Label l;
+        l.set_bounds(Rect{100, 100, 136, 21});
+        l.configure("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", color::kText, 2, Align::Center);
+        CHECK(inside(l));
+        Sparkline sp;
+        sp.set_bounds(Rect{100, 100, 176, 80});
+        for (int i = 0; i < 40; ++i)
+            sp.push(i % 7 == 3 ? std::numeric_limits<float>::quiet_NaN()
+                               : i % 11 == 5 ? std::numeric_limits<float>::infinity()
+                                             : static_cast<float>(i * 37 % 100));
+        CHECK(inside(sp));
+
+        // And on every screen, through frames that are anything but sane.
+        const core::nav::Layout counts;
+        for (uint8_t m = 0; m < core::nav::kModeCount; ++m) {
+            for (uint8_t sn = 0; sn < counts.screens[m]; ++sn) {
+                Fixture fx;
+                fx.settings.gauge_sweep = false;
+                Screen320x480 s;
+                fx.app.begin(s.canvas);
+                go_to(fx.app, s.canvas, static_cast<Mode>(m), sn);
+                Frame f = busy_frame();
+                f.engine.rpm = std::numeric_limits<float>::infinity();
+                f.motion.best_mph = 1e6f;
+                f.motion.gps_mph = std::numeric_limits<float>::quiet_NaN();
+                f.trip.eng_hours = 99999.9f;
+                f.trip.odo_mi = 999999.0f;
+                f.elec.vbat = -1e5f;
+                f.heart.bpm = 999;
+                std::memset(f.media.title, 'W', sizeof f.media.title - 1);
+                fx.app.update(f);
+                const WidgetList wl = fx.app.current().widgets();
+                for (size_t i = 0; i < wl.count; ++i) {
+                    Widget* w = wl.items[i];
+                    if (!w || w->bounds.empty()) continue;
+                    if (!inside(*w)) std::printf("       %s/%s widget %zu draws outside its box\n",
+                                                 fx.app.mode_name(), fx.app.current().name(), i);
+                    CHECK(inside(*w));
+                }
+            }
+        }
+    }
+
+    CASE("a label cut to fit repaints whole: no stale cells");
+    {
+        // Label::damage() works out changed cells from the text's layout,
+        // which a cut text does not have; centred, the cut and the uncut
+        // text sit differently, so a partial repaint must send the box.
+        Fixture fx;
+        Screen320x480 panel;
+        fx.app.begin(panel.canvas);
+        Label l;
+        l.set_bounds(Rect{100, 100, 136, 21});
+        l.configure("WWWWWWWWWWWWWWWWWWWW", color::kText, 2, Align::Center);
+        Screen320x480 whole;
+        l.render(panel.canvas);
+        l.clear_dirty();
+        l.set_text("OK");
+        Rect r[4];
+        const int n = l.damage(r, 4);
+        CHECK(n == 1 && r[0].x == 100 && r[0].w == 136);
     }
 
     return check::report("ui");

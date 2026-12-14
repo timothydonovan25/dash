@@ -44,8 +44,10 @@ constexpr Rect kTachFlare {0, 0, TachBar::kFlareW, TachBar::kFlareH};
 constexpr Rect kRpmTile   { 31,  28, 169, 43};
 constexpr Rect kGearTile  {216,   2,  78, 84};
 constexpr Rect kSpeedTile {310,  12, 162, 78};
-// scale 10 is 70 px of glyph in an 84 px tile.
-constexpr Rect kGearText  {216,  10,  78,  70};
+// scale 10 is 70 px of glyph in an 84 px tile. Inside the frame's sides, as
+// the rpm and speed text are: a box on them cleared them each time the gear
+// changed, so the tile's sides were missing from y 10 to 80.
+constexpr Rect kGearText  {220,  10,  70,  70};
 constexpr Rect kShiftStrip{136,   2,  72,  20};
 // The rider's heart rate, under the rpm tile and left of the lean gauge
 // (which starts at x=116): the bpm at scale 4, its unit small under it as
@@ -913,7 +915,9 @@ void NavScreen::update_search(const Frame& f) {
         en |= (n.next & ((uint64_t(1) << core::route::kAlphabetLen) - 1)) << 2;
     }
     enabled_ = en;
-    n_hits_ = number ? 0 : n.n_hits;
+    // The table and n.hits hold kMaxHits; a count past that (a slot from a
+    // newer `logic`, a torn write) must not walk off the end of either.
+    n_hits_ = number ? 0 : static_cast<uint8_t>(n.n_hits < core::state::Nav::kMaxHits ? n.n_hits : core::state::Nav::kMaxHits);
     if (in_list_ && n_hits_ == 0) in_list_ = false;
     place_cursor();
     keys_.set(en, in_list_ ? -1 : cursor_, number ? "GO" : "LIST");

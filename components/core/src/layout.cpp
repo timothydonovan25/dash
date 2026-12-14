@@ -179,8 +179,7 @@ bool validate(const Deck& d, Error* why, const Known& known) {
             if (!std::isfinite(o.lo) || !std::isfinite(o.hi) || !std::isfinite(o.warn) ||
                 !std::isfinite(o.alarm))
                 return fail(why, "range not a number", r);
-            if ((o.style == Style::Bar || o.style == Style::Gauge || o.style == Style::Spark) &&
-                !(o.hi > o.lo))
+            if (uses_range(o.style) && !(o.hi > o.lo))
                 return fail(why, "range: hi must be above lo", r);
             (void)k.field;   // an unknown field is allowed: drawn as "?"
 

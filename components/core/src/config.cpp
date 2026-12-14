@@ -87,6 +87,7 @@ const ConfigItem kItems[] = {
     boolean(0x0108,"12h clock",    "Display", FIELD(clock_12h)),
     choice(0x0109, "Palette",      "Display", FIELD(palette), kPaletteOptions, 2),
     boolean(0x010A,"Demo mode",    "Display", FIELD(demo_mode)),
+    boolean(0x010C,"Smooth shapes","Display", FIELD(smooth_shapes)),
     // The card's custom layout off: ui/active cleared, the compiled-in screens.
     confirmed(0x010B, "Stock screens", "Display", state::CommandId::LayoutStock),
 

@@ -553,3 +553,17 @@ Still open, none blocking the first phases:
   than painted pixel by pixel.
 - **No JSON export**: the `.dui` file is the backup (Download / Upload).
 
+## 13. More readout styles (2.25)
+
+Six styles appended to `Style` (7–12: VBar, Segments, Dial, Center, Badge,
+Compass), so the `.dui` format stays version 1: a 2.23 file opens unchanged
+on 2.25. A 2.25 file that uses one of them is refused by 2.23–2.24 as
+"unknown readout style" and that dash runs stock, as §6 intends. No new
+fields in `Readout`: a segment count comes from the box (about half as long
+as the bar is thick), a dial's ticks are fixed at six intervals, and the
+compass ignores lo..hi. `ReadoutWidget::level_` (was `fill_px_`) holds where
+the value sits in the steps the style can show, so a repaint happens only
+when the glass would change. `sizeof(CustomScreen)` is unchanged.
+`core::layout::uses_range()` names the styles that need hi > lo; the page's
+`RANGED` list must match it.
+

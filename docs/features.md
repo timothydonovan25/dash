@@ -218,6 +218,50 @@ screen does not take goes to the navigation state machine in `core/nav/`.
   Bold are blended at 4 bits into the 5×7 bitmap's cell. Widths, layout and
   per-character damage stay the same. `tools/gen_font.py` generates
   `font_aa.cpp`. It costs about 350 kB of flash and no RAM.
+- **Widgets stay in their boxes** (2.25). A repaint clears only a widget's
+  box, so anything drawn outside it stays behind when the value changes, and
+  a box over a frame line erases it. Found by fuzzing every screen with every
+  Frame field and comparing partial repaints with full ones:
+  - SPEED's gear tile was missing its sides from y 10 to 80 (its text box
+    sat on them); it is now inset like the rpm and speed tiles.
+  - `ValueBox` fits its value: the unit tucks in closer, then goes, then the
+    number shrinks a size at a time (ENG HOURS past 1000 h ran its `h` out of
+    the tile). `BigNumber` shrinks; `Label` keeps the whole characters that
+    fit, and repaints whole when cut. All three clip to their box.
+  - A sparkline sample that is NaN or infinite breaks the line instead of
+    landing anywhere; the rev bar's number and edge survive NaN and infinite
+    rpm (both were undefined behaviour in the cast to an integer).
+  - NAV's search list no longer reads past its eight hits if the slot ever
+    says more.
+  - Custom screens' gauge and lamp were a pixel wider than their box.
+  `test_ui` checks every screen for erased background lines and for widgets
+  drawing outside their boxes with absurd values; `test_custom` does the
+  same for every readout style.
+- **Smooth shapes** (2.25, CONFIG → Display → Smooth shapes, on by
+  default). `FrameBufferCanvas` antialiases the edges of discs (radius 4
+  and up), arcs and rings (3 px thick and up), panel corners (radius 4 and
+  up), and triangles and quads (3 px wide and up), at 4 bits, blended over
+  what is already there. Coverage comes from the shape's geometry at each
+  pixel's centre, so a shape drawn in bands or through a damage window is
+  the same as drawn whole (`test_smooth`), and a crisp shape's extent is
+  kept. **Small features stay crisp**: status dots, 1–2 px rings, hairline
+  slivers and tight corners, which read better hard-edged in sunlight.
+  1-pixel lines and circle outlines keep their full-strength Bresenham core
+  and gain a fringe of up to half strength on the side the true line lies,
+  so they are never fainter than before, only less stepped; straight and
+  45° lines are untouched; rounded frames' corners are drawn the same way.
+  Rectangles and small text are unchanged. Rounded frames (the boxes round
+  rpm, gear and speed) had holes in their corners before 2.25, smoothing or
+  not: each corner row was one pixel, and where the curve runs nearly flat it
+  moves more than a pixel a row. Crisp corners are now runs that join row to
+  row; `test_smooth` checks every outline is a closed curve.
+  Shapes that meet must be one shape: two smoothed triangles sharing an
+  edge leave a faint line down it, so `Canvas::fill_quad` draws a convex
+  quad in one pass (the dial needle, `widgets.cpp`'s thick lines), and the
+  lean gauge's band is one arc across north. Cost on a desktop: a full
+  SPEED repaint 1.24 → 1.54 ms; not yet measured on the P4 (CONFIG → Diag →
+  FPS counter will show it). The editor's preview follows the
+  same rules (its **smooth** box).
 - **23 widgets** in `ui/widgets.hpp`: Label, ValueBox, BigNumber, Bar,
   StatusDot, ShiftStrip, DeltaBar, LeanIndicator, Sparkline, Table, MapView,
   TachBar, RevBar, LeanGauge, MediaRow, MediaProgress, AlbumArt,
@@ -1367,6 +1411,7 @@ heading it sits under in its CONFIG section, §10).
 | Display | Popups | On / Off | — |
 | Display | 12h clock | On / Off | — |
 | Display | Palette | Standard / Contrast (2.11): Contrast takes the background to true black and the panels darker, and brightens the captions and rules, for a washed-out panel. Mapped in `FrameBufferCanvas` by `ui::theme::palette_color`; screens never see it | — |
+| Display | Smooth shapes | On / Off (2.25): antialiased edges on discs, arcs, needles, panel corners and lines; small features stay crisp (§4) | — |
 | Display | Stock screens | Action, asks twice (2.23): clears `ui/active` on the card, so the dash shows its built-in screens (§36) | — |
 | Startup | Gauge sweep | On / Off | — |
 | Startup | Sweep time | 500–5000, step 100 | ms |
@@ -1505,10 +1550,21 @@ hotspot page, at `http://192.168.4.1/screens`.
   (the 5×7 font at any scale), the dash's icons, and 1-bit images from a
   PNG (up to 64×64, 4 kB in all). Readouts (widgets, repainted when their
   value changes): value (caption, value, unit), big, text, bar, arc gauge,
-  lamp, trace (the last 12 s). Each has an ink and a ground colour, a range,
+  lamp, trace (the last 12 s), and since 2.25: **vbar** (upright, filling
+  from the bottom), **LED segments** (a row, or a column when taller than
+  wide, 3–32 segments; segments past warn/alarm light amber/red, so an rpm
+  row reads like the shift lamps and a battery row runs red at its low
+  end), **dial** (a needle over a 240° scale with ticks, warn and alarm
+  stretches marked on the scale), **centre bar** (filled from zero either
+  way: lean, pitch, a lap delta), **badge** (the value in a pill that turns
+  amber/red; text in the ground colour) and **compass** (heading-up rose,
+  the cardinal point and degrees in the middle; for `gnss.course_deg` or
+  `att.heading_deg`). Each has an ink and a ground colour, a range,
   and warn/alarm limits (above, or below for a battery or a tyre) that turn
   it amber or red. Colours are the theme's, so CONFIG → Palette still
-  applies, or any RGB565.
+  applies, or any RGB565. A readout repaints only when what it shows
+  changes: a bar per pixel, a dial per degree of its sweep, segments per
+  segment, a compass per degree.
 - **Every datapoint.** A readout can show any field of the Frame: 521 of
   them, every number, flag, enum and string, by name (`engine.rpm`,
   `tpms.front.psi`, `health.dev[Gnss].state`). The table is generated from
@@ -1527,7 +1583,33 @@ hotspot page, at `http://192.168.4.1/screens`.
   arrow keys nudge (Shift ×10), Delete, Ctrl+D duplicates, Ctrl+Z / Ctrl+Y.
   Text and icons preview pixel for pixel; the dash smooths its big digits,
   the editor does not. The readouts show the bike's own values, polled from
-  `/api/values` twice a second.
+  `/api/values` twice a second. Since 2.25:
+  - **Ready-made readouts** (the READY list under the tools): speed, rpm
+    dial, shift LEDs, gear, throttle, lean, heading, battery, tyres, engine
+    temperature, lap time and delta, heart rate, neutral, song. Each comes
+    with its field, style, size and range, and lands in the first free
+    spot on the screen.
+  - **Ranges from the field.** A new readout, or a new field picked for
+    one, takes a range and limits that suit it: rpm 0–10000, warn 8400 and
+    alarm 8800 (CONFIG → Shift's defaults); battery 11–15 V, warn below 12.2
+    and alarm below 11.8; lean ±60°; percentages 0–100; and so on. A heading
+    field turns a value readout into a compass.
+  - **Handles on every corner and edge**, bigger under a finger; a plain
+    click only selects (it no longer nudges the item onto the grid or adds
+    an undo step).
+  - **Guides**: dragging snaps an item's edges or centre to other items'
+    and to the glass's centre, shown as pink lines. Alt drags freely.
+  - **Copy and paste** between screens (Ctrl+C / Ctrl+V, or the buttons),
+    **⟷ / ↕ centre** buttons, undo and redo buttons for a phone, `[` `]`
+    for the previous and next screen, Esc, and `?` for the shortcuts.
+  - **Animate** sweeps every readout through its range, so needles, LED
+    rows and warn/alarm colours can be seen moving without the bike.
+  - **Fit** zoom (the default on a phone) scales the glass to the screen.
+  - The red message that stops a save is a link: tap it to go to the
+    readout, shape or mode at fault.
+  - **Unsaved work is kept in the browser**: a closed tab or a phone that
+    dropped off the hotspot is offered it back (Restore / Discard) on the
+    next visit.
 - **Live.** With Live on, each edit goes to the dash 300 ms after the last
   one and shows on the glass at once, on the screen being edited, unsaved.
   It ends on Save, on Live off, or after 30 s without an edit; the dash then

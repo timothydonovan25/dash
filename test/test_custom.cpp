@@ -248,22 +248,22 @@ int main() {
         std::strcpy(s.name, "ALL");
         s.flags = 0;
         d.screen_count = 1;
-        const lay::Style styles[] = {lay::Style::Value, lay::Style::Big, lay::Style::Text, lay::Style::Bar,
-                                     lay::Style::Gauge, lay::Style::Lamp, lay::Style::Spark};
+        // Every style there is, five to a row.
         int i = 0;
-        for (lay::Style st : styles) {
+        for (int st = 0; st < static_cast<int>(lay::Style::kCount); ++st) {
             lay::Readout& r = d.readouts[i];
             r.field = 1;
-            r.style = st;
+            r.style = static_cast<lay::Style>(st);
             r.ink = color::kAccent;
             r.ground = color::kBg;
             r.lo = 0; r.hi = 12000;
-            r.x = static_cast<int16_t>((i % 4) * 120);
-            r.y = static_cast<int16_t>((i / 4) * 160);
-            r.w = 116; r.h = 150;
+            r.x = static_cast<int16_t>((i % 5) * 96);
+            r.y = static_cast<int16_t>((i / 5) * 106);
+            r.w = 92; r.h = 100;
             r.scale = 2;
             ++i;
         }
+        CHECK(i == 13);
         d.readout_count = static_cast<uint16_t>(i);
         s.readout_n = static_cast<uint8_t>(i);
         d.modes[0].screens[0] = lay::kCustomBase;
@@ -292,6 +292,111 @@ int main() {
                 std::printf("    style %d drew nothing\n", static_cast<int>(r.style));
             CHECK(g.inked(Rect{r.x, r.y, r.w, r.h}, color::kBg));
         }
+        // And nothing outside it: a repaint clears only the box (a gauge and
+        // a lamp of radius side/2 were one pixel over).
+        const WidgetList wl = fx.app.current().widgets();
+        for (size_t k = 0; k < wl.count; ++k) {
+            std::vector<Color> px(static_cast<size_t>(kScreenW) * kScreenH, 0x1234);
+            FrameBufferCanvas c(px.data(), kScreenW, kScreenH);
+            wl.items[k]->render(c);
+            size_t out = 0;
+            for (int y = 0; y < kScreenH; ++y)
+                for (int x = 0; x < kScreenW; ++x)
+                    out += px[static_cast<size_t>(y) * kScreenW + x] != 0x1234 &&
+                           !wl.items[k]->bounds.contains(static_cast<int16_t>(x), static_cast<int16_t>(y));
+            if (out) std::printf("    style %d: %zu px outside its box\n", static_cast<int>(d.readouts[k].style), out);
+            CHECK(out == 0);
+        }
+    }
+
+    CASE("segments light up to the value, in warn and alarm colours past the limits");
+    {
+        static lay::Deck d;
+        Frame f{};
+        // 0..10000 rpm over 10 segments of 20 px; warn at 6000, alarm at 8000.
+        auto make = [&](lay::Style st, int16_t w, int16_t h) {
+            lay::default_deck(d);
+            lay::Screen& s = d.screens[0];
+            std::strcpy(s.name, "SEG");
+            s.flags = 0;
+            d.screen_count = 1;
+            lay::Readout& r = d.readouts[0];
+            r = lay::Readout{};
+            r.field = 1;
+            r.style = st;
+            r.ink = color::kGood;
+            r.ground = color::kBg;
+            r.lo = 0; r.hi = 10000; r.warn = 6000; r.alarm = 8000;
+            r.flags = lay::Readout::kWarn | lay::Readout::kAlarm;
+            r.x = 40; r.y = 100; r.w = w; r.h = h;
+            d.readout_count = 1;
+            s.readout_n = 1;
+            d.modes[0].screens[0] = lay::kCustomBase;
+        };
+        make(lay::Style::Segments, 240, 36);   // pitch 20: 12 segments
+        lay::Error e;
+        CHECK(lay::validate(d, &e));
+        Fixture fx;
+        Glass g;
+        fx.app.set_deck(&d);
+        fx.app.begin(g.canvas);
+        f.engine.rpm = 9000.0f;
+        frame(fx.app, g, f);
+        // 12 segments of 20 px: the first green, the 9th (7083 rpm) amber, the
+        // 11th (8750) red, the 12th (9583) dark at 9000 rpm.
+        CHECK(g.at(45, 118) == color::kGood);
+        CHECK(g.at(40 + 8 * 20 + 5, 118) == color::kWarn);
+        CHECK(g.at(40 + 10 * 20 + 5, 118) == color::kAlarm);
+        CHECK(g.at(40 + 11 * 20 + 5, 118) == color::kPanel);
+
+        // Upright, it fills from the bottom.
+        make(lay::Style::Segments, 30, 200);
+        Fixture fx2;
+        Glass g2;
+        fx2.app.set_deck(&d);
+        fx2.app.begin(g2.canvas);
+        f.engine.rpm = 2000.0f;
+        frame(fx2.app, g2, f);
+        CHECK(g2.at(55, 295) == color::kGood);    // the bottom segment
+        CHECK(g2.at(55, 105) == color::kPanel);   // the top one
+    }
+
+    CASE("a centre bar fills from zero either way");
+    {
+        static lay::Deck d;
+        lay::default_deck(d);
+        lay::Screen& s = d.screens[0];
+        std::strcpy(s.name, "LEAN");
+        s.flags = 0;
+        d.screen_count = 1;
+        lay::Readout& r = d.readouts[0];
+        r.field = 0;
+        for (size_t k = 0; k < lay::field_count(); ++k)
+            if (std::strcmp(lay::fields()[k].path, "att.lean_deg") == 0) r.field = lay::fields()[k].id;
+        CHECK(r.field != 0);
+        r.style = lay::Style::Center;
+        r.ink = color::kAccent;
+        r.lo = -60; r.hi = 60;
+        r.x = 40; r.y = 100; r.w = 244; r.h = 20;   // inside: 240 px, zero at x 162
+        d.readout_count = 1;
+        s.readout_n = 1;
+        d.modes[0].screens[0] = lay::kCustomBase;
+        Fixture fx;
+        Glass g;
+        fx.app.set_deck(&d);
+        fx.app.begin(g.canvas);
+        Frame f{};
+        for (uint8_t k = 0; k < core::state::kDevCount; ++k)
+            f.health.dev[k].state = core::state::DevState::Ok;
+        f.att.lean_deg = 30.0f;    // right: from zero to three quarters
+        frame(fx.app, g, f);
+        CHECK(g.at(200, 110) == color::kAccent);
+        CHECK(g.at(130, 110) == color::kPanel);
+        f.att.lean_deg = -30.0f;   // left
+        fx.app.update(f);
+        fx.app.render(g.canvas, true);
+        CHECK(g.at(130, 110) == color::kAccent);
+        CHECK(g.at(200, 110) == color::kPanel);
     }
 
     CASE("a custom screen is not the largest screen (render's stack)");

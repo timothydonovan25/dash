@@ -274,6 +274,7 @@ void App::set_deck(const core::layout::Deck* d, Canvas* c, uint16_t place) {
     if (c && active_) {
         destroy_active();   // the screen may be a custom one from the old deck
         c->set_palette(palette_);
+        c->set_smooth_shapes(smooth_);
         enter_current(*c);
     }
 }
@@ -315,12 +316,14 @@ void App::bind_settings(core::config::Settings* s) {
 
 void App::begin(Canvas& c) {
     c.set_palette(palette_);
+    c.set_smooth_shapes(smooth_);
     enter_current(c);
 }
 
 void App::on_input(const core::nav::InputEvent& e, Canvas& c) {
     if (!active_) return;
     c.set_palette(palette_);
+    c.set_smooth_shapes(smooth_);
 
     // A crash countdown takes any button, and cancels: whatever the press
     // was meant for, a rider who can press one is not hurt badly enough to
@@ -734,6 +737,12 @@ void App::update(const core::state::Frame& f) {
         palette_ = pal;
         needs_full_ = true;
     }
+    // CONFIG -> Display -> Smooth shapes: every edge on the glass may change.
+    const bool smooth = !ctx_.settings || ctx_.settings->smooth_shapes;
+    if (smooth != smooth_) {
+        smooth_ = smooth;
+        needs_full_ = true;
+    }
     // The FPS counter: turned on, it is drawn as damage; turned off, the
     // patch it covered is painted back, like a dismissed alert.
     const bool fps = ctx_.settings && ctx_.settings->show_fps;
@@ -869,6 +878,7 @@ void App::paint_region(Canvas& c) {
 void App::render(Canvas& c, bool full) {
     if (!active_) return;
     c.set_palette(palette_);
+    c.set_smooth_shapes(smooth_);
     if (cal_swap_) {
         cal_swap_ = false;
         enter_current(c);
@@ -968,6 +978,7 @@ size_t App::damage(Damage* out, size_t max) {
 
 void App::draw_damage(Canvas& c, const Damage& d) {
     c.set_palette(palette_);
+    c.set_smooth_shapes(smooth_);
     if (d.region) {
         paint_region(c);
         return;

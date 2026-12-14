@@ -94,8 +94,24 @@ enum class Style : uint8_t {
     Gauge,      // a 240-degree arc, lo..hi, the value in the middle
     Lamp,       // a disc, lit while the value is non-zero (or past warn)
     Spark,      // a trace of the last w samples, lo..hi
+    // Appended after 2.23; the numbers are stored in .dui files.
+    VBar,       // vertical, lo at the bottom, hi at the top
+    Segments,   // a row (or column, when taller than wide) of LED-like
+                // segments, lo..hi; segments past warn/alarm light in those colours
+    Dial,       // an analogue needle over a 240-degree scale with ticks,
+                // warn and alarm zones marked on the scale
+    Center,     // a horizontal bar filled from zero (or lo) to the value:
+                // lean, pitch, a lap delta
+    Badge,      // the value in a filled pill; the pill turns warning/alarm
+    Compass,    // a heading-up rose: the value in degrees, 0 north
     kCount
 };
+
+// Whether a style draws its value against lo..hi (so needs hi > lo).
+constexpr bool uses_range(Style s) {
+    return s == Style::Bar || s == Style::Gauge || s == Style::Spark || s == Style::VBar ||
+           s == Style::Segments || s == Style::Dial || s == Style::Center;
+}
 
 // Live: one widget each, repainted when what it shows changes.
 struct Readout {

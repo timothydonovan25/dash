@@ -253,6 +253,7 @@ private:
     FpsTag           fps_tag_;
     bool             fps_on_ = false;
     uint8_t          palette_ = 0;   // the canvas palette, from Settings::palette
+    bool             smooth_ = true; // Settings::smooth_shapes, set on the canvas with the palette
     bool             needs_full_ = true;
     // CONFIG shows the gear calibration page instead while a run is open.
     bool             cal_active_ = false;

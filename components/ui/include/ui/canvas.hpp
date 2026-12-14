@@ -47,6 +47,13 @@ public:
     // each draw; a canvas that records calls ignores it.
     virtual void set_palette(uint8_t) {}
 
+    // CONFIG -> Display -> Smooth shapes: antialiased edges on the filled
+    // shapes big enough to keep them (discs, wide arcs, panel corners, wide
+    // triangles and quads), and a faint fringe beside 1-pixel lines and
+    // circles that leaves their full-strength core alone. Small features
+    // stay crisp. The App sets it before each draw, like the palette.
+    virtual void set_smooth_shapes(bool) {}
+
     virtual void fill(Color c) = 0;
     virtual void fill_rect(const Rect& r, Color c) = 0;
     virtual void draw_rect(const Rect& r, Color c) = 0;
@@ -58,6 +65,14 @@ public:
 
     virtual void fill_triangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
                                int16_t x2, int16_t y2, Color c) = 0;
+    // A convex quadrilateral, corners in order round it. One shape, not two
+    // triangles: two smoothed triangles sharing an edge would each half-cover
+    // it and leave a faint line through the middle (a needle, a thick line).
+    virtual void fill_quad(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
+                           int16_t x2, int16_t y2, int16_t x3, int16_t y3, Color c) {
+        fill_triangle(x0, y0, x1, y1, x2, y2, c);
+        fill_triangle(x0, y0, x2, y2, x3, y3, c);
+    }
 
     // A filled annulus sector: the lean gauge and the tach arc are both this.
     //
