@@ -76,4 +76,10 @@ size_t copy_field(char* dst, size_t cap, const uint8_t* src, size_t len);
 // other command, which is not sent.
 size_t ctrl_line(uint8_t cmd, uint8_t out[3]);
 
+// The live elapsed time: the `P` anchor plus the dash's own clock since,
+// only while playing (state 1), held at the duration.
+uint32_t elapsed_ms(const state::Media& m, uint32_t now_ms);
+// elapsed_ms() as a percent of the duration; 0 when the duration is unknown.
+float progress_pct(const state::Media& m, uint32_t now_ms);
+
 }  // namespace core::media

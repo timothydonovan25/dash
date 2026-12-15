@@ -530,3 +530,5 @@
 527 engine.ecu_batt_v
 528 engine.rpm_from_ecu
 529 engine.idle_sd_rpm
+530 media.progress_pct
+531 nav.limit_delta_mph

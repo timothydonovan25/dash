@@ -17,7 +17,7 @@ inline constexpr uint8_t  kMaxScreensPerMode = 12;
 inline constexpr uint8_t  kMaxCustom         = 16;
 inline constexpr uint16_t kMaxChrome         = 512;
 inline constexpr uint16_t kMaxReadouts       = 192;
-inline constexpr uint8_t  kMaxReadoutsPerScreen = 16;
+inline constexpr uint8_t  kMaxReadoutsPerScreen = 24;
 inline constexpr uint8_t  kMaxSparksPerScreen   = 2;
 inline constexpr uint8_t  kMaxChromePerScreen   = 255;
 inline constexpr uint8_t  kMaxImages         = 8;
@@ -104,6 +104,8 @@ enum class Style : uint8_t {
                 // lean, pitch, a lap delta
     Badge,      // the value in a filled pill; the pill turns warning/alarm
     Compass,    // a heading-up rose: the value in degrees, 0 north
+    Turn,       // the route's next turn: arrow, distance and road, read from
+                // the Frame's nav (the field is only a label: nav.cue_kind)
     kCount
 };
 

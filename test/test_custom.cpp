@@ -2,6 +2,7 @@
 // drawn from it, DIAG and CONFIG pinned, short E's action.
 #include "check.hpp"
 #include "core/layout/deck.hpp"
+#include "core/route/navigator.hpp"
 #include "ui/app.hpp"
 #include "ui/framebuffer_canvas.hpp"
 #include <cstring>
@@ -281,7 +282,7 @@ int main() {
             r.scale = 2;
             ++i;
         }
-        CHECK(i == 13);
+        CHECK(i == 14);
         d.readout_count = static_cast<uint16_t>(i);
         s.readout_n = static_cast<uint8_t>(i);
         d.modes[0].screens[0] = lay::kCustomBase;
@@ -292,9 +293,15 @@ int main() {
         fx.app.set_deck(&d);
         fx.app.begin(g.canvas);
         Frame f{};
+        f.nav.following = true;   // so Turn draws an arrow, not only "--"
+        f.nav.phase = static_cast<uint8_t>(core::route::Phase::Guiding);
+        std::strcpy(f.nav.cue_road, "Main St");
         for (uint32_t t = 0; t < 2000; t += 100) {
             f.t_ms = t;
             f.engine.rpm = static_cast<float>(t * 5);
+            f.nav.cue_kind = static_cast<uint8_t>(t / 100 % 10);   // every CueKind
+            f.nav.cue_turn_deg = static_cast<int16_t>(static_cast<int>(t / 10 % 360) - 180);
+            f.nav.to_cue_ft = 2000.0f - t;
             frame(fx.app, g, f);
             App::Damage dmg[App::kMaxDamage];
             const size_t n = fx.app.damage(dmg, App::kMaxDamage);
@@ -417,7 +424,7 @@ int main() {
         CHECK(g.at(200, 110) == color::kPanel);
     }
 
-    CASE("a custom screen is not the largest screen (render's stack)");
+    CASE("a custom screen costs render's stack at most 1 kB over the largest built-in screen");
     {
         // The slot without it: what render's stack paid before custom screens.
         using Others = ScreenStorage<
@@ -427,8 +434,10 @@ int main() {
             SensorsScreen, GpsScreen, FusionScreen, SystemScreen, PowerScreen, BusScreen, RadioScreen,
             UpdateScreen, ConfigScreen, GearCalScreen>;
         std::printf("    CustomScreen %zu bytes, the slot without it %zu\n", sizeof(CustomScreen), Others::size);
-        CHECK(sizeof(CustomScreen) <= Others::size);
-        CHECK(AllScreens::size == Others::size);
+        // 24 readouts (2.27) made it the largest; start_render sizes the stack
+        // from sizeof(ui::App), so the slot's growth is paid there.
+        CHECK(sizeof(CustomScreen) <= Others::size + 1024);
+        CHECK(AllScreens::size >= sizeof(CustomScreen));
     }
 
     return check::report("custom");

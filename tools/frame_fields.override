@@ -43,6 +43,8 @@ field engine.tps_pct    caption=THROTTLE column=ThrottlePct
 field engine.map_kpa    caption=MAP column=MapKpa
 field engine.engine_c   caption="ENGINE TEMP" column=EngineTempF
 field engine.intake_c   caption="INTAKE TEMP" column=IntakeTempF
+field nav.limit_delta_mph caption="VS LIMIT"
+field media.progress_pct caption="SONG PROGRESS"
 field engine.inj_raw    caption=INJECTOR column=InjRaw
 field engine.shift_mask caption="SHIFT LAMPS" column=ShiftLamps
 field motion.best_mph   caption=SPEED column=MPH

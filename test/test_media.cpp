@@ -242,5 +242,19 @@ int main() {
         CHECK(e.button == core::nav::Button::E);   // a refused line leaves it alone
     }
 
+    CASE("progress: the anchor plus the dash's clock, as a percent");
+    {
+        Media m;
+        CHECK(progress_pct(m, 5000) == 0.0f);          // no duration: 0, not a guess
+        m.duration_ms = 200000;
+        m.position_ms = 50000;
+        m.position_at_ms = 1000;
+        CHECK(progress_pct(m, 21000) == 25.0f);        // paused: the anchor alone
+        m.state = 1;
+        CHECK(progress_pct(m, 21000) == 35.0f);        // playing: plus 20 s
+        CHECK(progress_pct(m, 900000) == 100.0f);      // held at the end
+        CHECK(elapsed_ms(m, 500) == 50000);            // a clock behind the anchor adds nothing
+    }
+
     return check::report("media");
 }

@@ -1,6 +1,7 @@
 #include "ui/screens.hpp"
 #include "core/stunt/stunt.hpp"
 #include "core/geo/geo.hpp"
+#include "core/media/feed.hpp"
 #include "core/health/health.hpp"
 #include "core/route/navigator.hpp"
 #include "core/route/search.hpp"
@@ -130,14 +131,7 @@ size_t append(char* buf, size_t n, size_t k, const char* s) {
 // screen with a media block, so SpeedScreen and MediaScreen can never
 // quietly disagree about what "now" means for a paused track.
 uint32_t media_elapsed_ms(const core::state::Media& m, uint32_t t_ms) {
-    uint32_t elapsed = m.position_ms;
-    if (m.state == 1 && t_ms >= m.position_at_ms) {
-        elapsed += t_ms - m.position_at_ms;
-    }
-    if (m.duration_ms > 0 && elapsed > m.duration_ms) {
-        elapsed = m.duration_ms;
-    }
-    return elapsed;
+    return core::media::elapsed_ms(m, t_ms);
 }
 
 }  // namespace
@@ -645,7 +639,6 @@ constexpr Rect kNavStatus { 14, 268, 452,  24};
 constexpr Rect kNavHint   { 14, 292, 452,  28};
 constexpr Rect kNowhere   {  0,   0,   0,   0};
 
-namespace {
 // Feet (or metres) up close, where the turn is in sight; miles (or km)
 // further out.
 void nav_distance(char* num, size_t n, const char** unit, double dist_ft, u::System sys) {
@@ -662,6 +655,8 @@ void nav_distance(char* num, size_t n, const char** unit, double dist_ft, u::Sys
         u::fmt_value(num, n, far, far < 10.0f ? 1 : 0, true);
     }
 }
+
+namespace {
 
 // The pace notes as a rally co-driver reads them: the distance to the
 // first, each note, and the gap to the next unless it runs "into" it.

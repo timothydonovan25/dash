@@ -1565,7 +1565,7 @@ hotspot page, at `http://192.168.4.1/screens`.
   of the page that fixes it. Mode 0 is home: long A and the three quick
   key-ons go there.
 - **Custom screens.** Up to 16, each with a background, an optional title
-  bar, shapes and up to 16 readouts. Shapes (drawn once per full repaint):
+  bar, shapes and up to 24 readouts (16 before 2.27). Shapes (drawn once per full repaint):
   line, frame, box, rounded frame, panel, circle, disc, arc, triangle, text
   (the 5×7 font at any scale), the dash's icons, and 1-bit images from a
   PNG (up to 64×64, 4 kB in all). Readouts (widgets, repainted when their
@@ -1579,7 +1579,11 @@ hotspot page, at `http://192.168.4.1/screens`.
   way: lean, pitch, a lap delta), **badge** (the value in a pill that turns
   amber/red; text in the ground colour) and **compass** (heading-up rose,
   the cardinal point and degrees in the middle; for `gnss.course_deg` or
-  `att.heading_deg`). Each has an ink and a ground colour, a range,
+  `att.heading_deg`), and since 2.27 **turn** (the route's next turn as
+  NAV draws it: the arrow, the distance and the road after the turn; the
+  arrow on the left when the box is wide, on top otherwise; `--` with no
+  route; it reads the Frame's nav, so its field is only a label,
+  `nav.cue_kind`). Each has an ink and a ground colour, a range,
   and warn/alarm limits (above, or below for a battery or a tyre) that turn
   it amber or red. Colours are the theme's, so CONFIG → Palette still
   applies, or any RGB565. A readout repaints only when what it shows
@@ -1591,7 +1595,13 @@ hotspot page, at `http://192.168.4.1/screens`.
   the Frame's headers by `tools/frame_fields.py`; ctest `frame_fields`
   fails if a field was added and the table not regenerated. Units follow
   CONFIG → Units; a missing reading shows `--`. Field ids are permanent
-  (`components/core/layout_fields.ids`).
+  (`components/core/layout_fields.ids`). Two fields are computed when the
+  Frame is assembled (`core::state::snapshot`), so they move every frame
+  (2.27): `media.progress_pct` (how far through the song, 0–100, 0 with
+  no duration: a bar from 0 to 100 shows it) and `nav.limit_delta_mph`
+  (`motion.best_mph` minus the road's speed limit: + over, − under, 0
+  with no limit; it ignores CONFIG's fused speedometer). The editor's
+  presets add Song progress, Next turn and Speed vs limit.
 - **Short E** on a custom screen runs one CONFIG action chosen in the
   editor (Reset trip A, Clear laps, Test lamps ...). One that loses
   something asks for E twice, with `E AGAIN: ...` along the bottom; any

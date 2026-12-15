@@ -261,6 +261,23 @@ int main() {
         CHECK(refused(d, "a shape crosses a readout"));
     }
 
+    CASE("24 readouts on a screen (2.27), not 25");
+    {
+        Deck& d = with_custom();
+        d.chrome_count = 0; d.screens[0].chrome_n = 0;
+        for (int i = 0; i < 25; ++i) {
+            Readout& r = d.readouts[i];
+            r = Readout{};
+            r.field = 1;
+            r.x = static_cast<int16_t>((i % 5) * 96); r.y = static_cast<int16_t>(30 + (i / 5) * 56);
+            r.w = 90; r.h = 50;
+        }
+        d.readout_count = 24; d.screens[0].readout_n = 24;
+        CHECK(validate(d));
+        d.readout_count = 25; d.screens[0].readout_n = 25;
+        CHECK(refused(d, "too many readouts on a screen"));
+    }
+
     CASE("the styles added after 2.23: stored, ranged where they draw a range");
     {
         // Their numbers are in .dui files: never renumbered.
@@ -270,7 +287,8 @@ int main() {
         CHECK(static_cast<int>(Style::Center) == 10);
         CHECK(static_cast<int>(Style::Badge) == 11);
         CHECK(static_cast<int>(Style::Compass) == 12);
-        CHECK(static_cast<int>(Style::kCount) == 13);
+        CHECK(static_cast<int>(Style::Turn) == 13);
+        CHECK(static_cast<int>(Style::kCount) == 14);
 
         const Style ranged[] = {Style::VBar, Style::Segments, Style::Dial, Style::Center};
         for (Style st : ranged) {
@@ -281,7 +299,7 @@ int main() {
             CHECK(refused(d, "range: hi must be above lo"));
         }
         // A badge or a compass draws no range, so any lo..hi will do.
-        for (Style st : {Style::Badge, Style::Compass}) {
+        for (Style st : {Style::Badge, Style::Compass, Style::Turn}) {
             Deck& d = with_custom();
             d.readouts[1].style = st;
             d.readouts[1].lo = d.readouts[1].hi = 0;
@@ -290,7 +308,7 @@ int main() {
 
         // Every style through the file and back.
         Deck& d = with_custom();
-        d.readouts[1].style = Style::Compass;
+        d.readouts[1].style = Style::Turn;
         d.readouts[0].style = Style::Dial;
         d.readouts[0].lo = -60; d.readouts[0].hi = 60;
         Error e;
@@ -298,10 +316,10 @@ int main() {
         static Deck back;
         CHECK(decode(b.data(), b.size(), back, &e));
         CHECK(back.readouts[0].style == Style::Dial && back.readouts[0].lo == -60.0f);
-        CHECK(back.readouts[1].style == Style::Compass);
+        CHECK(back.readouts[1].style == Style::Turn);
 
         // A style from a firmware newer still is refused, not guessed at.
-        d.readouts[1].style = static_cast<Style>(13);
+        d.readouts[1].style = static_cast<Style>(14);
         CHECK(refused(d, "unknown readout style"));
     }
 

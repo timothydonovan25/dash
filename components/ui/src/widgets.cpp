@@ -1964,12 +1964,14 @@ void head(Canvas& c, float x, float y, float a, float size, Color col) {
 
 void TurnArrow::render(Canvas& c) {
     c.fill_rect(bounds, color::kBg);
-    if (!valid_) return;
+    if (valid_) draw_turn(c, bounds, kind_, turn_deg_, color::kAccent, color::kBg);
+}
+
+void draw_turn(Canvas& c, Rect bounds, uint8_t kind_, int16_t turn_deg_, Color col, Color ground) {
     const float s = static_cast<float>(bounds.w < bounds.h ? bounds.w : bounds.h);
     const float cx = bounds.x + bounds.w / 2.0f;
     const float cy = bounds.y + bounds.h * 0.55f;
     const float w = s * 0.11f;
-    const Color col = color::kAccent;
     const float bottom = bounds.y + bounds.h - w;
     // core::route::CueKind: 7 UTurn, 8 Arrive, 9 Roundabout.
     if (kind_ == 9) {
@@ -1977,7 +1979,7 @@ void TurnArrow::render(Canvas& c) {
         const float rr = s * 0.17f;
         thick(c, cx, bottom, cx, cy + rr, w, col);
         c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(rr + w / 2), col);
-        c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(rr - w / 2), color::kBg);
+        c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(rr - w / 2), ground);
         const float a = turn_deg_ * 3.14159265f / 180.0f;
         const float sx = cx + std::sin(a) * rr, sy = cy - std::cos(a) * rr;
         const float ex = cx + std::sin(a) * s * 0.36f, ey = cy - std::cos(a) * s * 0.36f;
@@ -1987,7 +1989,7 @@ void TurnArrow::render(Canvas& c) {
     }
     if (kind_ == 8) {
         c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(s * 0.30f), col);
-        c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(s * 0.20f), color::kBg);
+        c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(s * 0.20f), ground);
         c.fill_circle(static_cast<int16_t>(cx), static_cast<int16_t>(cy), static_cast<int16_t>(s * 0.10f), col);
         return;
     }

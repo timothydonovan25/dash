@@ -1,5 +1,6 @@
 #include "core/state/slots.hpp"
 #include "core/state/command.hpp"
+#include "core/media/feed.hpp"
 
 namespace core::state {
 
@@ -26,6 +27,7 @@ void snapshot(const Slots& s, uint32_t t_ms, Frame& f) {
     f.elec   = s.elec.get();
     f.battery = s.battery.get();
     f.media  = s.media.get();
+    f.media.progress_pct = media::progress_pct(f.media, t_ms);
     f.tpms   = s.tpms.get();
     f.health = s.health.get();
     f.ble_diag = s.ble_diag.get();
@@ -33,6 +35,7 @@ void snapshot(const Slots& s, uint32_t t_ms, Frame& f) {
     f.wifi   = s.wifi.get();
     f.waypoint = s.waypoint.get();
     f.nav    = s.nav.get();
+    f.nav.limit_delta_mph = f.nav.limit_mph ? f.motion.best_mph - f.nav.limit_mph : 0.0f;
     f.fused  = s.fused.get();
     f.gear_cal = s.gear_cal.get();
     f.session = s.session.get();

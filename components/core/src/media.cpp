@@ -27,6 +27,18 @@ void fold_elapsed(state::Media& m, uint32_t now_ms) {
 
 }  // namespace
 
+uint32_t elapsed_ms(const state::Media& m, uint32_t now_ms) {
+    uint32_t elapsed = m.position_ms;
+    if (m.state == 1 && now_ms >= m.position_at_ms) elapsed += now_ms - m.position_at_ms;
+    if (m.duration_ms > 0 && elapsed > m.duration_ms) elapsed = m.duration_ms;
+    return elapsed;
+}
+
+float progress_pct(const state::Media& m, uint32_t now_ms) {
+    if (m.duration_ms == 0) return 0.0f;
+    return 100.0f * static_cast<float>(elapsed_ms(m, now_ms)) / static_cast<float>(m.duration_ms);
+}
+
 size_t copy_field(char* dst, size_t cap, const uint8_t* src, size_t len) {
     if (cap == 0) return 0;
     size_t n = len < cap - 1 ? len : cap - 1;

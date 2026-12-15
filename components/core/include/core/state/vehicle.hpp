@@ -415,6 +415,10 @@ struct Media {
     uint32_t position_ms    = 0;
     uint32_t duration_ms    = 0;
     uint32_t position_at_ms = 0;
+    // How far through the track, 0..100, for a custom screen's bar. Not
+    // `ble`'s: core::state::snapshot() fills it in each Frame from the anchor
+    // above, so it moves every frame. 0 while the duration is unknown.
+    float    progress_pct   = 0.0f;
 };
 
 // §11's reserved "Ctrl" characteristic: what the rider last asked for, one
@@ -595,6 +599,10 @@ struct Nav {
     uint32_t remain_s = 0;
     uint8_t  limit_mph = 0;      // the road's tagged limit, 0 unknown; off a route too
     bool     over_limit = false; // on a road over the speed limit now (a detour)
+    // The bike's speed (motion.best_mph) minus `limit_mph`: + over, - under,
+    // 0 with no limit. Not `logic`'s: core::state::snapshot() fills it in
+    // each Frame, so it moves with the speed.
+    float    limit_delta_mph = 0.0f;
     bool     off_route = false;
     // Rally pace notes (core/route/pace.hpp): the next bends on the road
     // ahead, nearest first. `pace_gap_ft[0]` is to the first (0 when the

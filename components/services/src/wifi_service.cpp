@@ -640,7 +640,7 @@ esp_err_t fields_get(httpd_req_t* r) {
 esp_err_t values_get(httpd_req_t* r) {
     g_web.touch();
     Deps& d = *g_web.d;
-    // A screen has at most 16 readouts: 32 ids is room to spare, and keeps
+    // A screen has at most 24 readouts: 32 ids is room to spare, and keeps
     // this frame well inside the 1 kB rule.
     char q[224], ids_s[200];
     uint16_t ids[32];

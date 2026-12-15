@@ -775,12 +775,13 @@ private:
     const core::layout::Readout*  r_ = nullptr;
     const core::layout::FieldDef* f_ = nullptr;
     TextBuf<32>  text_;
+    TextBuf<24>  road_;          // Style::Turn: the road after the turn
     const char*  unit_ = "";
     bool         valid_ = false;
     bool         lit_ = false;
     // Where the value sits, in the steps the style can show (a bar's pixels,
     // a gauge's degrees, a segment count, a heading): it repaints only
-    // when this changes. -1: no reading.
+    // when this changes. -1: no reading. Turn: kind * 1000 + degrees + 500.
     int16_t      level_ = 0;
     Color        ink_ = 0;
     uint8_t*     trace_ = nullptr;

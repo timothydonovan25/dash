@@ -28,6 +28,26 @@ int main() {
         CHECK(f.lap.phase == core::lap::Phase::NoLine);
     }
 
+    CASE("the frame's computed fields: song progress and speed against the limit");
+    {
+        Slots s;
+        Media m; m.state = 1; m.duration_ms = 100000; m.position_ms = 10000; m.position_at_ms = 1000;
+        s.media.publish(m);
+        Motion mo; mo.best_mph = 52.0f;
+        s.motion.publish(mo);
+        Frame f = snapshot(s, 11000);
+        CHECK_NEAR(f.media.progress_pct, 20.0, 1e-3);   // 10 s + 10 s of 100 s
+        CHECK_NEAR(f.nav.limit_delta_mph, 0.0, 1e-9);   // no limit known
+        Nav n; n.limit_mph = 45;
+        s.nav.publish(n);
+        f = snapshot(s, 11000);
+        CHECK_NEAR(f.nav.limit_delta_mph, 7.0, 1e-3);
+        n.limit_mph = 55;
+        s.nav.publish(n);
+        f = snapshot(s, 11000);
+        CHECK_NEAR(f.nav.limit_delta_mph, -3.0, 1e-3);  // under: negative
+    }
+
     CASE("health is a table the diag screen can walk");
     {
         Health h;

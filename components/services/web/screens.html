@@ -104,6 +104,7 @@ h3{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);m
 <button data-t="r:Center" title="Bar filled from zero: lean, pitch, lap delta">&#8866;&#8867;<br>centre</button>
 <button data-t="r:Badge" title="The value in a pill that turns amber or red">&#9673;<br>badge</button>
 <button data-t="r:Compass" title="Heading-up compass rose (a heading in degrees)">&#10050;<br>compass</button>
+<button data-t="r:Turn" title="The route's next turn: arrow, distance and road (from NAV)">&#8631;<br>turn</button>
 <hr><span class="lbl">READY</span>
 <select id="preset" title="A ready-made readout: field, style and range set" style="width:50px;font-size:11px;padding:2px"></select>
 </div>
@@ -168,11 +169,11 @@ const $ = id => document.getElementById(id);
 // ---------- constants shared with core/layout/deck.hpp ----------
 const W = 480, H = 320, TITLE_H = 30, CUSTOM = 0x80, USER_IMG = 0x80;
 const SHAPES = ["Line","Rect","FillRect","RoundRect","FillRoundRect","Circle","Disc","Arc","Triangle","Text","Icon"];
-const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark","VBar","Segments","Dial","Center","Badge","Compass"];
+const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark","VBar","Segments","Dial","Center","Badge","Compass","Turn"];
 // The styles drawn against lo..hi (core::layout::uses_range).
 const RANGED = ["Bar","Gauge","Spark","VBar","Segments","Dial","Center"];
 const F_CAP = 1, F_UNIT = 2, F_WARN = 4, F_ALARM = 8, F_BELOW = 16;
-const LIM = {modes: 8, perMode: 12, screens: 16, chrome: 512, readouts: 192, perScreen: 16, sparks: 2, images: 8, imgBytes: 4096, name: 7, text: 23, caption: 15};
+const LIM = {modes: 8, perMode: 12, screens: 16, chrome: 512, readouts: 192, perScreen: 24, sparks: 2, images: 8, imgBytes: 4096, name: 7, text: 23, caption: 15};
 const rgb = (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 // ui/geometry.hpp's colours: what CONFIG -> Palette remaps.
 const THEME = [["bg", rgb(8,10,14)], ["panel", rgb(22,26,34)], ["grid", rgb(44,52,64)], ["text", rgb(226,232,240)],
@@ -278,7 +279,7 @@ function validate(d) {
   }
   for (const [si, s] of d.screens.entries()) {
     if (!s.name || !printable(s.name)) return {what: "screen name", screen: si};
-    if (s.readouts.length > LIM.perScreen) return {what: "over 16 readouts on " + s.name, screen: si};
+    if (s.readouts.length > LIM.perScreen) return {what: `over ${LIM.perScreen} readouts on ` + s.name, screen: si};
     if (s.chrome.length > 255) return {what: "over 255 shapes on " + s.name, screen: si};
     const top = s.title ? TITLE_H : 0;
     let sparks = 0;
@@ -493,6 +494,17 @@ function drawReadout(r) {
     case "Badge": { const rad = Math.min(r.h >> 1, 12); fillRound(r.x, r.y, r.w, r.h, rad, s.v ? ink : C.panel);
       const fg = !s.v ? C.dim : r.ground !== ink ? r.ground : C.bg;
       text(r.x + (r.w >> 1), r.y + (r.h >> 1) - ((7 * r.scale) >> 1), fit(s.t, r.w - 2 * rad, r.scale), fg, r.scale, 1); break; }
+    case "Turn": { // a sample cue: the page has no route; animate turns it
+      const th = 7 * r.scale, words = th + 4 + 7, beside = r.w >= r.h + 40, under = !beside && r.h - words - 4 >= 20;
+      const aw = beside ? r.h : r.w, ah = under ? r.h - words - 4 : r.h, sq = Math.min(aw, ah) * 7 / 8 | 0;
+      const deg = animate ? Math.round(Math.sin(animT * 0.5) * 30) * 5 : -90;
+      turnArrow(r.x + (aw >> 1) - (sq >> 1), r.y + (ah >> 1) - (sq >> 1), sq, sq, 2, deg, r.ink, r.ground);
+      if (!beside && !under) break;
+      const tx = beside ? r.x + aw + 4 : r.x, tw = r.x + r.w - tx, ty = beside ? r.y + (r.h >> 1) - (words >> 1) : r.y + ah + 4;
+      const unit = (r.flags & F_UNIT) ? "mi" : "", uw = unit ? textW(unit, 1) + 6 : 0, t = fit("0.3", tw - uw, r.scale), nw = textW(t, r.scale);
+      const nx = beside ? tx : r.x + (r.w >> 1) - ((nw + uw) >> 1);
+      text(nx, ty, t, r.ink, r.scale, 0); if (unit) text(nx + nw + 6, ty + th - 7, unit, C.dim, 1, 0);
+      text(beside ? tx : r.x + (r.w >> 1), ty + th + 4, fit("MAIN ST", tw, 1), C.text, 1, beside ? 0 : 1); break; }
     case "Compass": { const rad = (Math.min(r.w, r.h) >> 1) - 1; if (rad < 10) break; const cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
       const hd = s.v ? ((Math.round(s.n) % 360) + 360) % 360 : 0; circle(cx, cy, rad, C.grid);
       for (let k = 0; k < 12; k++) { const a = k * 30 - hd, inr = rad - (k % 3 ? rad / 10 | 0 : rad / 6 | 0);
@@ -504,6 +516,23 @@ function drawReadout(r) {
       text(cx, cy - (th >> 1) - (sub ? 5 : 0), s.v ? POINTS[Math.floor(((hd + 22) % 360) / 45)] : "--", col, r.scale, 1);
       if (s.v && sub) text(cx, cy + (th >> 1), String(hd), C.dim, 1, 1); break; }
   }
+}
+// As ui::draw_turn (widgets.cpp): a stem from below, the arm at the turn's angle, a head.
+function turnArrow(x, y, w, h, kind, deg, c, g) {
+  const s = Math.min(w, h), cx = x + w / 2, cy = y + h * 0.55, t = s * 0.11, bottom = y + h - t, R = Math.PI / 180;
+  const thick = (ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy); if (l < 1) return;
+    const px = -dy / l * t / 2, py = dx / l * t / 2, r = Math.round;
+    quad(r(ax + px), r(ay + py), r(bx + px), r(by + py), r(bx - px), r(by - py), r(ax - px), r(ay - py), c); disc(r(bx), r(by), t / 2 | 0, c); };
+  const head = (hx, hy, a, sz) => { const p = (an, l) => [Math.round(hx + Math.sin(an) * l), Math.round(hy - Math.cos(an) * l)];
+    tri(...p(a, sz), ...p(a + 2.4, sz * 0.9), ...p(a - 2.4, sz * 0.9), c); };
+  if (kind === 9) { const rr = s * 0.17, a = deg * R; thick(cx, bottom, cx, cy + rr); disc(cx | 0, cy | 0, rr + t / 2 | 0, c); disc(cx | 0, cy | 0, rr - t / 2 | 0, g);
+    const ex = cx + Math.sin(a) * s * 0.36, ey = cy - Math.cos(a) * s * 0.36; thick(cx + Math.sin(a) * rr, cy - Math.cos(a) * rr, ex, ey);
+    head(ex + Math.sin(a) * s * 0.06, ey - Math.cos(a) * s * 0.06, a, s * 0.2); return; }
+  if (kind === 8) { disc(cx | 0, cy | 0, s * 0.3 | 0, c); disc(cx | 0, cy | 0, s * 0.2 | 0, g); disc(cx | 0, cy | 0, s * 0.1 | 0, c); return; }
+  if (kind === 7) { const xr = cx + s * 0.18, xl = cx - s * 0.18, top = y + s * 0.2; thick(xr, bottom, xr, top); thick(xr, top, xl, top);
+    thick(xl, top, xl, cy + s * 0.05); head(xl, cy + s * 0.17, Math.PI, s * 0.2); return; }
+  thick(cx, bottom, cx, cy); const a = Math.max(-150, Math.min(150, deg)) * R, ex = cx + Math.sin(a) * s * 0.3, ey = cy - Math.cos(a) * s * 0.3;
+  thick(cx, cy, ex, ey); head(ex + Math.sin(a) * s * 0.06, ey - Math.cos(a) * s * 0.06, a, s * 0.2);
 }
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const polX = (cx, deg, rad) => Math.round(cx + rad * Math.sin(deg * Math.PI / 180));
@@ -643,10 +672,10 @@ function newChrome(shape, x, y) {
   return c;
 }
 const DEFAULT_SIZE = {Value: [120, 40], Big: [200, 90], Text: [120, 20], Bar: [200, 16], Gauge: [120, 120], Lamp: [100, 20], Spark: [200, 40],
-  VBar: [28, 140], Segments: [240, 24], Dial: [150, 150], Center: [240, 20], Badge: [80, 56], Compass: [140, 140]};
+  VBar: [28, 140], Segments: [240, 24], Dial: [150, 150], Center: [240, 20], Badge: [80, 56], Compass: [140, 140], Turn: [240, 100]};
 // The field a new readout of a style starts on: one it suits.
 const STYLE_FIELD = {Dial: "engine.rpm", Segments: "engine.rpm", Gauge: "engine.rpm", VBar: "engine.tps_pct", Center: "att.lean_deg",
-  Badge: "engine.gear", Compass: "gnss.course_deg", Lamp: "engine.neutral", Spark: "engine.rpm"};
+  Badge: "engine.gear", Compass: "gnss.course_deg", Turn: "nav.cue_kind", Lamp: "engine.neutral", Spark: "engine.rpm"};
 const fieldByPath = p => info.fields.find(f => f.p === p);
 function newReadout(style, x, y) {
   const f = fieldByPath(STYLE_FIELD[style] || "motion.best_mph") || fieldByPath("motion.best_mph") || info.fields[0];
@@ -656,6 +685,7 @@ function newReadout(style, x, y) {
   if (style === "Segments" || style === "Badge" || style === "Lamp") r.ink = C.good;
   if (style === "Lamp") r.scale = 1;
   if (style === "Compass") r.ink = C.warn;
+  if (style === "Turn") { r.ink = C.accent; r.scale = 3; r.flags = F_UNIT; }
   applyRange(r, f);
   return r;
 }
@@ -715,7 +745,7 @@ $("over").addEventListener("pointerdown", ev => {
   }
   snapshot();
   const s = deck.screens[cur];
-  if (tool.startsWith("r:")) { if (s.readouts.length >= LIM.perScreen) return say("16 readouts per screen at most", "bad");
+  if (tool.startsWith("r:")) { if (s.readouts.length >= LIM.perScreen) return say(LIM.perScreen + " readouts per screen at most: delete one to add another", "bad");
     s.readouts.push(newReadout(tool.slice(2), sx, sy)); sel = {kind: "r", i: s.readouts.length - 1}; }
   else { s.chrome.push(newChrome(tool, sx, sy)); sel = {kind: "c", i: s.chrome.length - 1}; }
   const t = selected();
@@ -813,7 +843,7 @@ let clip = null;
 function copySel() { const e = selected(); if (!e) return; clip = {kind: sel.kind, obj: JSON.parse(JSON.stringify(e)), from: cur}; say("copied: Ctrl+V or Paste on any screen"); }
 function paste() {
   const s = deck.screens[cur]; if (!clip || !s) return;
-  if (clip.kind === "r" && s.readouts.length >= LIM.perScreen) return say("16 readouts per screen at most", "bad");
+  if (clip.kind === "r" && s.readouts.length >= LIM.perScreen) return say(LIM.perScreen + " readouts per screen at most: delete one to add another", "bad");
   snapshot(); const c = JSON.parse(JSON.stringify(clip.obj));
   // Onto the screen it came from: beside the original, not on it.
   if (clip.from === cur) { c.x += 8; c.y += 8; if (clip.kind === "c") { c.x3 += 8; c.y3 += 8; } }
@@ -997,6 +1027,9 @@ const PRESETS = [
   ["Heart rate", "heart.bpm", "Value", 110, 40, {scale: 3}],
   ["Neutral lamp", "engine.neutral", "Lamp", 100, 20, {caption: "N"}],
   ["Song", "media.title", "Text", 300, 20, {scale: 2}],
+  ["Song progress", "media.progress_pct", "Bar", 300, 10, {lo: 0, hi: 100, flags: 0}],
+  ["Next turn", "nav.cue_kind", "Turn", 240, 100, {scale: 3, flags: F_UNIT}],
+  ["Speed vs limit", "nav.limit_delta_mph", "Center", 280, 20, {lo: -20, hi: 20}],
 ];
 function freeSpot(w, h) {
   const s = deck.screens[cur], top = s.title ? TITLE_H : 0;
@@ -1010,12 +1043,12 @@ function placePreset(i) {
   const [label, path, style, w, h, extra] = PRESETS[i], s = deck.screens[cur], f = fieldByPath(path);
   if (!s) return say("Make a screen first: + New screen", "bad");
   if (!f) return say(label + ": this firmware has no " + path, "bad");
-  if (s.readouts.length >= LIM.perScreen) return say("16 readouts per screen at most", "bad");
+  if (s.readouts.length >= LIM.perScreen) return say(LIM.perScreen + " readouts per screen at most: delete one to add another", "bad");
   const at = freeSpot(w, h); if (!at) return say(`no room for ${label} (${w} × ${h}): make some, or draw it smaller`, "bad");
   snapshot();
   const r = newReadout(style, at[0], at[1]); r.field = f.id; r.w = w; r.h = h; applyRange(r, f);
   Object.assign(r, extra || {});
-  if (style === "Center" || style === "Dial" || style === "Compass" || style === "Badge") r.align = 1;
+  if (style === "Center" || style === "Dial" || style === "Compass" || style === "Badge" || style === "Turn") r.align = 1;
   s.readouts.push(r); r.ground = groundFor(r); sel = {kind: "r", i: s.readouts.length - 1}; setTool("select"); changed();
   say(label + " placed: drag it where you want it");
 }

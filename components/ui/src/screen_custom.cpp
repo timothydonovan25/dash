@@ -1,6 +1,7 @@
 // Custom screens: what the rider drew on the hotspot page, from the deck.
 #include "ui/screens.hpp"
 #include "core/config/config.hpp"
+#include "core/route/navigator.hpp"
 #include "ui/icons.hpp"
 #include <cmath>
 #include <cstdio>
@@ -111,6 +112,23 @@ void ReadoutWidget::configure(const lay::Readout* r, uint8_t* trace) {
 
 void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) {
     if (!r_) return;
+    if (r_->style == lay::Style::Turn) {   // the whole cue, not one field
+        const core::state::Nav& n = fr.nav;
+        const auto ph = static_cast<core::route::Phase>(n.phase);
+        const bool live = n.following && ph != core::route::Phase::Routing && ph != core::route::Phase::NoSlowRoute;
+        char num[12] = "--";
+        const char* unit = "";
+        if (live) nav_distance(num, sizeof num, &unit, n.to_cue_ft, c.units);
+        bool changed = text_.set(num);
+        changed |= road_.set(live ? n.cue_road : "");
+        changed |= assign_t(unit_, unit);
+        changed |= assign_t(valid_, live);
+        changed |= assign_t(ink_, r_->ink);
+        const int16_t lv = live ? static_cast<int16_t>(n.cue_kind * 1000 + (n.cue_turn_deg / 5) * 5 + 500) : -1;
+        changed |= assign_t(level_, lv);
+        if (changed) touch();
+        return;
+    }
     if (!f_) {   // a field this firmware does not have
         if (text_.set("?")) touch();
         return;
@@ -389,6 +407,40 @@ void ReadoutWidget::render(Canvas& c) {
             fit(t, static_cast<int16_t>(bounds.w - 2 * rad), r.scale);
             c.draw_text(bounds.cx(), static_cast<int16_t>(bounds.cy() - c.text_height(r.scale) / 2), t, fg, r.scale,
                         Align::Center);
+            return;
+        }
+        case lay::Style::Turn: {
+            // Wide: the arrow in a square on the left, the distance and road
+            // beside it. Otherwise the arrow on top, the words under it.
+            const int16_t th = c.text_height(r.scale), gap = 4;
+            const int16_t words = static_cast<int16_t>(th + gap + c.text_height(1));
+            const bool beside = bounds.w >= bounds.h + 40;
+            const bool under = !beside && bounds.h - words - gap >= 20;
+            Rect ar = bounds;
+            if (beside) ar.w = bounds.h;
+            else if (under) ar.h = static_cast<int16_t>(bounds.h - words - gap);
+            // A square a little inside: the arrowhead reaches past the
+            // middle-to-top distance of a box as tall as it is wide.
+            const int16_t sq = static_cast<int16_t>((ar.w < ar.h ? ar.w : ar.h) * 7 / 8);
+            const Rect in{static_cast<int16_t>(ar.cx() - sq / 2), static_cast<int16_t>(ar.cy() - sq / 2), sq, sq};
+            if (valid_) draw_turn(c, in, static_cast<uint8_t>(level_ / 1000),
+                                  static_cast<int16_t>(level_ % 1000 - 500), ink_, r.ground);
+            if (!beside && !under) return;
+            const int16_t tx = beside ? static_cast<int16_t>(ar.right() + gap) : bounds.x;
+            const int16_t tw = static_cast<int16_t>(bounds.right() - tx);
+            const int16_t ty = beside ? static_cast<int16_t>(bounds.cy() - words / 2) : static_cast<int16_t>(ar.bottom() + gap);
+            const int16_t ux = unit_on ? static_cast<int16_t>(c.text_width(unit_, 1) + 6) : 0;
+            fit(t, static_cast<int16_t>(tw - ux), r.scale);
+            const int16_t nw = c.text_width(t, r.scale);
+            const int16_t nx = beside ? tx : static_cast<int16_t>(bounds.cx() - (nw + ux) / 2);
+            c.draw_text(nx, ty, t, ink, r.scale, Align::Left);
+            if (unit_on) c.draw_text(static_cast<int16_t>(nx + nw + 6), static_cast<int16_t>(ty + th - c.text_height(1)),
+                                     unit_, color::kDim, 1, Align::Left);
+            char road[24];
+            std::snprintf(road, sizeof road, "%s", road_.s);
+            fit(road, tw, 1);
+            c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap), road, color::kText, 1,
+                        beside ? Align::Left : Align::Center);
             return;
         }
         case lay::Style::Compass: {

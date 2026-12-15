@@ -249,10 +249,11 @@ type, unit, enum names), streamed in chunks; about 20 kB of JSON.
   gone); C and D step to the previous and next screen of the mode (2.26), as
   on any riding screen with nothing to focus; they did nothing on a
   custom screen.
-- **Limits**: 16 readouts on a screen (render's `kMaxDamage` is 64 for the
-  whole frame), 2 sparklines. `sizeof(CustomScreen)` must stay at or under
-  the largest built-in screen, or render's stack grows for every screen:
-  checked by the `static_assert` in `make<T>()`.
+- **Limits**: 24 readouts on a screen (16 before 2.27; render's `kMaxDamage`
+  is 64 for the whole frame), 2 sparklines. At 24 `CustomScreen` is the
+  largest screen, 664 bytes over the largest built-in one; render's stack is
+  sized from `sizeof(ui::App)`, so it grows by that. `test_custom` keeps it
+  within 1 kB of the built-in screens.
 
 ---
 
@@ -570,3 +571,17 @@ when the glass would change. `sizeof(CustomScreen)` is unchanged.
 `core::layout::uses_range()` names the styles that need hi > lo; the page's
 `RANGED` list must match it.
 
+## 14. The turn readout and two computed fields (2.27)
+
+`Style::Turn` (13) is appended, so the `.dui` format stays version 1; a
+2.26 dash refuses a file that uses it and runs stock (§6). It is the one
+style that reads more than its field: the cue's kind, angle, distance and
+road all come from `Frame::nav`, through the same `ui::draw_turn` and
+`ui::nav_distance` that NAV uses. Its field is a label (`nav.cue_kind`).
+`level_` holds kind × 1000 + angle + 500, so it repaints only when the
+arrow would change; `road_` adds 24 bytes to each `ReadoutWidget`.
+
+`media.progress_pct` and `nav.limit_delta_mph` are Frame fields that no
+task writes: `core::state::snapshot()` fills them from the anchor and the
+speed, so they move every frame without anyone publishing. The slots'
+own copies stay 0.

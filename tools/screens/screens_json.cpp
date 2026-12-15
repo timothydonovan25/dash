@@ -35,6 +35,13 @@ int main(int argc, char** argv) {
         f.lap.current_ms = 83456; f.lap.best_ms = 81230; f.lap.last_ms = 82110;
         f.tpms.front.psi = 14.5f; f.tpms.rear.psi = 12.0f; f.heart.bpm = 142;
         std::strcpy(f.media.title, "Flying Whales");
+        std::strcpy(f.media.album, "From Mars to Sirius");
+        std::strcpy(f.media.artist, "Gojira");
+        f.media.state = 1; f.media.updated_ms = 1;
+        f.media.progress_pct = 35.0f;   // snapshot() computes it on the dash
+        f.nav.limit_mph = 45; f.nav.limit_delta_mph = 41.6f - 45;
+        f.nav.following = true; f.nav.cue_kind = 2; f.nav.cue_turn_deg = -90; f.nav.to_cue_ft = 1600;
+        std::strcpy(f.nav.cue_road, "Main St");
         uint16_t ids[128];
         const size_t n = services::parse_ids(argv[2], ids, 128);
         core::layout::ShowCtx c;

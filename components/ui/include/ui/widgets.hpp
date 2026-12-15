@@ -9,6 +9,7 @@
 #include "core/hr/hr.hpp"
 #include "core/qr/qr.hpp"
 #include "core/slip/slip.hpp"
+#include "core/units/units.hpp"
 #include "ui/widget.hpp"
 #include "ui/album_art.hpp"
 #include "core/state/vehicle.hpp"
@@ -667,6 +668,13 @@ private:
 // an arm at the turn's real angle with an arrowhead, so a slight fork reads
 // differently from a hairpin. A U-turn is a hook; the arrival a target.
 // Nothing at all with `valid` false.
+// The arrow itself, in `r` (on `ground`, which it fills): kept apart from
+// TurnArrow so a custom screen's Turn readout draws the same one.
+void draw_turn(Canvas& c, Rect r, uint8_t kind, int16_t turn_deg, Color ink, Color ground);
+// A distance to a turn as the rider reads it: feet or metres up close, miles
+// or km further out.
+void nav_distance(char* num, size_t n, const char** unit, double dist_ft, core::units::System sys);
+
 class TurnArrow : public Widget {
 public:
     void set(uint8_t kind, int16_t turn_deg, bool valid);
