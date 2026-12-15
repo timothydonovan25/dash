@@ -169,7 +169,7 @@ public:
     bool picker_open() const { return picker_; }
 
 private:
-    // GO TO's rows (IPickerSource): every place, then Wi-Fi.
+    // GO TO's rows (IPickerSource): the modes and Wi-Fi, or one mode's screens.
     uint8_t picker_rows() const override;
     void    picker_row(uint8_t i, char* left, size_t left_n, char* right,
                        size_t right_n) const override;
@@ -197,6 +197,9 @@ private:
     // GO TO. `picker_from_` is where the rider was, and where B goes back to.
     bool              picker_ = false;
     core::nav::State  picker_from_{};
+    // Which list is up: the modes, or one mode's screens (its index).
+    static constexpr uint8_t kPickerTop = 0xFF;
+    uint8_t           picker_mode_ = kPickerTop;
     // The short B a hold begins with moves a screen on before the long one
     // says "picker": this is where it moved from, so the picker opens on the
     // screen the rider was looking at.

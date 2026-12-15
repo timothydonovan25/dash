@@ -293,38 +293,51 @@ const char* App::screen_name_of(Mode m, uint8_t screen) const {
 
 // --- GO TO -------------------------------------------------------------------
 
+// Two levels: the top lists the modes (each riding mode, DIAG, CONFIG) and
+// Wi-Fi; E on a riding mode with more than one screen lists its screens.
+// So DIAG and CONFIG are never more than a few rows away.
 uint8_t App::picker_rows() const {
-    return static_cast<uint8_t>(core::nav::place_count(layout_) + 1);   // + Wi-Fi
+    if (picker_mode_ == kPickerTop) return static_cast<uint8_t>(layout_.mode_count + 1);   // + Wi-Fi
+    return layout_.screens[picker_mode_];
 }
 
 void App::picker_row(uint8_t i, char* left, size_t ln, char* right, size_t rn) const {
-    const uint8_t places = core::nav::place_count(layout_);
-    if (i >= places) {
+    if (picker_mode_ != kPickerTop) {
+        const auto m = static_cast<core::nav::Mode>(picker_mode_);
+        const bool here = picker_from_.mode == m && picker_from_.screen == i;
+        std::snprintf(left, ln, "%s", screen_name_of(m, i));
+        std::snprintf(right, rn, "%s", here ? "<" : "");
+        return;
+    }
+    if (i >= layout_.mode_count) {
         std::snprintf(left, ln, "Wi-Fi");
         std::snprintf(right, rn, "%s", wifi_on_ ? "ON" : "off");
         return;
     }
-    const core::nav::Place p = core::nav::place_at(layout_, i);
-    const bool here = i == core::nav::place_index(layout_, picker_from_);
-    if (core::nav::is_diag(layout_, p.mode)) {
+    const auto m = static_cast<core::nav::Mode>(i);
+    const char* here = picker_from_.mode == m ? "  <" : "";
+    if (core::nav::is_diag(layout_, m)) {
         std::snprintf(left, ln, "DIAG");
-        std::snprintf(right, rn, "%s", here ? "pages  <" : "pages");
-    } else if (core::nav::is_config(layout_, p.mode)) {
+        std::snprintf(right, rn, "pages%s", here);
+    } else if (core::nav::is_config(layout_, m)) {
         std::snprintf(left, ln, "CONFIG");
-        std::snprintf(right, rn, "%s", here ? "settings  <" : "settings");
+        std::snprintf(right, rn, "settings%s", here);
     } else {
-        std::snprintf(left, ln, "%s", screen_name_of(p.mode, p.screen));
-        std::snprintf(right, rn, "%s%s", mode_name_of(p.mode), here ? "  <" : "");
+        const unsigned n = layout_.screens[i];
+        std::snprintf(left, ln, "%s", mode_name_of(m));
+        if (n > 1) std::snprintf(right, rn, "%u screens >%s", n, here);
+        else std::snprintf(right, rn, "%s%s", screen_name_of(m, 0), here);
     }
 }
 
 void App::open_picker(const core::nav::State& from, Canvas& c) {
     picker_ = true;
     picker_from_ = from;
+    picker_mode_ = kPickerTop;
     nav_ = from;
     build(ScreenId::Picker);
     active_->enter(c);
-    static_cast<PickerScreen*>(active_)->set_cursor(core::nav::place_index(layout_, from));
+    static_cast<PickerScreen*>(active_)->set_cursor(static_cast<uint8_t>(from.mode));
     needs_full_ = true;
 }
 
@@ -352,12 +365,18 @@ bool App::picker_input(const core::nav::InputEvent& e, Canvas& c) {
         case Button::E: {
             if (e.press != Press::Short) return true;
             const uint8_t k = pk->cursor();
-            if (k < core::nav::place_count(layout_)) {
-                const core::nav::Place p = core::nav::place_at(layout_, k);
-                core::nav::State to;
-                to.mode = p.mode;
-                to.screen = p.screen;
+            core::nav::State to;
+            if (picker_mode_ != kPickerTop) {
+                to.mode = static_cast<core::nav::Mode>(picker_mode_);
+                to.screen = k;
                 close_picker(to, c);
+            } else if (k < layout_.mode_count) {
+                to.mode = static_cast<core::nav::Mode>(k);
+                const bool list = layout_.screens[k] > 1 && !core::nav::is_diag(layout_, to.mode) &&
+                                  !core::nav::is_config(layout_, to.mode);
+                if (!list) { close_picker(to, c); return true; }
+                picker_mode_ = k;   // into the mode's screens, on the one the rider was on
+                pk->set_cursor(picker_from_.mode == to.mode ? picker_from_.screen : 0);
             } else if (ctx_.commands) {
                 // Wi-Fi: the same command as CONFIG's row. The picker stays
                 // up, so the row shows it change.
@@ -366,8 +385,15 @@ bool App::picker_input(const core::nav::InputEvent& e, Canvas& c) {
             return true;
         }
         case Button::B:
+            if (e.press != Press::Short) return true;   // a hold's long half: its short one acted
+            if (picker_mode_ != kPickerTop) {           // up to the modes, on the one it was in
+                const uint8_t m = picker_mode_;
+                picker_mode_ = kPickerTop;
+                pk->set_cursor(m);
+                return true;
+            }
             close_picker(picker_from_, c);
-            swallow_long_b_ = e.press == Press::Short;   // this hold's long half
+            swallow_long_b_ = true;   // this hold's long half
             return true;
         case Button::A:
         default:

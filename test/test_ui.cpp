@@ -4246,22 +4246,41 @@ int main() {
         press(Button::B);
         CHECK(fx.app.current_id() == ScreenId::Trip);
         // The hold's short half moves on to MAP; its long half puts TRIP back.
+        // The modes come first, the cursor on the one the rider is in.
         hold_b(fx.app, s.canvas);
         CHECK(fx.app.current_id() == ScreenId::Picker);
         CHECK(fx.app.picker_open());
-        CHECK(cursor() == 2);
+        CHECK(cursor() == 0);                    // CRUISE
         CHECK(fx.app.nav_state().screen == 2);   // the place a key-off keeps
         press(Button::B);                        // back
         CHECK(fx.app.current_id() == ScreenId::Trip);
         CHECK(!fx.app.picker_open());
 
-        // C and D move and wrap; E goes. STAT/HEART is place 17.
+        // E on CRUISE lists its screens, on TRIP; B goes back up to the
+        // modes, and a hold's long half does not close GO TO.
         hold_b(fx.app, s.canvas);
-        for (int i = 0; i < 15; ++i) press(Button::D);
-        CHECK(cursor() == 17);
+        press(Button::E);
+        CHECK(fx.app.picker_open() && cursor() == 2);
+        hold_b(fx.app, s.canvas);
+        CHECK(fx.app.picker_open() && cursor() == 0);
+
+        // Down to STAT, E for its screens, down to HEART, E goes.
+        press(Button::D);
+        press(Button::D);
+        CHECK(cursor() == 2);
+        press(Button::E);
+        CHECK(cursor() == 0);
+        for (int i = 0; i < 5; ++i) press(Button::D);
         press(Button::E);
         CHECK(fx.app.current_id() == ScreenId::Heart);
         CHECK(fx.app.nav_state().mode == Mode::Stat && fx.app.nav_state().screen == 5);
+
+        // DIAG and CONFIG go straight there: three rows down from CRUISE.
+        press(Button::A, Press::Long);
+        hold_b(fx.app, s.canvas);
+        for (int i = 0; i < 4; ++i) press(Button::D);
+        press(Button::E);
+        CHECK(fx.app.nav_state().mode == Mode::Config && !fx.app.picker_open());
 
         // From home, C once is Wi-Fi: E toggles it, and GO TO stays up.
         press(Button::A, Press::Long);

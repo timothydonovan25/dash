@@ -145,8 +145,7 @@ int main() {
         // A cycles the riding modes: from the last, CRUISE.
         press(fx.app, g.canvas, Button::A);
         CHECK(std::strcmp(fx.app.mode_name(), "CRUISE") == 0);
-        // DIAG and CONFIG come after the deck's places in GO TO: 7 + 5 + 6
-        // + 2 riding screens, then DIAG (20), CONFIG (21), Wi-Fi (22).
+        // GO TO lists the modes: the deck's four, then DIAG, CONFIG, Wi-Fi.
         auto go = [&](int ups) {
             press(fx.app, g.canvas, Button::A, Press::Long);
             press(fx.app, g.canvas, Button::B);
@@ -166,7 +165,9 @@ int main() {
         press(fx.app, g.canvas, Button::A);
         CHECK(std::strcmp(fx.app.mode_name(), "CRUISE") == 0);
         // The deck's own screen is in GO TO under its own name and mode.
-        go(0);   // home is place 0: GO TO's cursor starts there
+        go(0);   // CRUISE, where GO TO's cursor starts: E lists its screens
+        CHECK(fx.app.current_id() == ScreenId::Picker);
+        press(fx.app, g.canvas, Button::E);   // its first: home
         CHECK(fx.app.current_id() == ScreenId::Speed);
         // Long A is home from anywhere.
         for (int i = 0; i < 3; ++i) press(fx.app, g.canvas, Button::A);

@@ -181,14 +181,17 @@ release, so a rider holding E to set the finish line knows when it took.
 **Modes**, cycled by A: CRUISE → TRACK → STAT (or a custom layout's riding
 modes). DIAG and CONFIG are always there, last, and reached from GO TO.
 
-**GO TO** (2.26, `ui::PickerScreen`, `App::open_picker`). Hold B anywhere:
-a list of every riding screen in order (screen name, then its mode, the one
-you were on marked `<`), then DIAG, CONFIG and Wi-Fi. C and D move (and
-wrap, so from home C once is Wi-Fi, twice CONFIG, three times DIAG), E goes,
-B comes back to where the hold began, A closes it and changes mode from
-there. E on Wi-Fi turns the hotspot on or off and the list stays up to show
-it. Any screen is a look and a few presses away rather than a count of A
-and B presses made blind.
+**GO TO** (2.26; two levels since 2.28, `ui::PickerScreen`,
+`App::open_picker`). Hold B anywhere: the modes, one row each (CRUISE,
+TRACK, STAT or the deck's own, with how many screens), then DIAG, CONFIG and
+Wi-Fi; the cursor starts on the mode you are in, marked `<`. C and D move
+(and wrap, so from home C once is Wi-Fi, twice CONFIG, three times DIAG). E
+on a riding mode with more than one screen lists its screens, the cursor on
+the one you were on; E there goes. E on DIAG or CONFIG (or a one-screen
+mode) goes straight there. B in a mode's screens goes back up to the modes;
+B on the modes comes back to where the hold began. A closes it and changes
+mode from there. E on Wi-Fi turns the hotspot on or off and the list stays
+up to show it. DIAG and CONFIG are at most three presses from opening it.
 
 **Where you are**: a riding screen's title has a dot per screen of its mode
 after its name, the current one filled (2.26). **CONFIG reopens where it was
