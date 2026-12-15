@@ -106,6 +106,9 @@ enum class Style : uint8_t {
     Compass,    // a heading-up rose: the value in degrees, 0 north
     Turn,       // the route's next turn: arrow, distance and road, read from
                 // the Frame's nav (the field is only a label: nav.cue_kind)
+    Limit,      // the road's speed limit as SPEED shows it: the number over
+                // LIMIT, or an amber block with +mph over OVER (2.31; reads
+                // nav.limit_mph and nav.limit_delta_mph)
     kCount
 };
 

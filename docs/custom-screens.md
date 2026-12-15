@@ -581,6 +581,11 @@ road all come from `Frame::nav`, through the same `ui::draw_turn` and
 `level_` holds kind × 1000 + angle + 500, so it repaints only when the
 arrow would change; `road_` adds 24 bytes to each `ReadoutWidget`.
 
+`Style::Limit` (14, 2.31) is appended the same way: SPEED's limit block as
+a readout. It reads `nav.limit_mph` (its field, a label) and
+`nav.limit_delta_mph` from the Frame, keeps the text in `text_` and "over"
+in `lit_`, so it needs no new member.
+
 `media.progress_pct` and `nav.limit_delta_mph` are Frame fields that no
 task writes: `core::state::snapshot()` fills them from the anchor and the
 speed, so they move every frame without anyone publishing. The slots'

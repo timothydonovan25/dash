@@ -288,7 +288,8 @@ int main() {
         CHECK(static_cast<int>(Style::Badge) == 11);
         CHECK(static_cast<int>(Style::Compass) == 12);
         CHECK(static_cast<int>(Style::Turn) == 13);
-        CHECK(static_cast<int>(Style::kCount) == 14);
+        CHECK(static_cast<int>(Style::Limit) == 14);
+        CHECK(static_cast<int>(Style::kCount) == 15);
 
         const Style ranged[] = {Style::VBar, Style::Segments, Style::Dial, Style::Center};
         for (Style st : ranged) {
@@ -299,7 +300,7 @@ int main() {
             CHECK(refused(d, "range: hi must be above lo"));
         }
         // A badge or a compass draws no range, so any lo..hi will do.
-        for (Style st : {Style::Badge, Style::Compass, Style::Turn}) {
+        for (Style st : {Style::Badge, Style::Compass, Style::Turn, Style::Limit}) {
             Deck& d = with_custom();
             d.readouts[1].style = st;
             d.readouts[1].lo = d.readouts[1].hi = 0;
@@ -319,7 +320,7 @@ int main() {
         CHECK(back.readouts[1].style == Style::Turn);
 
         // A style from a firmware newer still is refused, not guessed at.
-        d.readouts[1].style = static_cast<Style>(14);
+        d.readouts[1].style = static_cast<Style>(15);
         CHECK(refused(d, "unknown readout style"));
     }
 

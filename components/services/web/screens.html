@@ -105,6 +105,7 @@ h3{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);m
 <button data-t="r:Badge" title="The value in a pill that turns amber or red">&#9673;<br>badge</button>
 <button data-t="r:Compass" title="Heading-up compass rose (a heading in degrees)">&#10050;<br>compass</button>
 <button data-t="r:Turn" title="The route's next turn: arrow, distance and road (from NAV)">&#8631;<br>turn</button>
+<button data-t="r:Limit" title="The road's speed limit as SPEED shows it: the limit, or amber with +mph when over">&#9673;<br>limit</button>
 <hr><span class="lbl">READY</span>
 <select id="preset" title="A ready-made readout: field, style and range set" style="width:50px;font-size:11px;padding:2px"></select>
 </div>
@@ -169,7 +170,7 @@ const $ = id => document.getElementById(id);
 // ---------- constants shared with core/layout/deck.hpp ----------
 const W = 480, H = 320, TITLE_H = 30, CUSTOM = 0x80, USER_IMG = 0x80;
 const SHAPES = ["Line","Rect","FillRect","RoundRect","FillRoundRect","Circle","Disc","Arc","Triangle","Text","Icon"];
-const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark","VBar","Segments","Dial","Center","Badge","Compass","Turn"];
+const STYLES = ["Value","Big","Text","Bar","Gauge","Lamp","Spark","VBar","Segments","Dial","Center","Badge","Compass","Turn","Limit"];
 // The styles drawn against lo..hi (core::layout::uses_range).
 const RANGED = ["Bar","Gauge","Spark","VBar","Segments","Dial","Center"];
 const F_CAP = 1, F_UNIT = 2, F_WARN = 4, F_ALARM = 8, F_BELOW = 16;
@@ -505,6 +506,12 @@ function drawReadout(r) {
       const nx = beside ? tx : r.x + (r.w >> 1) - ((nw + uw) >> 1);
       text(nx, ty, t, r.ink, r.scale, 0); if (unit) text(nx + nw + 6, ty + th - 7, unit, C.dim, 1, 0);
       text(beside ? tx : r.x + (r.w >> 1), ty + th + 4, fit("MAIN ST", tw, 1), C.text, 1, beside ? 0 : 1); break; }
+    case "Limit": { // as SPEED's block; a sample 45 limit, animate rides over it
+      const over = animate && Math.sin(animT * 0.5) > 0, th = 7 * r.scale, words = r.h >= th + 4 + 7;
+      if (over) fillRect(r.x, r.y, r.w, r.h, C.warn);
+      const ty = r.y + (r.h >> 1) - ((words ? th + 11 : th) >> 1);
+      text(r.x + (r.w >> 1), ty, fit(over ? "+6" : "45", r.w, r.scale), over ? C.bg : r.ink, r.scale, 1);
+      if (words) text(r.x + (r.w >> 1), ty + th + 4, over ? "OVER" : "LIMIT", over ? C.bg : C.dim, 1, 1); break; }
     case "Compass": { const rad = (Math.min(r.w, r.h) >> 1) - 1; if (rad < 10) break; const cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
       const hd = s.v ? ((Math.round(s.n) % 360) + 360) % 360 : 0; circle(cx, cy, rad, C.grid);
       for (let k = 0; k < 12; k++) { const a = k * 30 - hd, inr = rad - (k % 3 ? rad / 10 | 0 : rad / 6 | 0);
@@ -672,10 +679,10 @@ function newChrome(shape, x, y) {
   return c;
 }
 const DEFAULT_SIZE = {Value: [120, 40], Big: [200, 90], Text: [120, 20], Bar: [200, 16], Gauge: [120, 120], Lamp: [100, 20], Spark: [200, 40],
-  VBar: [28, 140], Segments: [240, 24], Dial: [150, 150], Center: [240, 20], Badge: [80, 56], Compass: [140, 140], Turn: [240, 100]};
+  VBar: [28, 140], Segments: [240, 24], Dial: [150, 150], Center: [240, 20], Badge: [80, 56], Compass: [140, 140], Turn: [240, 100], Limit: [84, 44]};
 // The field a new readout of a style starts on: one it suits.
 const STYLE_FIELD = {Dial: "engine.rpm", Segments: "engine.rpm", Gauge: "engine.rpm", VBar: "engine.tps_pct", Center: "att.lean_deg",
-  Badge: "engine.gear", Compass: "gnss.course_deg", Turn: "nav.cue_kind", Lamp: "engine.neutral", Spark: "engine.rpm"};
+  Badge: "engine.gear", Compass: "gnss.course_deg", Turn: "nav.cue_kind", Limit: "nav.limit_mph", Lamp: "engine.neutral", Spark: "engine.rpm"};
 const fieldByPath = p => info.fields.find(f => f.p === p);
 function newReadout(style, x, y) {
   const f = fieldByPath(STYLE_FIELD[style] || "motion.best_mph") || fieldByPath("motion.best_mph") || info.fields[0];
@@ -686,6 +693,7 @@ function newReadout(style, x, y) {
   if (style === "Lamp") r.scale = 1;
   if (style === "Compass") r.ink = C.warn;
   if (style === "Turn") { r.ink = C.accent; r.scale = 3; r.flags = F_UNIT; }
+  if (style === "Limit") { r.scale = 4; r.flags = 0; }
   applyRange(r, f);
   return r;
 }
@@ -1030,6 +1038,7 @@ const PRESETS = [
   ["Song progress", "media.progress_pct", "Bar", 300, 10, {lo: 0, hi: 100, flags: 0}],
   ["Next turn", "nav.cue_kind", "Turn", 240, 100, {scale: 3, flags: F_UNIT}],
   ["Speed vs limit", "nav.limit_delta_mph", "Center", 280, 20, {lo: -20, hi: 20}],
+  ["Speed limit (as SPEED)", "nav.limit_mph", "Limit", 84, 44, {scale: 4, flags: 0}],
 ];
 function freeSpot(w, h) {
   const s = deck.screens[cur], top = s.title ? TITLE_H : 0;
@@ -1048,7 +1057,7 @@ function placePreset(i) {
   snapshot();
   const r = newReadout(style, at[0], at[1]); r.field = f.id; r.w = w; r.h = h; applyRange(r, f);
   Object.assign(r, extra || {});
-  if (style === "Center" || style === "Dial" || style === "Compass" || style === "Badge" || style === "Turn") r.align = 1;
+  if (style === "Center" || style === "Dial" || style === "Compass" || style === "Badge" || style === "Turn" || style === "Limit") r.align = 1;
   s.readouts.push(r); r.ground = groundFor(r); sel = {kind: "r", i: s.readouts.length - 1}; setTool("select"); changed();
   say(label + " placed: drag it where you want it");
 }

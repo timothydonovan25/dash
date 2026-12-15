@@ -129,6 +129,26 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
         if (changed) touch();
         return;
     }
+    if (r_->style == lay::Style::Limit) {   // as SPEED's block: the limit, or by how much over
+        const core::state::Nav& n = fr.nav;
+        const bool lim = n.limit_mph != 0;
+        const int over = lim ? static_cast<int>(n.limit_delta_mph) : 0;   // whole mph over
+        const char* unit = "mph";
+        char num[8] = "";
+        if (over > 0) {
+            const float by = core::units::speed_for_display(static_cast<float>(over), c.units, &unit);
+            std::snprintf(num, sizeof num, "+%d", by > 99.0f ? 99 : static_cast<int>(by + 0.5f));
+        } else if (lim) {
+            const float at = core::units::speed_for_display(static_cast<float>(n.limit_mph), c.units, &unit);
+            std::snprintf(num, sizeof num, "%d", static_cast<int>(at + 0.5f));
+        }
+        bool changed = text_.set(num);
+        changed |= assign_t(valid_, lim);
+        changed |= assign_t(lit_, over > 0);
+        changed |= assign_t(ink_, r_->ink);
+        if (changed) touch();
+        return;
+    }
     if (!f_) {   // a field this firmware does not have
         if (text_.set("?")) touch();
         return;
@@ -441,6 +461,20 @@ void ReadoutWidget::render(Canvas& c) {
             fit(road, tw, 1);
             c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap), road, color::kText, 1,
                         beside ? Align::Left : Align::Center);
+            return;
+        }
+        case lay::Style::Limit: {
+            // Blank with no limit. Over: the whole box amber, its words dark.
+            if (!valid_) return;
+            if (lit_) c.fill_rect(bounds, color::kWarn);
+            const Color fg = lit_ ? color::kBg : ink_;
+            const int16_t th = c.text_height(r.scale), ch = c.text_height(1), gap = 4;
+            const bool words = bounds.h >= th + gap + ch;
+            fit(t, bounds.w, r.scale);
+            const int16_t ty = static_cast<int16_t>(bounds.cy() - (words ? th + gap + ch : th) / 2);
+            c.draw_text(bounds.cx(), ty, t, fg, r.scale, Align::Center);
+            if (words) c.draw_text(bounds.cx(), static_cast<int16_t>(ty + th + gap), lit_ ? "OVER" : "LIMIT",
+                                   lit_ ? color::kBg : color::kDim, 1, Align::Center);
             return;
         }
         case lay::Style::Compass: {

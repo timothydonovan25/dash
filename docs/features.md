@@ -1610,7 +1610,11 @@ hotspot page, at `http://192.168.4.1/screens`.
   no duration: a bar from 0 to 100 shows it) and `nav.limit_delta_mph`
   (`motion.best_mph` minus the road's speed limit: + over, − under, 0
   with no limit; it ignores CONFIG's fused speedometer). The editor's
-  presets add Song progress, Next turn and Speed vs limit.
+  presets add Song progress, Next turn and Speed vs limit. The **limit**
+  style (2.31, preset "Speed limit (as SPEED)") draws SPEED's limit
+  block: the road's limit over LIMIT, or, a whole mph or more over it,
+  the box amber with `+N` over OVER; blank with no limit. It is in
+  CONFIG's units.
 - **Short E** on a custom screen runs one CONFIG action chosen in the
   editor (Reset trip A, Clear laps, Test lamps ...). One that loses
   something asks for E twice, with `E AGAIN: ...` along the bottom; any

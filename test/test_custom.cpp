@@ -283,7 +283,7 @@ int main() {
             r.scale = 2;
             ++i;
         }
-        CHECK(i == 14);
+        CHECK(i == 15);
         d.readout_count = static_cast<uint16_t>(i);
         s.readout_n = static_cast<uint8_t>(i);
         d.modes[0].screens[0] = lay::kCustomBase;
@@ -297,12 +297,14 @@ int main() {
         f.nav.following = true;   // so Turn draws an arrow, not only "--"
         f.nav.phase = static_cast<uint8_t>(core::route::Phase::Guiding);
         std::strcpy(f.nav.cue_road, "Main St");
+        f.nav.limit_mph = 45;     // so Limit draws, under and then over
         for (uint32_t t = 0; t < 2000; t += 100) {
             f.t_ms = t;
             f.engine.rpm = static_cast<float>(t * 5);
             f.nav.cue_kind = static_cast<uint8_t>(t / 100 % 10);   // every CueKind
             f.nav.cue_turn_deg = static_cast<int16_t>(static_cast<int>(t / 10 % 360) - 180);
             f.nav.to_cue_ft = 2000.0f - t;
+            f.nav.limit_delta_mph = t / 100 % 2 ? 6.0f : -3.0f;
             frame(fx.app, g, f);
             App::Damage dmg[App::kMaxDamage];
             const size_t n = fx.app.damage(dmg, App::kMaxDamage);
@@ -311,6 +313,11 @@ int main() {
                 fx.app.draw_damage(win, dmg[k]);
             }
             fx.app.clear_damage();
+        }
+        {   // the last frame was 6 over: SPEED's amber block
+            const lay::Readout& r = d.readouts[static_cast<int>(lay::Style::Limit)];
+            CHECK(r.style == lay::Style::Limit);
+            CHECK(g.px[static_cast<size_t>(r.y + 1) * kScreenW + r.x + 1] == color::kWarn);
         }
         for (int k = 0; k < i; ++k) {
             const lay::Readout& r = d.readouts[k];
