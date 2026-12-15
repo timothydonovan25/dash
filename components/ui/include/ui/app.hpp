@@ -173,6 +173,7 @@ private:
     uint8_t picker_rows() const override;
     void    picker_row(uint8_t i, char* left, size_t left_n, char* right,
                        size_t right_n) const override;
+    int     picker_wifi_row() const override;
     void open_picker(const core::nav::State& from, Canvas& c);
     void close_picker(const core::nav::State& to, Canvas& c);
     // A press while GO TO is up. False: closed, and the press goes on to be

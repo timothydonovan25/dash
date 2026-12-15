@@ -4318,6 +4318,16 @@ int main() {
             fx.app.on_input(InputEvent{i % 3 ? Button::D : Button::C, Press::Short}, panel.canvas);
             f.t_ms += 50;
             f.wifi.state = i % 7 ? core::wifi::State::Off : core::wifi::State::On;
+            std::snprintf(f.wifi.pass, sizeof f.wifi.pass, "abcd1234");
+            // Into CRUISE's screens and back: the Wi-Fi block goes and comes.
+            if (i % 10 == 5) {
+                while (static_cast<PickerScreen&>(fx.app.current()).cursor() != 0)
+                    fx.app.on_input(InputEvent{Button::C, Press::Short}, panel.canvas);
+                fx.app.on_input(InputEvent{Button::E, Press::Short}, panel.canvas);
+                CHECK(fx.app.current().widgets().count == 1);
+                fx.app.on_input(InputEvent{Button::B, Press::Short}, panel.canvas);
+            }
+            CHECK(fx.app.current().widgets().count == 4);
             fx.app.update(f);
             if (fx.app.needs_full_repaint()) { fx.app.render(panel.canvas, true); fx.app.clear_full_repaint(); }
             else send_damage(fx.app, panel.px);

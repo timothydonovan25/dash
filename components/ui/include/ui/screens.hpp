@@ -139,7 +139,8 @@ public:
 private:
     BigNumber speed_;
     Label     clock_;
-    Widget*   list_[2] = {};
+    Label     limit_;   // over or under the speed limit, along the top
+    Widget*   list_[3] = {};
 };
 
 // Turn-by-turn routing on the map from the card (core::route,
@@ -819,6 +820,11 @@ private:
     char           prompt_[28] = {};
 };
 
+// The hotspot's join line ("<ssid> pass <pw>"), its status line and the join
+// QR's text, all empty while it is off (UPDATE page and GO TO).
+void wifi_lines(const core::state::Wifi& w, char* join_line, size_t jn, char* info_line,
+                size_t in, char* qr_text, size_t qn);
+
 // What the picker lists, from ui::App: a row per place it can go (every
 // riding screen, DIAG, CONFIG), then its shortcuts.
 class IPickerSource {
@@ -826,6 +832,8 @@ public:
     virtual uint8_t picker_rows() const = 0;
     virtual void    picker_row(uint8_t i, char* left, size_t left_n, char* right,
                                size_t right_n) const = 0;
+    // The Wi-Fi row's index, or -1 where the list has none (a mode's screens).
+    virtual int     picker_wifi_row() const = 0;
 protected:
     ~IPickerSource() = default;
 };
@@ -849,7 +857,11 @@ private:
     void fill();
     const IPickerSource* src_ = nullptr;
     Table   table_;
-    Widget* list_[1] = {};
+    Label   wifi_join_;   // under the Wi-Fi row while it is on, as on UPDATE
+    Label   wifi_info_;
+    QrCode  wifi_qr_;
+    Widget* list_[4] = {};
+    uint8_t n_ = 1;
     uint8_t cursor_ = 0;
     uint8_t first_ = 0;   // the list's row at the top of the window
 };

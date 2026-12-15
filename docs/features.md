@@ -191,7 +191,10 @@ the one you were on; E there goes. E on DIAG or CONFIG (or a one-screen
 mode) goes straight there. B in a mode's screens goes back up to the modes;
 B on the modes comes back to where the hold began. A closes it and changes
 mode from there. E on Wi-Fi turns the hotspot on or off and the list stays
-up to show it. DIAG and CONFIG are at most three presses from opening it.
+up to show it. While the hotspot is on, the modes' list shows under the
+Wi-Fi row what UPDATE shows: the network and password, the address, who has
+joined, and the join QR (2.29; the QR needs 9 rows or fewer). DIAG and
+CONFIG are at most three presses from opening it.
 
 **Where you are**: a riding screen's title has a dot per screen of its mode
 after its name, the current one filled (2.26). **CONFIG reopens where it was
@@ -437,7 +440,9 @@ off) keeps routes off roads posted over it; off allows interstates. See
 
 ### 6.6 MINIMAL
 Speed and the time, with no title, tach, lean or tiles. For long road
-sections.
+sections. Along the top, how far over or under the road's speed limit
+(`nav.limit_delta_mph`, e.g. "4 OVER  LIMIT 45", red when over), only while
+a limit is known (2.29).
 
 ### 6.7 PHONE
 The phone's last call, missed call or message (§24). The message text shows

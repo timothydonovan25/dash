@@ -330,6 +330,10 @@ void App::picker_row(uint8_t i, char* left, size_t ln, char* right, size_t rn) c
     }
 }
 
+int App::picker_wifi_row() const {
+    return picker_mode_ == kPickerTop ? layout_.mode_count : -1;
+}
+
 void App::open_picker(const core::nav::State& from, Canvas& c) {
     picker_ = true;
     picker_from_ = from;
@@ -376,6 +380,8 @@ bool App::picker_input(const core::nav::InputEvent& e, Canvas& c) {
                                   !core::nav::is_config(layout_, to.mode);
                 if (!list) { close_picker(to, c); return true; }
                 picker_mode_ = k;   // into the mode's screens, on the one the rider was on
+                pk->enter(c);       // the Wi-Fi block goes; the list takes its room
+                needs_full_ = true;
                 pk->set_cursor(picker_from_.mode == to.mode ? picker_from_.screen : 0);
             } else if (ctx_.commands) {
                 // Wi-Fi: the same command as CONFIG's row. The picker stays
@@ -389,6 +395,8 @@ bool App::picker_input(const core::nav::InputEvent& e, Canvas& c) {
             if (picker_mode_ != kPickerTop) {           // up to the modes, on the one it was in
                 const uint8_t m = picker_mode_;
                 picker_mode_ = kPickerTop;
+                pk->enter(c);
+                needs_full_ = true;
                 pk->set_cursor(m);
                 return true;
             }

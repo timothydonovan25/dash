@@ -784,6 +784,28 @@ void join(char* out, size_t n, const char* a, const char* b, const char* c) {
 }
 }  // namespace
 
+// The hotspot's join line, its status line and the join QR's text: one
+// wording for the UPDATE page and GO TO.
+void wifi_lines(const core::state::Wifi& w, char* join_line, size_t jn, char* info_line,
+                size_t in, char* qr_text, size_t qn) {
+    namespace wifi = core::wifi;
+    join_line[0] = info_line[0] = qr_text[0] = '\0';
+    if (w.state == wifi::State::On) {
+        join(join_line, jn, wifi::kSsid, " pass", w.pass);
+        core::qr::wifi_join(qr_text, qn, wifi::kSsid, w.pass);
+        char n[8], mins[8];
+        u::fmt_value(n, sizeof n, static_cast<float>(w.clients), 0, true);
+        u::fmt_value(mins, sizeof mins, static_cast<float>((w.off_in_s + 59) / 60), 0, true);
+        std::snprintf(info_line, in,
+                      "http://192.168.4.1   %s joined   off in %s min", n, mins);
+    } else if (w.state == wifi::State::Failed) {
+        std::snprintf(info_line, in, "the C6 would not start the hotspot");
+    } else if (w.state == wifi::State::UpdatingC6) {
+        std::snprintf(info_line, in,
+                      "giving the C6 Wi-Fi firmware; the dash restarts after");
+    }
+}
+
 void UpdateScreen::enter(Canvas&) {
     running_.set_bounds(kUpdRunning);
     other_.set_bounds(kUpdOther);
@@ -886,23 +908,10 @@ void UpdateScreen::update(const Frame& f) {
     actions_.set_row_count(kActions);
     actions_.set_focus(focus_);
 
-    char join_line[48] = "";
-    char info_line[64] = "";
-    char qr_text[core::qr::kMaxBytes + 1] = "";
-    if (w.state == wifi::State::On) {
-        join(join_line, sizeof join_line, wifi::kSsid, " pass", w.pass);
-        core::qr::wifi_join(qr_text, sizeof qr_text, wifi::kSsid, w.pass);
-        char n[8], mins[8];
-        u::fmt_value(n, sizeof n, static_cast<float>(w.clients), 0, true);
-        u::fmt_value(mins, sizeof mins, static_cast<float>((w.off_in_s + 59) / 60), 0, true);
-        std::snprintf(info_line, sizeof info_line,
-                      "http://192.168.4.1   %s joined   off in %s min", n, mins);
-    } else if (w.state == wifi::State::Failed) {
-        std::snprintf(info_line, sizeof info_line, "the C6 would not start the hotspot");
-    } else if (w.state == wifi::State::UpdatingC6) {
-        std::snprintf(info_line, sizeof info_line,
-                      "giving the C6 Wi-Fi firmware; the dash restarts after");
-    }
+    char join_line[48];
+    char info_line[64];
+    char qr_text[core::qr::kMaxBytes + 1];
+    wifi_lines(w, join_line, sizeof join_line, info_line, sizeof info_line, qr_text, sizeof qr_text);
     wifi_join_.set_text(join_line);
     wifi_info_.set_text(info_line);
     wifi_qr_.set_text(qr_text);

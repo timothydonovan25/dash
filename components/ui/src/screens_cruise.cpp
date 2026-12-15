@@ -566,6 +566,7 @@ WidgetList MediaScreen::widgets() { return WidgetList{list_, 7}; }
 namespace {
 constexpr Rect kMinSpeed { 0,  40, 480, 210};
 constexpr Rect kMinClock { 0, 288, 480,  18};
+constexpr Rect kMinLimit { 0,   8, 480,  24};
 }  // namespace
 
 void MinimalScreen::enter(Canvas&) {
@@ -575,8 +576,12 @@ void MinimalScreen::enter(Canvas&) {
     clock_.set_bounds(kMinClock);
     clock_.configure("--:--", color::kDim, 2, Align::Center);
 
+    limit_.set_bounds(kMinLimit);
+    limit_.configure("", color::kDim, 3, Align::Center);
+
     list_[0] = &speed_;
     list_[1] = &clock_;
+    list_[2] = &limit_;
 }
 
 void MinimalScreen::update(const Frame& f) {
@@ -587,6 +592,17 @@ void MinimalScreen::update(const Frame& f) {
                           f.motion.rear_mph > 0.0f;
     speed_.set(shown, speed_ok);
 
+    // How far over or under the road's limit (nav.limit_delta_mph), only
+    // while a limit is known and the speed can be trusted.
+    char lim[32] = "";
+    const float d = f.nav.limit_delta_mph;
+    if (f.nav.limit_mph > 0 && speed_ok) {
+        const float by = u::speed_for_display(d < 0 ? -d : d, units(), &unit);
+        const float at = u::speed_for_display(static_cast<float>(f.nav.limit_mph), units(), &unit);
+        std::snprintf(lim, sizeof lim, "%.0f %s  LIMIT %.0f", by, d >= 0.5f ? "OVER" : "UNDER", at);
+    }
+    limit_.configure(lim, d >= 0.5f ? color::kAlarm : color::kDim, 3, Align::Center);
+
     char clock[12];
     u::fmt_clock(clock, sizeof clock, f.gnss.utc_ms,
                  has_ctx() && ctx().settings ? ctx().settings->tz_offset_h : 0,
@@ -594,7 +610,7 @@ void MinimalScreen::update(const Frame& f) {
     clock_.set_text(clock);
 }
 
-WidgetList MinimalScreen::widgets() { return WidgetList{list_, 2}; }
+WidgetList MinimalScreen::widgets() { return WidgetList{list_, 3}; }
 
 // --- TripScreen ---------------------------------------------------------
 namespace {
