@@ -13,6 +13,27 @@ void make_password(uint32_t r0, uint32_t r1, char* out) {
     out[kPassLen] = '\0';
 }
 
+int32_t local_day(uint16_t year, uint8_t month, uint8_t day, uint32_t utc_ms, int tz_offset_h) {
+    if (year == 0 || month < 1 || month > 12 || day < 1) return -1;
+    // Days from civil (Howard Hinnant's), for the UTC date.
+    const int y = static_cast<int>(year) - (month <= 2 ? 1 : 0);
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = y - era * 400;
+    const int mp = (month + 9) % 12;
+    const int doy = (153 * mp + 2) / 5 + day - 1;
+    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int32_t utc_day = era * 146097 + doe - 719468;
+    // The zone moves the clock, which may cross midnight either way.
+    const int64_t local_ms = static_cast<int64_t>(utc_ms) + static_cast<int64_t>(tz_offset_h) * 3600000;
+    constexpr int64_t kDayMs = 86400000;
+    const int32_t shift = static_cast<int32_t>(local_ms >= 0 ? local_ms / kDayMs : -((-local_ms + kDayMs - 1) / kDayMs));
+    return utc_day + shift;
+}
+
+bool keep_password(bool have_stored, int32_t stored_day, int32_t today) {
+    return have_stored && (today < 0 || today == stored_day);
+}
+
 bool should_stop(uint32_t now_ms, uint32_t last_use_ms, float speed_mph) {
     if (speed_mph > kMovingMph) return true;
     // Signed: a page request on the other core can stamp `last_use_ms` after

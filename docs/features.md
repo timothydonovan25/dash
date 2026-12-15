@@ -1188,8 +1188,9 @@ it, and the sensors are decoded from its adverts meanwhile.
 Built, and **run on the demo board.** On the bike the hotspot comes up and
 goes down cleanly (20 cycles from CONFIG, internal RAM back each time);
 nothing has joined it or uploaded. `radio-and-updates.md` §11.7.1.
-- **On-demand WPA2 hotspot**, `CRF250F-Dash`, with a new eight-digit
-  password each time, shown on DIAG → Update. It is never a station.
+- **On-demand WPA2 hotspot**, `CRF250F-Dash`, with an eight-digit
+  password that changes at local midnight (2.30; the same all day, through
+  restarts), shown on DIAG → Update and GO TO. It is never a station.
   Toggle it with CONFIG → Wi-Fi → Wi-Fi on/off.
 - **Auto-off** after 10 idle minutes or when the bike moves
   (`core/wifi/`).

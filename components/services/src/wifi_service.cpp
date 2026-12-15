@@ -1,8 +1,8 @@
 // `wifi` — core 1, priority 3. The on-demand update hotspot (§11.7).
 //
 // Off until the rider turns it on from DIAG -> Update or CONFIG. Then the
-// C6 runs a WPA2 soft AP, "CRF250F-Dash", with a new eight-digit password
-// each time (shown on the Update screen), and the dash serves one page at
+// C6 runs a WPA2 soft AP, "CRF250F-Dash", with an eight-digit password
+// that changes at local midnight (shown on the Update screen), and the dash serves one page at
 // http://192.168.4.1 that can
 //   - upload a dash.bin into the dev slot,
 //   - download the ride logs off the card,
@@ -38,6 +38,7 @@
 #include "core/ecu/ecu.hpp"
 #include "core/ota/ota.hpp"
 #include "core/wifi/wifi.hpp"
+#include "core/flash/flash.hpp"
 #include "core/route/search.hpp"
 #include "core/layout/deck.hpp"
 #include "services/editor_info.hpp"
@@ -54,6 +55,7 @@
 #include "esp_ota_ops.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
@@ -983,6 +985,42 @@ public:
 private:
     void publish() { d_.slots->wifi.publish(w_); }
 
+    // Today's password: the stored one while the local date is the day it
+    // was made (or unknown), else a new one, stored with its day. Written
+    // at most once a day and only stopped, since a flash write stalls core 0.
+    void day_password(char* out) {
+        struct Stored {
+            char    pass[core::wifi::kPassLen + 1];
+            int32_t day;
+        } st{};
+        const core::state::Gnss g = d_.slots->gnss.get();
+        const int32_t today = core::wifi::local_day(g.year, g.month, g.day, g.utc_ms,
+                                                    d_.settings->tz_offset_h);
+        nvs_handle_t h;
+        bool have = false;
+        if (nvs_open(kPassNs, NVS_READONLY, &h) == ESP_OK) {
+            size_t n = sizeof st;
+            have = nvs_get_blob(h, kPassKey, &st, &n) == ESP_OK && n == sizeof st &&
+                   st.pass[core::wifi::kPassLen] == '\0' &&
+                   std::strlen(st.pass) == core::wifi::kPassLen;
+            nvs_close(h);
+        }
+        if (core::wifi::keep_password(have, st.day, today)) {
+            std::memcpy(out, st.pass, sizeof st.pass);
+            return;
+        }
+        core::wifi::make_password(esp_random(), esp_random(), out);
+        if (d_.slots->motion.get().best_mph >= core::flash::kStillWheelMph) return;
+        std::memcpy(st.pass, out, sizeof st.pass);
+        st.day = today;
+        if (nvs_open(kPassNs, NVS_READWRITE, &h) != ESP_OK) return;
+        nvs_set_blob(h, kPassKey, &st, sizeof st);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    static constexpr const char* kPassNs = "wifipw";
+    static constexpr const char* kPassKey = "day";
+
     void start() {
         w_ = core::state::Wifi{};
         w_.state = core::wifi::State::Starting;
@@ -997,7 +1035,7 @@ private:
             return;
         }
 
-        core::wifi::make_password(esp_random(), esp_random(), w_.pass);
+        day_password(w_.pass);
         const esp_err_t up = bring_up();
         if (up != ESP_OK) {
             if (up == ESP_ERR_NOT_SUPPORTED || ++refusals_ >= kRefusalsBeforeC6Update) {

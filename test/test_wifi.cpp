@@ -18,6 +18,24 @@ int main() {
         for (size_t i = 0; i < kPassLen; ++i) CHECK(b[i] >= '0' && b[i] <= '9');
     }
 
+    CASE("the password is the day's: kept until local midnight (2.30)");
+    {
+        CHECK(local_day(1970, 1, 1, 0, 0) == 0);
+        CHECK(local_day(2026, 12, 15, 12 * 3600000u, 0) == 20802);
+        CHECK(local_day(2024, 3, 1, 0, 0) - local_day(2024, 2, 28, 0, 0) == 2);   // leap day
+        CHECK(local_day(0, 0, 0, 0, -5) == -1);                                  // no date yet
+        // 03:00 UTC on the 15th is 22:00 on the 14th at UTC-5.
+        CHECK(local_day(2026, 12, 15, 3 * 3600000u, -5) == local_day(2026, 12, 14, 0, 0));
+        CHECK(local_day(2026, 12, 15, 5 * 3600000u, -5) == local_day(2026, 12, 15, 0, 0));
+        // 23:00 UTC on the 31st is the 1st at UTC+2, across the year.
+        CHECK(local_day(2026, 12, 31, 23 * 3600000u, 2) == local_day(2027, 1, 1, 0, 0));
+        CHECK(keep_password(true, 20437, 20437));
+        CHECK(!keep_password(true, 20437, 20438));    // past midnight
+        CHECK(keep_password(true, 20437, -1));        // no GPS date: the last one
+        CHECK(!keep_password(true, -1, 20437));       // made dateless, now dated
+        CHECK(!keep_password(false, 0, -1));
+    }
+
     CASE("the hotspot goes off when idle, and at once when the bike moves");
     {
         const uint32_t t0 = 1000;

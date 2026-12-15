@@ -9,5 +9,5 @@
 # from which project built it: "bike" (the root) or "demo" (demo_p4/).
 # Every build is also copied to releases/ at the repo root, which keeps them
 # all; a rebuild of the same version on the same day replaces its file.
-version 2.29.0
-feature goto wifi qr
+version 2.30.0
+feature daily wifi password

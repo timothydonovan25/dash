@@ -24,14 +24,24 @@ inline constexpr uint32_t kIdleOffMs = 10u * 60u * 1000u;
 // Above this the bike is moving and the hotspot goes off.
 inline constexpr float kMovingMph = 3.0f;
 
-// WPA2 wants 8 to 63 characters. Eight digits, a new set every session:
-// easy to type on a phone from the screen, and a stranger who saw last
-// week's has nothing.
+// WPA2 wants 8 to 63 characters. Eight digits, a new set every local day
+// (2.30): easy to type on a phone from the screen, the same all day so a
+// phone that joined this morning joins again after a restart, and a
+// stranger who saw last week's has nothing.
 inline constexpr size_t kPassLen = 8;
 
 // Writes kPassLen digits and a terminator from two random words. `out`
 // must hold kPassLen + 1.
 void make_password(uint32_t r0, uint32_t r1, char* out);
+
+// The local calendar day as days since 1970-01-01, from the GPS's UTC date
+// and time of day and CONFIG's whole-hour zone; -1 with no date yet.
+int32_t local_day(uint16_t year, uint8_t month, uint8_t day, uint32_t utc_ms, int tz_offset_h);
+
+// Whether the stored password (made on `stored_day`, -1 if made with no
+// date) is still today's. With no date now (`today` -1) it is kept: the
+// last day the dash knew is the best guess.
+bool keep_password(bool have_stored, int32_t stored_day, int32_t today);
 
 // Whether a running hotspot should go off now. `last_use_ms` is when it
 // started or when the page was last asked for anything, whichever is later.
