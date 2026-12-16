@@ -749,8 +749,11 @@ revolution and smoothing (ms) are under CONFIG → Wheels.
 - **`shown_speed_mph` / `Motion::best_mph`** (1.36) picks the speed to show:
   the front wheel, unless the filter rejected it or it is far from the fused
   speed (a wheelie, a locked front, a dying sensor). Then the fused speed,
-  then the rear wheel, then GPS. Gear estimation and gear calibration use
-  the same figure.
+  then the rear wheel, then GPS.
+- **The gear uses the rear wheel** (`core::gear::road_mph`, `Motion::gear_mph`):
+  only the rear is chained to the gearbox, so the gear holds through
+  wheelspin and airtime. A faulted rear falls back to the shown speed. Gear
+  estimation and gear calibration use the same figure.
 - **A (re)start** (boot, a gap, or every source rejected) begins at GPS if
   it has a fix, else at the faster wheel (2.24.14). Starting at the front
   left a dead front wheel's 0 agreed with for good: 0 mph at 40.
@@ -783,7 +786,7 @@ and the jump count for SESSION.
 ## 15. Gear indication and calibration
 
 ### 15.1 Gear estimate (`core/gear/`)
-The nearest gear by the rpm-to-speed ratio, against a table in CONFIG →
+The nearest gear by the ratio of rpm to rear-wheel speed (§13.2), against a table in CONFIG →
 Gearing (1st to 6th in rpm per mph, and the number of gears). The table
 depends on the sprockets and the rolling radius, so set the wheel
 circumference first. Neutral comes from the opto-isolated switch.

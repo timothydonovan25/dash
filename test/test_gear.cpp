@@ -21,6 +21,21 @@ int main() {
         }
     }
 
+    CASE("the gear divides by the rear wheel, so wheelspin keeps the gear");
+    {
+        // 3rd at 6000 rpm; the rear spins 40 % faster than the ground moves.
+        const float rear = speed_for(cfg, 3, 6000.0f);
+        const float ground = rear / 1.4f;
+        CHECK(road_mph(rear, true, ground) == rear);
+        CHECK(estimate(6000.0f, road_mph(rear, true, ground), false, cfg) == 3);
+        CHECK(estimate(6000.0f, ground, false, cfg) != 3);   // what the front would say
+    }
+
+    CASE("a faulted rear wheel falls back to the shown speed");
+    {
+        CHECK(road_mph(0.0f, false, 31.0f) == 31.0f);
+    }
+
     CASE("the same gear holds across its whole rev range");
     {
         for (float rpm = 1500.0f; rpm <= 9500.0f; rpm += 250.0f) {

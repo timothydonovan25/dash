@@ -51,6 +51,7 @@ field motion.best_mph   caption=SPEED column=MPH
 field motion.front_mph  caption="FRONT WHEEL" column=FrontMPH
 field motion.rear_mph   caption="REAR WHEEL" column=RearMPH
 field motion.gps_mph    caption="GPS SPEED" column=GpsMPH
+field motion.gear_mph   caption="GEAR SPEED" column=GearMPH
 field motion.accel_g    caption=ACCEL
 field fused.speed_mph   caption="FUSED SPEED" column=FusedMPH
 field fused.speed_sigma_mph caption="SPEED SIGMA" column=FusedSigma dec=1

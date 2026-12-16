@@ -71,6 +71,7 @@ struct Motion {
     float front_mph = 0.0f;
     float rear_mph  = 0.0f;
     float best_mph  = 0.0f;     // best of the three, for the big readout
+    float gear_mph  = 0.0f;     // core::gear::road_mph: what the gear divides by
     float accel_g   = 0.0f;
 };
 

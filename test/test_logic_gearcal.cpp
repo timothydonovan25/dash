@@ -40,6 +40,7 @@ struct Rig {
             slots.engine.publish(e);
             core::state::Motion m;
             m.best_mph = mph;
+            m.gear_mph = mph;
             m.front_mph = m.rear_mph = m.gps_mph = mph;
             slots.motion.publish(m);
             core::state::Gnss g;

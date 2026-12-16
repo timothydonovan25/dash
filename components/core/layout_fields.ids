@@ -532,3 +532,4 @@
 529 engine.idle_sd_rpm
 530 media.progress_pct
 531 nav.limit_delta_mph
+532 motion.gear_mph

@@ -385,7 +385,7 @@ void detail_log(Deps& d, LogicState& s, uint32_t now, bool scheduled,
         r.lift_deg = s.stunt.lift_deg();
         r.stunt_kind = d.slots->stunt.get().live_kind;
         r.rpm = e.rpm;
-        r.ratio = m.best_mph > 3.0f ? e.rpm / m.best_mph : 0.0f;
+        r.ratio = m.gear_mph > 3.0f ? e.rpm / m.gear_mph : 0.0f;
         r.gear = e.gear;
         r.neutral = e.neutral;
         r.shift_mask = e.shift_mask;
@@ -1308,7 +1308,7 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
         core::gearcal::Sample gs;
         gs.t_ms = now;
         gs.rpm = e.rpm;
-        gs.road_mph = m.best_mph;
+        gs.road_mph = m.gear_mph;
         gs.gps_mph = g.speed_mph;
         gs.gps_ok = g.fix;
         gs.hdop = g.hdop;

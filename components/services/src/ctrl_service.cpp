@@ -410,6 +410,7 @@ void ctrl_task(void* arg) {
             m.rear_mph, hal::ok(s) && rear_live,
             m.gps_mph, g.fix,
             fu.speed_mph, fu.speed_valid, fu.rejected);
+        m.gear_mph = core::gear::road_mph(m.rear_mph, hal::ok(s) && rear_live, m.best_mph);
 
         core::state::Engine e;
         e.shift_mask = prev_mask;   // what the rpm lights; the held lamp apart
@@ -428,7 +429,7 @@ void ctrl_task(void* arg) {
         // Needs both rpm and road speed, and this is the one task that has
         // them first-hand. Before the publish: it was once set after it, on
         // a copy nobody read again, and the gear read 0 on every screen.
-        e.gear = core::gear::estimate(rpm_used, m.best_mph, c.neutral,
+        e.gear = core::gear::estimate(rpm_used, m.gear_mph, c.neutral,
                                       core::config::gear_view(*d.settings));
         d.slots->engine.publish(e);
         d.slots->motion.publish(m);

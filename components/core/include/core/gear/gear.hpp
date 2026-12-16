@@ -44,6 +44,13 @@ struct Config {
     float min_rpm       = 500.0f;
 };
 
+// The road speed the gear is worked out from: the rear wheel, because only
+// the rear is chained to the gearbox, so rpm / rear speed stays the gear's
+// ratio while the tyre spins or the bike is in the air. The front wheel,
+// GPS and the fused speed all follow the ground instead and read a taller
+// gear during wheelspin. A faulted rear falls back to the shown speed.
+float road_mph(float rear_mph, bool rear_ok, float best_mph);
+
 // The measured ratio, or 0 when there is nothing to measure. Exposed so the
 // DIAG screen can show it while the table is being calibrated.
 float ratio(float rpm, float speed_mph, const Config& c);

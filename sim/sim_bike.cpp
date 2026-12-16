@@ -275,6 +275,7 @@ void Bike::step(core::state::Slots& slots, const Controls& c, uint32_t now_ms,
     if (m.front_mph < 0.0f || c.front_dead) m.front_mph = 0.0f;
     if (m.rear_mph < 0.0f || c.rear_dead) m.rear_mph = 0.0f;
     m.best_mph = v_mph;
+    m.gear_mph = v_mph;
     m.accel_g = accel_g_;
     slots.motion.publish(m);
 

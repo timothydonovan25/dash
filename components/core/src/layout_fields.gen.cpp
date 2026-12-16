@@ -569,6 +569,7 @@ const FieldDef kFields[] = {
     {529, "engine.idle_sd_rpm", "IDLE SD", "rpm", "", Type::Num, Quantity::Rpm, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.engine.idle_sd_rpm)); }},
     {530, "media.progress_pct", "SONG PROGRESS", "%", "", Type::Num, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.progress_pct)); }},
     {531, "nav.limit_delta_mph", "VS LIMIT", "mph", "", Type::Num, Quantity::Speed, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.nav.limit_delta_mph)); }},
+    {532, "motion.gear_mph", "GEAR SPEED", "mph", "GearMPH", Type::Num, Quantity::Speed, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.motion.gear_mph)); }},
 };
 }  // namespace
 

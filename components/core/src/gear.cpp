@@ -5,6 +5,10 @@ namespace {
 inline float abs_(float v) { return v < 0.0f ? -v : v; }
 }  // namespace
 
+float road_mph(float rear_mph, bool rear_ok, float best_mph) {
+    return rear_ok ? rear_mph : best_mph;
+}
+
 float ratio(float rpm, float speed_mph, const Config& c) {
     if (speed_mph < c.min_speed_mph || rpm < c.min_rpm) return 0.0f;
     return rpm / speed_mph;
