@@ -120,7 +120,11 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
         const char* unit = "";
         if (live) nav_distance(num, sizeof num, &unit, n.to_cue_ft, c.units);
         bool changed = text_.set(num);
-        changed |= road_.set(live ? n.cue_road : "");
+        // The time to the turn leads the road line: "45 s  Main St".
+        char t[12] = "", road[24] = "";
+        if (live) nav_time(t, sizeof t, n.to_cue_ft, fr.motion.best_mph);
+        if (live) std::snprintf(road, sizeof road, "%s%s%.19s", t, t[0] ? "  " : "", n.cue_road);
+        changed |= road_.set(road);
         changed |= assign_t(unit_, unit);
         changed |= assign_t(valid_, live);
         changed |= assign_t(ink_, r_->ink);
@@ -178,6 +182,8 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
                          : static_cast<int16_t>(r_->style == lay::Style::Segments ? f * span + 0.5f
                                                                                   : f * span);
         changed |= assign_t(level_, lv);
+    } else if (r_->style == lay::Style::Play) {
+        changed |= assign_t(level_, static_cast<int16_t>(s.valid ? std::lround(s.number) : -1));
     } else if (r_->style == lay::Style::Compass) {
         int deg = static_cast<int>(std::lround(s.number)) % 360;
         if (deg < 0) deg += 360;
@@ -461,6 +467,24 @@ void ReadoutWidget::render(Canvas& c) {
             fit(road, tw, 1);
             c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap), road, color::kText, 1,
                         beside ? Align::Left : Align::Center);
+            return;
+        }
+        case lay::Style::Play: {
+            // media.state: 1 playing, 2 paused, else stopped.
+            const int16_t sq = static_cast<int16_t>((bounds.w < bounds.h ? bounds.w : bounds.h) * 3 / 4);
+            const int16_t x0 = static_cast<int16_t>(bounds.cx() - sq / 2), y0 = static_cast<int16_t>(bounds.cy() - sq / 2);
+            if (level_ == 1) {
+                c.fill_triangle(x0, y0, x0, static_cast<int16_t>(y0 + sq), static_cast<int16_t>(x0 + sq),
+                                static_cast<int16_t>(y0 + sq / 2), ink_);
+            } else if (level_ == 2) {
+                const int16_t bw = static_cast<int16_t>(sq / 3);
+                c.fill_rect(Rect{x0, y0, bw, sq}, ink_);
+                c.fill_rect(Rect{static_cast<int16_t>(x0 + sq - bw), y0, bw, sq}, ink_);
+            } else {
+                const int16_t s2 = static_cast<int16_t>(sq * 3 / 4);
+                c.fill_rect(Rect{static_cast<int16_t>(bounds.cx() - s2 / 2), static_cast<int16_t>(bounds.cy() - s2 / 2), s2, s2},
+                            color::kDim);
+            }
             return;
         }
         case lay::Style::Limit: {

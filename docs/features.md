@@ -390,6 +390,10 @@ built by `tools/routegraph`). A **speed limit** (50 to 75 mph by 5, or
 off) keeps routes off roads posted over it; off allows interstates. See
 `docs/navigation.md`.
 
+The distance to the next turn carries the time to it at the present speed
+(2.34.2, `ui::nav_time`): "45 s", "12 min", "1 h 05"; none under 3 mph.
+NAV puts it after the unit, a custom screen's Turn readout before the road.
+
 **Picker:**
 - The first row is **Where to?**: spell an address, town or place with the
   pod, as on an old Garmin. Only letters that lead somewhere are offered;
@@ -447,9 +451,8 @@ off) keeps routes off roads posted over it; off allows interstates. See
 
 ### 6.6 MINIMAL
 Speed and the time, with no title, tach, lean or tiles. For long road
-sections. Along the top, how far over or under the road's speed limit
-(`nav.limit_delta_mph`, e.g. "4 OVER  LIMIT 45", red when over), only while
-a limit is known (2.29).
+sections. Above the number, SPEED's limit block (2.34.1): the limit over
+LIMIT, or amber with the mph over it over OVER, only while a limit is known.
 
 ### 6.7 PHONE
 The phone's last call, missed call or message (§24). The message text shows

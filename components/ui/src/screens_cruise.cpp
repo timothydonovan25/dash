@@ -113,6 +113,23 @@ constexpr Rect kOdo       { 28, 306, 210,  10};
 constexpr Rect kTrip      {262, 306, 210,  10};
 
 
+// The posted limit, SPEED's block (MINIMAL has the same one): the number
+// over LIMIT, or amber with the mph over it over OVER.
+void limit_block(Label& num, Label& cap, const Frame& f, float mph, bool speed_ok) {
+    const bool lim = f.nav.limit_mph != 0;   // on a route or off one
+    // Over it by a whole mph or more: the block goes amber with by how much.
+    const int over = lim && speed_ok ? static_cast<int>(mph - f.nav.limit_mph) : 0;
+    char buf[8] = "";
+    if (over > 0) std::snprintf(buf, sizeof buf, "+%d", over > 99 ? 99 : over);
+    else if (lim) std::snprintf(buf, sizeof buf, "%u", unsigned(f.nav.limit_mph));
+    const Color bg = over > 0 ? color::kWarn : color::kBg;
+    num.configure(buf, over > 0 ? color::kBg : color::kText, 4, Align::Center);
+    num.set_bg(bg);
+    cap.configure(over > 0 ? "OVER" : lim ? "LIMIT" : "", over > 0 ? color::kBg : theme::secondary,
+                  1, Align::Center);
+    cap.set_bg(bg);
+}
+
 // Appends a literal, returning the new length. The screens build strings out
 // of the core/units formatters and pieces like this rather than reaching for
 // snprintf, which pulls a float formatter into a binary that has no other
@@ -269,18 +286,7 @@ void SpeedScreen::update(const Frame& f) {
     u::fmt_value(buf, sizeof buf, f.engine.map_kpa, 0, ecu);
     map_val_.set_text(adapter ? buf : "");
 
-    const bool lim = f.nav.limit_mph != 0;   // on a route or off one
-    // Over it by a whole mph or more: the block goes amber with by how much.
-    const int over = lim && speed_ok ? static_cast<int>(mph - f.nav.limit_mph) : 0;
-    buf[0] = '\0';
-    if (over > 0) std::snprintf(buf, sizeof buf, "+%d", over > 99 ? 99 : over);
-    else if (lim) std::snprintf(buf, sizeof buf, "%u", unsigned(f.nav.limit_mph));
-    const Color bg = over > 0 ? color::kWarn : color::kBg;
-    lim_.configure(buf, over > 0 ? color::kBg : color::kText, 4, Align::Center);
-    lim_.set_bg(bg);
-    lim_cap_.configure(over > 0 ? "OVER" : lim ? "LIMIT" : "", over > 0 ? color::kBg : theme::secondary,
-                       1, Align::Center);
-    lim_cap_.set_bg(bg);
+    limit_block(lim_, lim_cap_, f, mph, speed_ok);
 
     // Full scale is the first shift lamp, not the redline: above that the
     // lamps are the instrument and the bar just stays full.
@@ -566,7 +572,9 @@ WidgetList MediaScreen::widgets() { return WidgetList{list_, 7}; }
 namespace {
 constexpr Rect kMinSpeed { 0,  40, 480, 210};
 constexpr Rect kMinClock { 0, 288, 480,  18};
-constexpr Rect kMinLimit { 0,   8, 480,  24};
+// SPEED's limit block, centred above the number.
+constexpr Rect kMinLim    {198,   0,  84,  30};
+constexpr Rect kMinLimCap {198,  30,  84,  10};
 }  // namespace
 
 void MinimalScreen::enter(Canvas&) {
@@ -576,12 +584,15 @@ void MinimalScreen::enter(Canvas&) {
     clock_.set_bounds(kMinClock);
     clock_.configure("--:--", color::kDim, 2, Align::Center);
 
-    limit_.set_bounds(kMinLimit);
-    limit_.configure("", color::kDim, 3, Align::Center);
+    lim_.set_bounds(kMinLim);
+    lim_.configure("", color::kText, 4, Align::Center);
+    lim_cap_.set_bounds(kMinLimCap);
+    lim_cap_.configure("", theme::secondary, 1, Align::Center);
 
     list_[0] = &speed_;
     list_[1] = &clock_;
-    list_[2] = &limit_;
+    list_[2] = &lim_;
+    list_[3] = &lim_cap_;
 }
 
 void MinimalScreen::update(const Frame& f) {
@@ -592,16 +603,7 @@ void MinimalScreen::update(const Frame& f) {
                           f.motion.rear_mph > 0.0f;
     speed_.set(shown, speed_ok);
 
-    // How far over or under the road's limit (nav.limit_delta_mph), only
-    // while a limit is known and the speed can be trusted.
-    char lim[32] = "";
-    const float d = f.nav.limit_delta_mph;
-    if (f.nav.limit_mph > 0 && speed_ok) {
-        const float by = u::speed_for_display(d < 0 ? -d : d, units(), &unit);
-        const float at = u::speed_for_display(static_cast<float>(f.nav.limit_mph), units(), &unit);
-        std::snprintf(lim, sizeof lim, "%.0f %s  LIMIT %.0f", by, d >= 0.5f ? "OVER" : "UNDER", at);
-    }
-    limit_.configure(lim, d >= 0.5f ? color::kAlarm : color::kDim, 3, Align::Center);
+    limit_block(lim_, lim_cap_, f, f.motion.best_mph, speed_ok);
 
     char clock[12];
     u::fmt_clock(clock, sizeof clock, f.gnss.utc_ms,
@@ -610,7 +612,7 @@ void MinimalScreen::update(const Frame& f) {
     clock_.set_text(clock);
 }
 
-WidgetList MinimalScreen::widgets() { return WidgetList{list_, 3}; }
+WidgetList MinimalScreen::widgets() { return WidgetList{list_, 4}; }
 
 // --- TripScreen ---------------------------------------------------------
 namespace {
@@ -670,6 +672,15 @@ void nav_distance(char* num, size_t n, const char** unit, double dist_ft, u::Sys
         const float far = u::distance_for_display(mi, sys, unit);
         u::fmt_value(num, n, far, far < 10.0f ? 1 : 0, true);
     }
+}
+
+void nav_time(char* out, size_t n, double dist_ft, float mph) {
+    if (n) out[0] = '\0';
+    if (mph < 3.0f || dist_ft < 0.0) return;
+    const uint32_t s = static_cast<uint32_t>(dist_ft / (mph * 5280.0 / 3600.0) + 0.5);
+    if (s < 60) std::snprintf(out, n, "%u s", unsigned(s));
+    else if (s < 3600) std::snprintf(out, n, "%u min", unsigned((s + 30) / 60));
+    else std::snprintf(out, n, "%u h %02u", unsigned(s / 3600), unsigned(s % 3600 / 60));
 }
 
 namespace {
@@ -979,7 +990,11 @@ void NavScreen::update_guide(const Frame& f) {
     const char* unit = "";
     if (live) nav_distance(num, sizeof num, &unit, n.to_cue_ft, units());
     dist_.set_text(num);
-    dist_unit_.set_text(unit);
+    char eta_s[12] = "";
+    if (live) nav_time(eta_s, sizeof eta_s, n.to_cue_ft, f.motion.best_mph);
+    char du[24];
+    std::snprintf(du, sizeof du, "%s%s%s", unit, eta_s[0] ? "  " : "", eta_s);
+    dist_unit_.set_text(du);
     char road[24];
     std::snprintf(road, sizeof road, "%.19s", live ? n.cue_road : n.target);
     road_.set_text(road);

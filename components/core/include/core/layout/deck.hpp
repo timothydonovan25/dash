@@ -109,6 +109,8 @@ enum class Style : uint8_t {
     Limit,      // the road's speed limit as SPEED shows it: the number over
                 // LIMIT, or an amber block with +mph over OVER (2.31; reads
                 // nav.limit_mph and nav.limit_delta_mph)
+    Play,       // the player's state as an icon: a triangle playing, two bars
+                // paused, a dim square stopped (2.34.1; for media.state)
     kCount
 };
 

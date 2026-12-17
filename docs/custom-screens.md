@@ -590,3 +590,7 @@ in `lit_`, so it needs no new member.
 task writes: `core::state::snapshot()` fills them from the anchor and the
 speed, so they move every frame without anyone publishing. The slots'
 own copies stay 0.
+
+`Style::Play` (15, 2.34.1) is appended the same way: the player's state as
+an icon, for `media.state`. A triangle while playing, two bars while
+paused, a dim square stopped; `level_` holds the state.

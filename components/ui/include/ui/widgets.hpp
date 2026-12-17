@@ -680,6 +680,9 @@ void draw_turn(Canvas& c, Rect r, uint8_t kind, int16_t turn_deg, Color ink, Col
 // A distance to a turn as the rider reads it: feet or metres up close, miles
 // or km further out.
 void nav_distance(char* num, size_t n, const char** unit, double dist_ft, core::units::System sys);
+// The time to cover `dist_ft` at `mph`: "45 s", "12 min", "1 h 05"; empty
+// below 3 mph, where it would only count up.
+void nav_time(char* out, size_t n, double dist_ft, float mph);
 
 class TurnArrow : public Widget {
 public:

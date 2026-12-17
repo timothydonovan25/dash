@@ -4413,5 +4413,18 @@ int main() {
         CHECK(filled(7) == 0);                    // seven, no more
     }
 
+    CASE("the time to the next turn: seconds, minutes, hours; none when slow");
+    {
+        char t[16];
+        nav_time(t, sizeof t, 2640.0, 60.0f);    // half a mile at 60
+        CHECK(std::strcmp(t, "30 s") == 0);
+        nav_time(t, sizeof t, 5280.0 * 6, 30.0f); // 6 mi at 30
+        CHECK(std::strcmp(t, "12 min") == 0);
+        nav_time(t, sizeof t, 5280.0 * 65, 50.0f);
+        CHECK(std::strcmp(t, "1 h 18") == 0);
+        nav_time(t, sizeof t, 1000.0, 2.0f);
+        CHECK(t[0] == '\0');
+    }
+
     return check::report("ui");
 }

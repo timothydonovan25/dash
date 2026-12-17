@@ -149,6 +149,10 @@ the worst case.
   [--shot screen.png]` does it alongside the buttons, on the one port. It
   shows what the dash meant to draw, not the glass: a clean shot of a
   garbled screen points at the panel bus.
+- `ui put <name>.dui <bytes>`, then `ui <hex>` lines: a layout onto the
+  card with no drive mode (2.34.3). `tools/dash_ui_put.py my-layout.dui`
+  sends it; the dash checks it with decode(), writes it through a .tmp,
+  and shows it at once if it is the active one.
 - `usb drive`: the SD card as a USB drive on the laptop, parked only
   (CONFIG → SD card → USB drive does the same). The console goes away
   while it is a drive. When the laptop ejects it (or it is unplugged, or

@@ -140,8 +140,9 @@ public:
 private:
     BigNumber speed_;
     Label     clock_;
-    Label     limit_;   // over or under the speed limit, along the top
-    Widget*   list_[3] = {};
+    Label     lim_;       // SPEED's limit block, above the number
+    Label     lim_cap_;
+    Widget*   list_[4] = {};
 };
 
 // Turn-by-turn routing on the map from the card (core::route,

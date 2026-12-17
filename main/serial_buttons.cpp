@@ -117,8 +117,65 @@ struct ConsoleArg {
 };
 ConsoleArg g_console_arg;
 
+// `ui put <name>.dui <bytes>`, then `ui <hex>` lines until that many bytes
+// have come: a layout onto the card over USB (tools/dash_ui_put.py), checked
+// by decode() like the Wi-Fi page's PUT, written through a .tmp, and shown
+// at once if it is the active one. The console's task only; no drive mode.
+EXT_RAM_BSS_ATTR uint8_t g_ui_put[core::layout::kMaxEncoded];
+EXT_RAM_BSS_ATTR core::layout::Deck g_ui_put_check;
+char   g_ui_put_name[24];
+size_t g_ui_put_n = 0, g_ui_put_got = 0;
+
+int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool ui_put_line(const char* line, const services::Deps& d) {
+    if (std::strncmp(line, "ui ", 3) != 0) return false;
+    unsigned want = 0;
+    char name[24];
+    if (std::sscanf(line, "ui put %23s %u", name, &want) == 2) {
+        if (!services::valid_ui_name(name) || want == 0 || want > sizeof g_ui_put) {
+            std::printf("ui put: refused (name or size)\n");
+            g_ui_put_n = 0;
+            return true;
+        }
+        std::strcpy(g_ui_put_name, name);
+        g_ui_put_n = want;
+        g_ui_put_got = 0;
+        std::printf("ui put: ready for %u bytes\n", want);
+        return true;
+    }
+    if (!g_ui_put_n) { std::printf("ui put: not started\n"); return true; }
+    for (const char* p = line + 3; p[0] && p[1] && g_ui_put_got < g_ui_put_n; p += 2) {
+        const int hi = hex_nibble(p[0]), lo = hex_nibble(p[1]);
+        if (hi < 0 || lo < 0) { std::printf("ui put: bad hex\n"); g_ui_put_n = 0; return true; }
+        g_ui_put[g_ui_put_got++] = static_cast<uint8_t>(hi << 4 | lo);
+    }
+    if (g_ui_put_got < g_ui_put_n) return true;
+    const size_t n = g_ui_put_n;
+    g_ui_put_n = 0;
+    core::layout::Error why;
+    if (!core::layout::decode(g_ui_put, n, g_ui_put_check, &why)) {
+        std::printf("ui put: refused: %s %d\n", why.what, why.index);
+    } else if (!d.card || !d.card->present()) {
+        std::printf("ui put: no card\n");
+    } else if (!hal::ok(services::write_ui_file(*d.card, g_ui_put_name, g_ui_put, n))) {
+        std::printf("ui put: the card refused it\n");
+    } else {
+        if (d.layout && std::strcmp(d.layout->active, g_ui_put_name) == 0) d.layout->reload.store(true);
+        std::printf("ui put: ok, ui/%s %u bytes\n", g_ui_put_name, static_cast<unsigned>(n));
+    }
+    std::fflush(stdout);
+    return true;
+}
+
 void handle(const char* line, ui::ICommandSink& commands, const services::Deps& deps) {
     if (c6_line(line)) return;
+    if (ui_put_line(line, deps)) return;
     // `gps tx toggle [s]`: GPIO3 (GPS TX, said to be U16-6) taken from UART1
     // and switched high/low once a second for s seconds (default 30), so a
     // meter on U16-6 and U4-10 shows whether the pin really comes out there
@@ -280,7 +337,7 @@ void handle(const char* line, ui::ICommandSink& commands, const services::Deps& 
 void serial_task(void* arg) {
     const ConsoleArg& a = *static_cast<ConsoleArg*>(arg);
     ui::ICommandSink& commands = *a.commands;
-    char line[32];
+    char line[136];   // `ui <hex>` lines: 64 bytes each
     size_t n = 0;
     for (;;) {
         uint8_t ch;

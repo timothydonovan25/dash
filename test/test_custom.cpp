@@ -268,7 +268,7 @@ int main() {
         std::strcpy(s.name, "ALL");
         s.flags = 0;
         d.screen_count = 1;
-        // Every style there is, five to a row.
+        // Every style there is, six to a row.
         int i = 0;
         for (int st = 0; st < static_cast<int>(lay::Style::kCount); ++st) {
             lay::Readout& r = d.readouts[i];
@@ -277,13 +277,13 @@ int main() {
             r.ink = color::kAccent;
             r.ground = color::kBg;
             r.lo = 0; r.hi = 12000;
-            r.x = static_cast<int16_t>((i % 5) * 96);
-            r.y = static_cast<int16_t>((i / 5) * 106);
-            r.w = 92; r.h = 100;
+            r.x = static_cast<int16_t>((i % 6) * 80);
+            r.y = static_cast<int16_t>((i / 6) * 106);
+            r.w = 76; r.h = 100;
             r.scale = 2;
             ++i;
         }
-        CHECK(i == 15);
+        CHECK(i == 16);
         d.readout_count = static_cast<uint16_t>(i);
         s.readout_n = static_cast<uint8_t>(i);
         d.modes[0].screens[0] = lay::kCustomBase;
