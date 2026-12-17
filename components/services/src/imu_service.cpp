@@ -260,9 +260,12 @@ void imu_task(void* arg) {
                 const core::state::Gnss g = d.slots->gnss.get();
                 if (g.rx_ms != last_fix_rx_ms) {
                     last_fix_rx_ms = g.rx_ms;
+                    // The receiver's fixes only: the phone's (core::phone) are
+                    // on another clock and too late for the heading filter.
+                    const bool rx_fix = g.fix && g.src == core::state::kGnssReceiver;
                     const uint32_t taken =
-                        g.fix ? fix_clock.stamp(g.utc_ms, g.rx_ms) : g.rx_ms;
-                    filter.on_fix(g.course_deg, g.speed_mph, taken, g.fix, acfg);
+                        rx_fix ? fix_clock.stamp(g.utc_ms, g.rx_ms) : g.rx_ms;
+                    filter.on_fix(g.course_deg, g.speed_mph, taken, rx_fix, acfg);
                 }
 
                 if (n > 0) imu_temp_c = batch[n - 1].temp_c;

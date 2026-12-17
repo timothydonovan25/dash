@@ -570,6 +570,11 @@ const FieldDef kFields[] = {
     {530, "media.progress_pct", "SONG PROGRESS", "%", "", Type::Num, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.progress_pct)); }},
     {531, "nav.limit_delta_mph", "VS LIMIT", "mph", "", Type::Num, Quantity::Speed, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.nav.limit_delta_mph)); }},
     {532, "motion.gear_mph", "GEAR SPEED", "mph", "GearMPH", Type::Num, Quantity::Speed, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.motion.gear_mph)); }},
+    {533, "gnss.src", "SRC", "", "", Type::Int, Quantity::Plain, 0, static_cast<int8_t>(core::state::Dev::Gnss), nullptr, [](const Frame& f) { return num(static_cast<double>(f.gnss.src)); }},
+    {534, "phone.battery_pct", "BATTERY", "%", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.battery_pct)); }},
+    {535, "phone.charging", "CHARGING", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.phone.charging); }},
+    {536, "phone.signal_bars", "SIGNAL BARS", "", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.signal_bars)); }},
+    {537, "phone.updated_ms", "UPDATED", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.updated_ms)); }},
 };
 }  // namespace
 

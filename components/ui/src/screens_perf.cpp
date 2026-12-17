@@ -477,8 +477,20 @@ void PhoneScreen::enter(Canvas&) {
 void PhoneScreen::update(const Frame& f) {
     const core::state::Notify& n = f.notify;
     const bool linked = f.health.ok(core::state::Dev::Phone);
-    link_.set_text(linked ? "Phone connected" : "No phone. CONFIG -> Phone to pair one.");
-    char buf[48];
+    char buf[64];
+    // The phone's own state (§11.1 `H`), which it sends while linked.
+    const core::state::PhoneStat& ps = f.phone;
+    if (!linked) {
+        link_.set_text("No phone. CONFIG -> Phone to pair one.");
+    } else if (ps.updated_ms == 0) {
+        link_.set_text("Phone connected");
+    } else {
+        std::snprintf(buf, sizeof buf, "Phone: %u%%%s, signal %u/4%s",
+                      static_cast<unsigned>(ps.battery_pct), ps.charging ? " charging" : "",
+                      static_cast<unsigned>(ps.signal_bars),
+                      f.gnss.src == core::state::kGnssPhone ? ", phone GPS" : "");
+        link_.set_text(buf);
+    }
 
     if (n.seq == 0) {
         kind_.configure("NOTHING YET", theme::secondary, 2, Align::Left);

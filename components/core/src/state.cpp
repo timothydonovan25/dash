@@ -45,6 +45,7 @@ void snapshot(const Slots& s, uint32_t t_ms, Frame& f) {
     f.heart  = s.heart.get();
     f.hr_recovery = s.hr_recovery.get();
     f.crash = s.crash.get();
+    f.phone = s.phone.get();
     f.t_ms   = t_ms;
 }
 

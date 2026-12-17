@@ -28,6 +28,8 @@ struct Slots {
     Published<Waypoints> waypoint;  // logic
     Published<Nav>      nav;        // logic
     Published<PhoneDest> phone_dest; // ble; not in Frame, `logic` reads it
+    Published<PhoneFix>  phone_fix;  // ble; not in Frame, `gnss` merges it
+    Published<PhoneStat> phone;      // ble
     Published<Fused>    fused;      // logic
     Published<GearCal>  gear_cal;   // logic
     Published<Session>  session;    // logic
@@ -79,6 +81,7 @@ struct Frame {
     Heart    heart;
     HrRecovery hr_recovery;
     core::crash::State crash;
+    PhoneStat phone;
     uint32_t t_ms = 0;
 };
 

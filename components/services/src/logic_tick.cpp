@@ -416,6 +416,7 @@ void blackbox_row(Deps& d, LogicState& s, uint32_t now,
     rec.gps_mph = g.fix ? g.speed_mph : 0.0f;
     rec.hdop = g.hdop;
     rec.gps_utc_ms = g.utc_ms;
+    rec.gps_phone = g.src == core::state::kGnssPhone ? 1 : 0;
     rec.fused_mph = fo.mph;
     rec.fused_sigma = fo.sigma_mph;
     rec.alt_ft = g.fix ? g.alt_m * 3.28084f : 0.0f;
@@ -1484,8 +1485,11 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
         // arrival carries the receiver's varying latency, the UART and the
         // poll, and a lap time is the difference of two of them. Without a
         // fix the time of day may not be there yet, so arrival it is.
-        s.last_fix_ms = g.fix ? s.fix_clock.stamp(g.utc_ms, g.rx_ms) : g.rx_ms;
-        lf.valid = g.fix;
+        // The phone's fix (core::phone) is too coarse and late to time a
+        // lap, and its time is another clock: the receiver's only.
+        const bool rx_fix = g.fix && g.src == core::state::kGnssReceiver;
+        s.last_fix_ms = rx_fix ? s.fix_clock.stamp(g.utc_ms, g.rx_ms) : g.rx_ms;
+        lf.valid = rx_fix;
         lf.t_ms = s.last_fix_ms;
         lu = s.lap.update(lf, lc);
         const core::lap::Split sp = s.sectors.update(lf, g.course_deg, lu, lc);

@@ -148,6 +148,39 @@ struct Gnss {
     uint8_t sats_view = 0;
     uint8_t snr_best  = 0;
     uint8_t snr_top4  = 0;
+    // Where the position and time came from (core::phone::merge): the
+    // receiver, or the phone's while the receiver has none (§11.1 `Q`, `U`).
+    // The lap timer and the fix clock take only the receiver's.
+    uint8_t src = 0;
+};
+
+inline constexpr uint8_t kGnssReceiver = 0;
+inline constexpr uint8_t kGnssPhone    = 1;   // the phone's fix
+inline constexpr uint8_t kGnssPhoneTime = 2;  // the receiver's (no fix), the phone's clock
+
+// The phone's clock and GPS (§11.1 `U`, `Q`). `ble` writes; `gnss` merges
+// it into Gnss while the receiver has no fix. Not in Frame.
+struct PhoneFix {
+    int64_t  unix_ms    = 0;   // `U` or `Q`: UTC from the phone, 0 none yet
+    uint32_t unix_rx_ms = 0;   // the dash clock when it arrived
+    bool     has_pos    = false;
+    double   lat        = 0.0;
+    double   lon        = 0.0;
+    float    alt_m      = 0.0f;
+    float    speed_mph  = 0.0f;
+    float    course_deg = 0.0f;
+    float    acc_m      = 0.0f;   // the phone's horizontal accuracy, 68 %
+    int64_t  pos_unix_ms = 0;     // when the phone took the fix
+    uint32_t pos_rx_ms  = 0;      // the dash clock when it arrived
+};
+
+// The phone's own state (§11.1 `H`), for the PHONE screen. `ble` writes.
+// updated_ms 0: never told; cleared with Media when the phone goes.
+struct PhoneStat {
+    uint8_t  battery_pct = 0;
+    bool     charging    = false;
+    uint8_t  signal_bars = 0;    // 0..4
+    uint32_t updated_ms  = 0;
 };
 
 struct Trip {

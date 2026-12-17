@@ -78,6 +78,20 @@ S 1
 | `K` | sos acKnowledge | `K <id> <code>`: the answer to Ctrl's `X` — see below |
 | `G` | Go to | `G <lat> <lon> [name]`: a destination for NAV — see below |
 | `B` | Button | `B A`..`B E` a short pod press, `B a`..`B e` a long one — see below |
+| `U` | UTC | `U <unix_ms>`: the phone's clock, at each link and every 5 min (2.33) |
+| `Q` | Q fix | `Q <unix_ms> <lat> <lon> <alt_m> <speed_mps> <course_deg> <acc_m>`: the phone's GPS, 1 Hz, only while asked (2.33) |
+| `H` | pHone | `H <battery_pct> <charging 0\|1> <signal 0..4>`: at each link and on a change (2.33) |
+
+**The phone as clock and GPS (2.33, `core/phone`).** `ble` publishes `U`
+and `Q` to `phone_fix`; `gnss` merges it into the Gnss slot while the
+receiver has no fix: a phone fix under 3 s old becomes the fix
+(`Gnss::src` = phone), else the phone's clock runs the time of day while
+the receiver has none (6 h at most). The lap timer, the fix clock and the
+IMU's heading take only the receiver's fixes. The phone's GPS runs only
+while the dash asks on Ctrl: `F 1` once the receiver has had no fix for
+10 s, `F 0` once it has had one for 5 s, and again on each new link. The
+blackbox's last column `GpsPhone` is 1 while the position is the phone's.
+`H` shows on the PHONE screen and is cleared with the song when the phone goes.
 
 Rules the firmware side depends on:
 

@@ -44,6 +44,7 @@
 #include "core/crash/crash.hpp"
 #include "core/media/feed.hpp"
 #include "core/media/cover.hpp"
+#include "core/phone/phone.hpp"
 #include "core/tpms/tpms.hpp"
 
 #include "esp_hosted.h"
@@ -1802,6 +1803,49 @@ private:
     bool dirty_ = true;
 };
 
+// The phone as the dash's second clock and GPS, and its battery and signal
+// (§11.1 `U`, `Q`, `H`; Ctrl `F`; core::phone). Out of ble_task, whose
+// frame is at its limit: these run in their own.
+struct PhoneSide {
+    core::state::PhoneFix  fix;
+    core::state::PhoneStat stat;
+    core::phone::Need      need;
+    int8_t sent = -1;   // what this link was last told about the GPS; -1 nothing yet
+
+    // A Feed line that is one of these: applied and published.
+    __attribute__((noinline)) bool line(Deps& d, const uint8_t* data, size_t len, uint32_t now) {
+        if (core::phone::apply_time(fix, data, len, now) || core::phone::apply_fix(fix, data, len, now)) {
+            d.slots->phone_fix.publish(fix);
+            return true;
+        }
+        if (core::phone::apply_status(stat, data, len, now)) {
+            d.slots->phone.publish(stat);
+            return true;
+        }
+        return false;
+    }
+
+    // The phone gone: its battery and signal are not known any more.
+    void clear(Deps& d) {
+        stat = core::state::PhoneStat{};
+        d.slots->phone.publish(stat);
+    }
+
+    // Ask for the phone's GPS while the receiver has had no fix a while.
+    __attribute__((noinline)) void poll(uint16_t conn, bool link, bool receiver_fix, uint32_t now) {
+        const bool want = need.update(receiver_fix, now);
+        if (!link) {
+            sent = -1;   // a new link is told afresh
+            return;
+        }
+        if (sent == (want ? 1 : 0)) return;
+        char out[8];
+        send_ctrl_text(conn, out, core::phone::need_line(want, out, sizeof out));
+        ESP_LOGI(kTag, "phone GPS %s", want ? "wanted" : "not needed");
+        sent = want ? 1 : 0;
+    }
+};
+
 void ble_task(void* arg) {
     using core::state::Dev;
     Deps& d = *static_cast<Deps*>(arg);
@@ -1823,6 +1867,9 @@ void ble_task(void* arg) {
     core::state::Media media;
     // The phone's last notification (§11.1 `N`): this task is its one writer.
     core::state::Notify notify;
+    // The phone's clock, GPS and state. Static, not on the stack: this
+    // frame is at the 1 kB limit (cmake/dash_stack.cmake). One task, one copy.
+    static PhoneSide phone;
     uint16_t conn = BLE_HS_CONN_HANDLE_NONE;
     bool subscribed = false;
     bool synced = false;
@@ -1904,6 +1951,12 @@ void ble_task(void* arg) {
                         // The pod's stand-in (`B`): into the same queue the pod and console post to.
                         services::post_input_event(press);
                         diag.last_tag = 'B';
+                        diag_dirty = true;
+                        d.health->report_ok(Dev::Phone, now);
+                        break;
+                    }
+                    if (phone.line(d, e.data, e.len, now)) {
+                        diag.last_tag = static_cast<char>(e.data[0]);
                         diag_dirty = true;
                         d.health->report_ok(Dev::Phone, now);
                         break;
@@ -2088,6 +2141,7 @@ void ble_task(void* arg) {
             dropped_at_disconnect_ms = 0;
             media = core::state::Media{};
             media_dirty = true;
+            phone.clear(d);
         }
         if (media_dirty) d.slots->media.publish(media);
 
@@ -2209,6 +2263,7 @@ void ble_task(void* arg) {
                 send_ctrl_text(conn, line, core::crash::ok_line(cs.ok_id, line, sizeof line));
                 ok_sent_id = cs.ok_id;
             }
+            phone.poll(conn, link, g.fix && g.src == core::state::kGnssReceiver, now);
         }
         apple.poll(now);
         if (apple.diag() != diag.apple) {

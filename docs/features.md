@@ -827,6 +827,14 @@ least 30 s apart, and never more than 5 % from the calibrated base (CONFIG
   Running at 1 Hz reports as *Degraded*, not as a fault.
 - **Fix ageing** (`age_fix`). With no new fix for 2.5 s, the slot's `fix`
   goes false. One lost fix at 1 Hz is not a fault.
+- **The phone as backup clock and GPS** (2.33, `core/phone`,
+  `gnss_service.cpp`). With no receiver fix for 10 s the dash asks the
+  linked phone (Backpack) for its GPS; its fixes then fill the slot,
+  marked `gnss.src` = 1 and logged as `GpsPhone`. Speed, maps, NAV and the
+  SOS use them; the lap timer does not. Without any fix, the phone's
+  clock gives the time of day and the log's date. Radio §11.1 `U`, `Q`.
+- **Phone status** on the PHONE screen: battery, charging and signal bars
+  from the phone (`H`), and "phone GPS" while it is the source.
 - **Fix timing** onto the system clock (§7.1).
 - **Bike board: stuck at 1 Hz.** The receiver never hears the P4 (GPIO3 →
   U4-10), so the baud and rate commands never land; the firmware's side is
@@ -974,7 +982,7 @@ VIN sense tells them apart, and `ctrl` caps lamp duty on USB.
 ### 23.1 Ride log, the blackbox (`core/log/`)
 - **CSV, with columns named for RaceRender**, so one file is both the
   blackbox and a video overlay source:
-  `Time,Latitude,Longitude,MPH,RPM,X,Y,Lap,Heading,Gear,Lean,Pitch,GVert,LapTime,Sats,Flags,FrontMPH,RearMPH,GpsMPH,HDOP,GpsUtc,FusedMPH,FusedSigma,AltFt,HR,NavTurnFt,NavDestMi,LimitMPH,Volts,ShiftLamps,SlipPct,ThrottlePct,MapKpa,EngineTempF,IntakeTempF,InjRaw,FrontPsi,RearPsi`
+  `Time,Latitude,Longitude,MPH,RPM,X,Y,Lap,Heading,Gear,Lean,Pitch,GVert,LapTime,Sats,Flags,FrontMPH,RearMPH,GpsMPH,HDOP,GpsUtc,FusedMPH,FusedSigma,AltFt,HR,NavTurnFt,NavDestMi,LimitMPH,Volts,ShiftLamps,SlipPct,ThrottlePct,MapKpa,EngineTempF,IntakeTempF,InjRaw,FrontPsi,RearPsi,GpsPhone`
   (`core/src/log.cpp`). `Time` is in seconds, exact to the millisecond
   (2.24.14: a float lost it after 2.3 h), X is longitudinal g and Y is
   lateral g. `Volts` is the battery (0: no reading), `ShiftLamps` how many

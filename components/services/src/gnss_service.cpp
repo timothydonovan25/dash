@@ -5,6 +5,7 @@
 // about degrees and minutes.
 #include "services/services.hpp"
 #include "core/nmea/nmea.hpp"
+#include "core/phone/phone.hpp"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -40,6 +41,18 @@ void gnss_task(void* arg) {
 
     core::nmea::Parser parser;
     core::state::Gnss  fix;
+    // The phone's clock and GPS fill in while the receiver has no fix
+    // (core::phone::merge). The slot carries the merge; `fix` stays the receiver's.
+    uint32_t phone_gen = d.slots->phone_fix.generation();
+    uint32_t phone_pub_ms = 0;
+    uint8_t  last_src = core::state::kGnssReceiver;
+    auto publish = [&](uint32_t now) {
+        const core::state::Gnss g = core::phone::merge(fix, d.slots->phone_fix.get(), now);
+        d.slots->gnss.publish(g);
+        last_src = g.src;
+        phone_pub_ms = now;
+        wake_logic(d);
+    };
 
     // The receiver is brought up here, not in wiring::build(): agreeing a
     // baud rate takes seconds of listening, and nothing else in the boot
@@ -74,10 +87,9 @@ void gnss_task(void* arg) {
                 }
             }
             if (updated) {
-                d.slots->gnss.publish(fix);
                 // The lap timer, the traces and NAV act on a fix the moment
                 // it lands, not up to 20 ms later at logic's next tick.
-                wake_logic(d);
+                publish(now);
                 d.health->report_ok(core::state::Dev::Gnss, now);
             }
             if (d.system) {
@@ -93,9 +105,15 @@ void gnss_task(void* arg) {
         // fix, and only the first is a fault: `report_ok` above is what keeps
         // the health tracker's staleness timer fed. Either way its last
         // position is not a fix any more, for every reader of the slot.
-        if (core::nmea::age_fix(fix, now)) {
-            d.slots->gnss.publish(fix);
-            wake_logic(d);
+        if (core::nmea::age_fix(fix, now)) publish(now);
+
+        // A new phone fix or clock, or once a second while the phone's
+        // clock is the one running, so the time of day on screen moves.
+        const uint32_t pg = d.slots->phone_fix.generation();
+        if (!fix.fix && (pg != phone_gen ||
+                         (last_src != core::state::kGnssReceiver && now - phone_pub_ms >= 1000))) {
+            phone_gen = pg;
+            publish(now);
         }
 
         // No sleep on success: the read above is the wait, and it returns

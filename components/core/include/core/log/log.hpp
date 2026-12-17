@@ -95,6 +95,10 @@ struct Record {
     // with no sensor bound or none heard lately.
     float    front_psi   = 0.0f;
     float    rear_psi    = 0.0f;
+
+    // 1 while the position is the phone's GPS (core::phone), the receiver
+    // having none: coarser and a second behind. GpsPhone.
+    uint8_t  gps_phone   = 0;
 };
 
 enum Flags : uint16_t {
