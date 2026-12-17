@@ -206,6 +206,7 @@ void render_task(void* arg) {
     ui::App app(ctx);
     app.bind_settings(d.settings);
     app.set_hr_history(d.hr_history);
+    app.set_cover(d.cover_copy);
 
     TraceSource trip_src(d.trip_trace);
     TraceSource lap_src(d.lap_trace);
@@ -377,6 +378,8 @@ void render_task(void* arg) {
 
         // One coherent read of every slot, once per frame.
         const core::state::Frame frame = core::state::snapshot(*d.slots, now);
+        // A new cover from the phone: one 28.8 kB copy, only on a change.
+        if (d.cover_store && d.cover_copy) core::media::cover::take(*d.cover_store, *d.cover_copy);
         app.update(frame);
 
         hal::Status blit_status = hal::Status::Ok;

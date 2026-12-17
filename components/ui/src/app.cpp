@@ -162,7 +162,12 @@ void App::build(ScreenId id) {
     Screen* s = nullptr;
     switch (id) {
         case ScreenId::Speed:      s = make<SpeedScreen>(slot_); break;
-        case ScreenId::Media:      s = make<MediaScreen>(slot_); break;
+        case ScreenId::Media: {
+            auto* t = make<MediaScreen>(slot_);
+            t->set_cover(cover_);
+            s = t;
+            break;
+        }
         case ScreenId::Trip:       s = make<TripScreen>(slot_); break;
         case ScreenId::TripMap: {
             auto* t = make<TripMapScreen>(slot_);

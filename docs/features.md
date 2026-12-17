@@ -369,6 +369,13 @@ A dedicated now-playing screen. Title, artist and album are large enough to
 read, and there is a big progress ring and album art. Speed stays on screen
 in a small size so the screen is still useful while moving.
 
+**Album covers (2.32).** The art is the cover the phone sends over BLE's
+Cover characteristic (radio §11.1.2): 120×120 raw RGB565, about 1 to 2 s
+after a new album, shown only while the album on screen matches it. Without
+one (an iPhone, or a player with no artwork) a cover baked into flash, else
+blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
+`ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
+
 ### 6.3 TRIP
 Odometer, trip A, trip B, fuel estimate, engine hours and top speed, each in
 a framed box. **Long** E resets trip A. A short press does nothing, so a bump cannot reset it by accident.
@@ -1078,7 +1085,7 @@ response): check the C6's antenna. The watch has run on the demo.
 - **Priority demotion.** ESP-Hosted makes its SDIO/RPC tasks at priority 23
   with no core affinity, and `ble` lowers them to 8 by name.
 - The bond store writes flash only when the bike is still (§28).
-- The Android companion apps are in `~/phone/media-player` and `~/phone/backpack`, not in this repo.
+- The Android companion app is `~/phone/backpack`, not in this repo. `~/phone/media-player` (the flip phone's) is deprecated.
 - **An iPhone needs no app** (1.59, `radio-and-updates.md` §11.1.1). Once it is let
   in, `ble` finds its AMS and ANCS and subscribes: what is playing, the
   transport keys (as AMS remote commands), and calls, missed calls and

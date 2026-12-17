@@ -52,6 +52,8 @@ difference between `write()` and a stream.
 ```
 Service   6e5f0001-b5a3-f393-e0a9-e50e24dcca9e   "Dash Media"
   char    ...0002  Feed     write-no-response, UTF-8
+  char    ...0003  Ctrl     notify, dash to phone
+  char    ...0004  Cover    write-no-response, album cover chunks (§11.1.2)
 ```
 
 One handle, one line per write, tag character then the value:
@@ -82,8 +84,9 @@ Rules the firmware side depends on:
 - **One line per write.** The trailing newline is optional; the end of the
   write is the end of the line. No reassembly across writes, so a dropped
   write costs one field and not the parser's state.
-- **No chunking.** `CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU` is 256, so a
-  60-byte string is a single write. If a negotiated MTU ever comes back
+- **No chunking** on Feed. `CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU` is 256, so a
+  60-byte string is a single write. (The album cover is chunked, on its own
+  characteristic: §11.1.2.) If a negotiated MTU ever comes back
   smaller, truncate on the phone rather than chunking here.
 - **Any tag may arrive at any time**, and unknown tags are ignored rather
   than being an error. That is what lets a tag be added later without
@@ -209,6 +212,35 @@ name is in the GAP service. The advertisement itself is unchanged, so the
 Android app's service-UUID scan still finds it.
 
 DIAG → Radio's Ctrl row shows `AMS + ANCS` for an iPhone that is live.
+
+### 11.1.2 Album covers (2.32)
+
+A fourth characteristic, **Cover** `6e5f0004-…`, write and write-no-response,
+encrypted like Feed. The phone sends the current album's cover as **raw
+RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
+28,800 bytes, one chunk per write.
+
+| Bytes | Field |
+|---|---|
+| 0–3 | key, u32 little-endian: FNV-1a 32 of the album exactly as sent in `L` (after the phone's sanitize and 59-byte cut); 0 is never sent, a hash of 0 becomes 1 |
+| 4–5 | offset, u16 little-endian, even: where these bytes go in the picture |
+| 6– | pixels, RGB565 little-endian, row-major; an even count |
+
+- **In order.** Offset 0 starts a cover; each later chunk must start where
+  the last ended. A gap drops that cover until the next offset 0. ATT keeps
+  writes in order on one link, so only a write lost to a full buffer does this.
+- **The key, not arrival order, says which album a cover is.** The dash
+  shows a received cover only while `Media.album` hashes to its key, so a
+  cover still arriving for the last album never sits under the new one.
+- **The phone sends** a cover once per album change and again on each new
+  link, after Feed's first line is accepted, and only after Feed's queue is
+  empty: a title beats a picture. 240 pixel bytes a write (120 writes),
+  fewer if the MTU is smaller. No cover, or an empty album: nothing is sent.
+- **The dash** (`core/media/cover.hpp`) assembles on the NimBLE host task
+  straight into one of two PSRAM pictures and publishes the whole one;
+  `render` copies it (28.8 kB, once per cover) for `AlbumArt`. Nothing is
+  written to flash. About 86 kB of PSRAM in all.
+- An iPhone sends no cover: AMS has no artwork.
 
 ### 11.2 TPMS
 
@@ -400,12 +432,10 @@ and `Absent` when no ID is bound.
   radio that fills the slot.
 - **Cruise → MEDIA.** The dedicated media screen: song, album, artist and
   a fourth `MediaRow` for the current lyric line (tag `Y`), plus an
-  `AlbumArt` widget between the speed tile and the progress ring. Art is
-  matched locally against `ui/album_art.hpp` — a handful of albums baked
-  into flash at compile time — by the album title already on the wire;
-  nothing about a cover ever crosses BLE. Blank when the album is not one
-  of the baked-in ones, which is the common case for anyone's whole
-  library.
+  `AlbumArt` widget between the speed tile and the progress ring. The
+  cover is the one the phone sent over Cover (§11.1.2) when it matches the
+  album on screen; else one baked into flash (`ui/album_art.hpp`), matched
+  by album title; else blank.
 - **Stat → all data.** TPMS front and rear pressure and temperature.
 - **Diag → RADIO** (built). Connection state, bonded device, RSSI,
   last line accepted on the Feed characteristic, last TPMS advertisement

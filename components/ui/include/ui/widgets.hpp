@@ -12,6 +12,7 @@
 #include "core/units/units.hpp"
 #include "ui/widget.hpp"
 #include "ui/album_art.hpp"
+#include "core/media/cover.hpp"
 #include "core/state/vehicle.hpp"
 
 namespace ui {
@@ -590,20 +591,25 @@ private:
     bool     valid_       = false;
 };
 
-// The current lyric line's picture, matched by album title against a
-// handful of albums baked into flash (`ui/album_art.hpp`) — see that
-// header for why this never touches BLE. Blank when the album has no
-// baked-in cover, which is nearly always true: this is a rider's ~10
-// favourite albums, not their whole library.
+// The album's cover: the one the phone sent (core/media/cover.hpp) when
+// its key matches the album on screen, else one baked into flash
+// (`ui/album_art.hpp`), else blank.
 class AlbumArt : public Widget {
 public:
     void set(const char* album, bool valid);
+    // render's copy of the phone's newest cover; null: baked-in only.
+    void set_source(const core::media::cover::Copy* src) { src_ = src; }
     void render(Canvas& c) override;
 
 private:
+    bool received() const;
+
     TextBuf<60>              album_;
     bool                      valid_ = false;
+    uint32_t                  key_   = 0;
+    uint32_t                  drawn_gen_ = 0;   // src_->gen last drawn
     const album_art::Cover*  cover_ = nullptr;
+    const core::media::cover::Copy* src_ = nullptr;
 };
 
 // The one widget allowed to draw over whatever screen is up. A tyre losing

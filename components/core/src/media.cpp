@@ -1,4 +1,6 @@
 #include "core/media/feed.hpp"
+#include "core/media/cover.hpp"
+#include <atomic>
 
 #include <cstring>
 
@@ -180,3 +182,57 @@ size_t ctrl_line(uint8_t cmd, uint8_t out[3]) {
 }
 
 }  // namespace core::media
+
+// --- covers (core/media/cover.hpp) -----------------------------------------
+
+namespace core::media::cover {
+
+uint32_t key(const char* album) {
+    if (!album || !*album) return 0;
+    uint32_t h = 2166136261u;
+    for (const auto* p = reinterpret_cast<const uint8_t*>(album); *p; ++p) {
+        h = (h ^ *p) * 16777619u;
+    }
+    return h ? h : 1;
+}
+
+bool Assembler::add(const uint8_t* data, size_t len) {
+    if (!data || len <= kHeader) return false;
+    const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
+                       (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
+    const size_t off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
+    const size_t n = len - kHeader;
+    if (k == 0 || (off | n) & 1u || off + n > kBytes) return false;
+    if (off == 0) {
+        key_ = k;
+        got_ = 0;
+    } else if (k != key_ || off != got_) {
+        key_ = 0;   // a gap: this cover is lost until the phone starts another
+        return false;
+    }
+    const uint8_t back = static_cast<uint8_t>(s_.shown.get().buf ^ 1u);
+    std::memcpy(reinterpret_cast<uint8_t*>(s_.px[back]) + off, data + kHeader, n);
+    got_ += n;
+    if (got_ < kBytes) return false;
+    Shown sh;
+    sh.key = key_;
+    sh.buf = back;
+    s_.shown.publish(sh);
+    key_ = 0;
+    got_ = 0;
+    return true;
+}
+
+bool take(const Store& s, Copy& out) {
+    const uint32_t gen = s.shown.generation();
+    if (gen == out.gen) return false;
+    const Shown sh = s.shown.get();
+    std::memcpy(out.px, s.px[sh.buf & 1u], kBytes);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (s.shown.generation() != gen) return false;   // overwritten mid-copy
+    out.key = sh.key;
+    out.gen = gen;
+    return true;
+}
+
+}  // namespace core::media::cover

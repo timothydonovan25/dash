@@ -1633,17 +1633,32 @@ void MediaRow::render(Canvas& c) {
 
 // --- AlbumArt --------------------------------------------------------------
 
+bool AlbumArt::received() const {
+    return valid_ && src_ && key_ != 0 && src_->key == key_;
+}
+
 void AlbumArt::set(const char* album, bool valid) {
     const bool a = album_.set(album ? album : "");
     const bool b = assign_t(valid_, valid);
     if (a || b) {
         cover_ = (valid_ && !album_.empty()) ? album_art::find(album_.s)
                                               : nullptr;
+        key_ = core::media::cover::key(album_.s);
         touch();
     }
+    // The phone's cover for this album arrived, or a newer one replaced it.
+    if (received() && src_->gen != drawn_gen_) touch();
 }
 
 void AlbumArt::render(Canvas& c) {
+    if (received()) {
+        drawn_gen_ = src_->gen;
+        namespace cv = core::media::cover;
+        const int16_t x = static_cast<int16_t>(bounds.x + (bounds.w - cv::kSide) / 2);
+        const int16_t y = static_cast<int16_t>(bounds.y + (bounds.h - cv::kSide) / 2);
+        c.draw_image(x, y, src_->px, cv::kSide, cv::kSide);
+        return;
+    }
     c.fill_rect(bounds, color::kBg);
     if (!cover_) return;
     // Centred rather than stretched: the source is baked at a fixed size

@@ -1,11 +1,8 @@
 // Album art, baked into flash at compile time.
 //
-// The dash has no image decoder and §11.1 has no chunking, so art can never
-// cross the BLE link — but a rider only ever has a handful of albums they
-// actually ride to, and those are known ahead of time. So the picture is
-// never transferred at all: it is compiled in once, like `icons.hpp`'s
-// glyphs, and the phone already sends the album title as plain text (tag
-// `L`) to match against.
+// The fallback when the phone sends no cover (§11.1.2: an iPhone, an old
+// app, a player with no artwork): compiled in once, like `icons.hpp`'s
+// glyphs, and matched against the album title the phone sends (tag `L`).
 //
 // `tools/make_album_art.py` is the one-shot converter from a folder of
 // cover.jpg files to one of these tables; run it by hand when the set of

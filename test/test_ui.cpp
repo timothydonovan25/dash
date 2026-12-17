@@ -782,6 +782,39 @@ int main() {
         CHECK(!any_ink);
     }
 
+    CASE("the phone's cover shows while its key matches the album, else the baked one");
+    {
+        Screen320x480 s;
+        AlbumArt art;
+        const Rect box{50, 50, 120, 120};
+        art.set_bounds(box);
+        static core::media::cover::Copy cv;   // 28.8 kB: not on the stack
+        for (auto& p : cv.px) p = 0x1234;
+        cv.key = core::media::cover::key("Some Other Band's Album");
+        cv.gen = 1;
+        art.set_source(&cv);
+
+        art.set("Some Other Band's Album", true);
+        s.wipe();
+        art.render(s.canvas);
+        art.clear_dirty();
+        CHECK(s.canvas.pixel(110, 110) == 0x1234);
+
+        // Same album, no new cover: nothing to redraw. A newer one: redraw.
+        art.set("Some Other Band's Album", true);
+        CHECK(!art.dirty);
+        cv.gen = 2;
+        art.set("Some Other Band's Album", true);
+        CHECK(art.dirty);
+
+        // Another album: the cover is not its own, so the baked-in one.
+        art.set("Terra Incognita", true);
+        s.wipe();
+        art.render(s.canvas);
+        CHECK(s.canvas.pixel(110, 110) != 0x1234);
+        CHECK(s.canvas.pixel(110, 110) != color::kBg);
+    }
+
     CASE("the media block and its icons come and go together");
     {
         Fixture fx;

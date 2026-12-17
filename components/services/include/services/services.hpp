@@ -41,6 +41,7 @@
 #include "core/log/detail.hpp"
 #include "core/delta/delta.hpp"
 #include "core/hr/hr.hpp"
+#include "core/media/cover.hpp"
 #include "core/flash/flash.hpp"
 #include "services/track_store.hpp"
 #include "services/route_store.hpp"
@@ -90,6 +91,10 @@ struct Deps {
     core::state::TrackBuffer<core::state::TrackPoint, 4096>* lap_trace  = nullptr;
     // STAT -> HEART's ten minutes. render's App is its one writer.
     core::hr::History* hr_history = nullptr;
+    // The phone's album covers (§11.1.2): the store the NimBLE host task
+    // assembles into, and render's own copy of the newest, which it alone writes.
+    core::media::cover::Store* cover_store = nullptr;
+    core::media::cover::Copy*  cover_copy  = nullptr;
 
     // The blackbox. Producers push and never wait; `logger` drains it to the
     // card. 512 records at 50 Hz is ten seconds of slack, which is longer

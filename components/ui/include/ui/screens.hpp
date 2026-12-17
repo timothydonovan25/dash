@@ -112,6 +112,7 @@ public:
     // for §11's Ctrl everywhere in Cruise, not a screen-specific one.
     bool handle(const core::nav::InputEvent& e) override;
     WidgetList widgets() override;
+    void set_cover(const core::media::cover::Copy* c) { art_.set_source(c); }
 
 private:
     BigNumber     speed_;

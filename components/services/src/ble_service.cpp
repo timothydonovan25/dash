@@ -43,6 +43,7 @@
 #include "core/media/apple.hpp"
 #include "core/crash/crash.hpp"
 #include "core/media/feed.hpp"
+#include "core/media/cover.hpp"
 #include "core/tpms/tpms.hpp"
 
 #include "esp_hosted.h"
@@ -162,6 +163,10 @@ const ble_uuid128_t kFeedUuid = BLE_UUID128_INIT(
 const ble_uuid128_t kCtrlUuid = BLE_UUID128_INIT(
     0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
     0x93, 0xf3, 0xa3, 0xb5, 0x03, 0x00, 0x5f, 0x6e);
+// Cover, phone to dash, the album cover in chunks (§11.1.2), 6e5f0004-...
+const ble_uuid128_t kCoverUuid = BLE_UUID128_INIT(
+    0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
+    0x93, 0xf3, 0xa3, 0xb5, 0x04, 0x00, 0x5f, 0x6e);
 
 // An iPhone's AMS and ANCS (core/media/apple), which keeps the bytes so a
 // host test can check them against Apple's strings.
@@ -232,6 +237,10 @@ struct Ctx {
     uint8_t  own_addr_type = 0;
     uint16_t ctrl_val_handle = 0;     // filled in by NimBLE at registration
     std::atomic<uint32_t> dropped{0}; // events lost to a full queue
+    // The album cover (§11.1.2), assembled on the host task straight into
+    // PSRAM: 120 writes a cover would swamp the 16-event queue. Host task only.
+    core::media::cover::Assembler* cover = nullptr;
+    uint8_t cover_chunk[256] = {};
     // Phone links up, counted on the host task by the phone's GAP callback
     // as they connect and drop. The `ble` task's own `conn` lags the host by
     // a queue hop; this does not, so re-arming advertising on it can never
@@ -314,6 +323,20 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     return 0;
 }
 
+// One cover chunk. Copied and assembled here, on the host task: a memcpy of
+// at most 250 bytes into PSRAM, and a publish when the cover is whole.
+int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    if (!g_ctx.cover) return 0;   // no store wired: accepted and dropped
+    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+    if (len > sizeof(g_ctx.cover_chunk)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    if (ble_hs_mbuf_to_flat(ctxt->om, g_ctx.cover_chunk, len, nullptr) != 0) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    if (g_ctx.cover->add(g_ctx.cover_chunk, len)) ESP_LOGI(kTag, "album cover received");
+    return 0;
+}
+
 // Ctrl is notify-only, but NimBLE rejects a characteristic with no access
 // callback at registration.
 int ctrl_access(uint16_t, uint16_t, ble_gatt_access_ctxt*, void*) {
@@ -336,6 +359,14 @@ const ble_gatt_chr_def kChrs[] = {
         .access_cb = ctrl_access,
         .flags = BLE_GATT_CHR_F_NOTIFY,   // NimBLE adds the CCCD
         .val_handle = &g_ctx.ctrl_val_handle,
+    },
+    {
+        .uuid = &kCoverUuid.u,
+        .access_cb = cover_access,
+        // Bonded only, like Feed. A write command, for speed: a lost chunk
+        // costs only that cover (core/media/cover.hpp).
+        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP |
+                 BLE_GATT_CHR_F_WRITE_ENC,
     },
     {},
 };
@@ -2229,6 +2260,11 @@ void sniff_tpms(uint32_t ms, int8_t floor_dbm) {
 }
 
 void start_ble(Deps& d) {
+    if (d.cover_store) {
+        // Before the GATT server exists, so the host task never sees it change.
+        static core::media::cover::Assembler cover(*d.cover_store);
+        g_ctx.cover = &cover;
+    }
     g_ctx.q = xQueueCreate(16, sizeof(Event));
     if (!g_ctx.q) {
         d.health->report_error(core::state::Dev::BleHost, -1, d.clock->now_ms());
