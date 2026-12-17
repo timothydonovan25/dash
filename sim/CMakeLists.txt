@@ -68,3 +68,4 @@ target_link_libraries(dash_sim PRIVATE logic ui core halstub)
 # deciding which widget to make cheaper. See ui/wire_cost.hpp.
 add_executable(wire_report wire_report.cpp)
 target_link_libraries(wire_report PRIVATE ui core halstub)
+target_include_directories(wire_report PRIVATE ${ROOT}/components/bsp/include)

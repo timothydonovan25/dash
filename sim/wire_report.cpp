@@ -1,7 +1,7 @@
 // What each screen costs on the wire, per frame.
 //
 // The panel is this dashboard's budget: 307 kB a frame of RGB565 is about
-// 31 ms on the P4 board's 8-bit 8080 bus at 10 MHz, four 120 Hz periods, so a
+// 12 ms on the P4 board's 8-bit 8080 bus at 25 MHz, one and a half 120 Hz periods, so a
 // screen is affordable or not depending on how many pixels it actually
 // sends. This runs the firmware's own App, screens and
 // widgets against real Frames, asks the widgets themselves what went dirty,
@@ -12,6 +12,7 @@
 // task blits through, and each strip goes through ui::Shadow, as there, so
 // only its changed pixels are priced. The TOTAL line also says what the
 // frame would cost with each damage rectangle sent whole.
+#include "bsp/pins.hpp"
 #include "core/shift/shift.hpp"
 #include "ui/app.hpp"
 #include "ui/framebuffer_canvas.hpp"
@@ -36,11 +37,11 @@ constexpr size_t  kBandPixels = static_cast<size_t>(kScreenW) * kBandLines;
 
 // The bus as bsp/buses.cpp configures it on the P4 board, so a transfer
 // the 8080 driver would reject shows up here as a rejected transfer rather
-// than as a slow one. 10 MHz is bsp::kTftWrHz.
+// than as a slow one. The clock is bsp::kTftWrHz.
 constexpr uint32_t kBusLimitBytes = 480u * 40u * 2u;
 
 wire::Panel panel_model() {
-    wire::Panel p = wire::i80_8bit(10000000u);
+    wire::Panel p = wire::i80_8bit(static_cast<uint32_t>(bsp::kTftWrHz));
     p.bus_limit_bytes = kBusLimitBytes;
     return p;
 }

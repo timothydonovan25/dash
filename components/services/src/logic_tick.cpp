@@ -576,6 +576,8 @@ __attribute__((noinline)) void trace_route(Deps& d, LogicState& s, const core::r
     t.gen.fetch_add(1, std::memory_order_release);
 }
 
+static_assert(sizeof(core::state::Nav::Label::name) >= kRoadName, "a road name fits a map label");
+
 // The route's road names (RouteData::labels) into the frame the map draws
 // in, once per route; publish_nav copies them every frame.
 void label_route(LogicState& s, const RouteData* rd) {

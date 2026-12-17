@@ -652,7 +652,7 @@ struct Nav {
     static constexpr unsigned kMaxLabels = 4;
     struct Label {
         float x_ft = 0.0f, y_ft = 0.0f;
-        char  name[16] = {};
+        char  name[24] = {};   // services::kRoadName, so no street name is cut
     };
     Label    labels[kMaxLabels];
     uint8_t  n_labels = 0;

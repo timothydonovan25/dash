@@ -28,6 +28,17 @@ inline uint32_t cov15(float f) {
 }
 inline float clamp01(float f) { return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f; }
 
+// Fills [x0, x1) x [y0, y1) of a buffer. Plain arguments, not members: a
+// Color store may alias the canvas's int16_t members, and with members the
+// P4's compiler reloaded them and multiplied for every pixel (13
+// instructions a pixel; 3 this way).
+inline void fill_rows(Color* px, int stride, int x0, int y0, int x1, int y1, Color c) {
+    for (int y = y0; y < y1; ++y) {
+        Color* row = px + y * stride;
+        for (int x = x0; x < x1; ++x) row[x] = c;
+    }
+}
+
 // sin/cos of a clockwise-from-north angle, as (east, north). Multiples of 45
 // degrees are exact, so pixels exactly on an axis or diagonal ray are decided
 // by exact zeros, not by which side float rounding fell on.
@@ -83,17 +94,29 @@ void FrameBufferCanvas::draw_aa_glyph(const AaFont& font, const AaGlyph& g, int1
                    g.w, g.h};
     const Rect r = ink.clipped_to(vis);
     if (r.empty()) return;
-    const int16_t row_bytes = static_cast<int16_t>((g.w + 1) / 2);
+    const int row_bytes = (g.w + 1) / 2;
     const uint8_t* data = font.data + g.offset;
-    for (int16_t y = r.y; y < r.bottom(); ++y) {
+    // Text sits on a plain background nearly always, so each edge pixel's
+    // blend (nine multiplies) is remembered for the background it was made
+    // over: one blend per coverage level per background, not per pixel.
+    Color lut[16];
+    uint32_t have = 0;      // bit a: lut[a] is c over lut_bg at coverage a
+    Color lut_bg = 0;
+    const int stride = stride_;
+    const int x0 = r.x, x1 = r.right(), ink_x = ink.x;
+    for (int y = r.y; y < r.bottom(); ++y) {
         const uint8_t* row = data + (y - ink.y) * row_bytes;
-        Color* out = px_ + (y - oy_) * stride_ - ox_;
-        for (int16_t x = r.x; x < r.right(); ++x) {
-            const int16_t i = static_cast<int16_t>(x - ink.x);
+        Color* out = px_ + (y - oy_) * stride - ox_;
+        for (int x = x0; x < x1; ++x) {
+            const int i = x - ink_x;
             const uint8_t b = row[i >> 1];
             const uint32_t a = (i & 1) ? (b & 0x0F) : (b >> 4);
             if (a == 0) continue;
-            out[x] = a == 15 ? c : blend565(c, out[x], a);
+            if (a == 15) { out[x] = c; continue; }
+            const Color bg = out[x];
+            if (bg != lut_bg) { lut_bg = bg; have = 0; }
+            if (!(have & (1u << a))) { lut[a] = blend565(c, bg, a); have |= 1u << a; }
+            out[x] = lut[a];
         }
     }
 }
@@ -118,8 +141,7 @@ Color FrameBufferCanvas::pixel(int16_t x, int16_t y) const {
 
 void FrameBufferCanvas::fill(Color c) {
     c = theme::palette_color(c, palette_);
-    for (int16_t y = 0; y < h_; ++y)
-        for (int16_t x = 0; x < w_; ++x) px_[y * stride_ + x] = c;
+    fill_rows(px_, stride_, 0, 0, w_, h_, c);
 }
 
 void FrameBufferCanvas::fill_rect(const Rect& r, Color c) {
@@ -140,8 +162,7 @@ void FrameBufferCanvas::fill_rect(const Rect& r, Color c) {
     const int16_t y0 = clamp16(ry - oy_, 0, h_);
     const int16_t x1 = clamp16(rr - ox_, 0, w_);
     const int16_t y1 = clamp16(rb - oy_, 0, h_);
-    for (int16_t y = y0; y < y1; ++y)
-        for (int16_t x = x0; x < x1; ++x) px_[y * stride_ + x] = c;
+    fill_rows(px_, stride_, x0, y0, x1, y1, c);
 }
 
 void FrameBufferCanvas::draw_rect(const Rect& r, Color c) {
@@ -480,7 +501,19 @@ void FrameBufferCanvas::fill_arc_smooth(int16_t cx, int16_t cy, int16_t r_outer,
     for (int y = y_lo; y < y_hi; ++y) {
         const float dy = static_cast<float>(y - cy);
         Color* row = px_ + (y - oy_) * stride_ - ox_;
-        for (int x = x_lo; x < x_hi; ++x) {
+        // Only the ring's own span of this row, not the circle's whole
+        // bounding square: a gauge's thin band was a few percent of the
+        // pixels tested. One pixel of margin each way, so float rounding
+        // never skips a pixel the tests below would draw.
+        const float out2 = ro_out2 - dy * dy;
+        if (out2 <= 0.0f) continue;
+        const int half = static_cast<int>(std::sqrt(out2)) + 1;
+        const int row_lo = cx - half > x_lo ? cx - half : x_lo;
+        const int row_hi = cx + half + 1 < x_hi ? cx + half + 1 : x_hi;
+        const float in2 = ri_out2 - dy * dy;
+        const int hole = in2 > 0.0f ? static_cast<int>(std::sqrt(in2)) - 1 : -1;
+        for (int x = row_lo; x < row_hi; ++x) {
+            if (hole > 0 && x == cx - hole + 1) x = cx + hole;   // the hole: all skipped below
             const float dx = static_cast<float>(x - cx);
             const float d2 = dx * dx + dy * dy;
             if (d2 >= ro_out2 || d2 <= ri_out2) continue;
@@ -678,17 +711,36 @@ void FrameBufferCanvas::draw_text(int16_t x, int16_t y, const char* text,
         } else if (code >= f.first && code <= f.last &&
             vis.intersects(Rect{pen, y, gw, gh})) {
             const uint8_t* glyph = f.glyphs + (code - f.first) * f.width;
-            for (uint8_t col = 0; col < f.width; ++col) {
-                const uint8_t bits = glyph[col];
-                for (uint8_t row = 0; row < f.height; ++row) {
-                    if (!(bits & (1u << row))) continue;
-                    if (scale == 1) {
-                        put(static_cast<int16_t>(pen + col),
-                            static_cast<int16_t>(y + row), c);
-                    } else {
-                        fill_rect(Rect{static_cast<int16_t>(pen + col * scale),
-                                       static_cast<int16_t>(y + row * scale),
-                                       scale, scale}, c);
+            const Rect cell{pen, y, gw, gh};
+            if (cell.x >= vis.x && cell.y >= vis.y && cell.right() <= vis.right() &&
+                cell.bottom() <= vis.bottom()) {
+                // Wholly visible, which is nearly every glyph: straight into
+                // the buffer. Each lit dot was a clipped fill_rect call, the
+                // most called function on the canvas.
+                const int stride = stride_;
+                Color* const origin = px_ + (y - oy_) * stride + (pen - ox_);
+                for (uint8_t col = 0; col < f.width; ++col) {
+                    const uint8_t bits = glyph[col];
+                    for (uint8_t row = 0; row < f.height; ++row) {
+                        if (!(bits & (1u << row))) continue;
+                        Color* dot = origin + row * scale * stride + col * scale;
+                        for (uint8_t sy = 0; sy < scale; ++sy, dot += stride)
+                            for (uint8_t sx = 0; sx < scale; ++sx) dot[sx] = c;
+                    }
+                }
+            } else {
+                for (uint8_t col = 0; col < f.width; ++col) {
+                    const uint8_t bits = glyph[col];
+                    for (uint8_t row = 0; row < f.height; ++row) {
+                        if (!(bits & (1u << row))) continue;
+                        if (scale == 1) {
+                            put(static_cast<int16_t>(pen + col),
+                                static_cast<int16_t>(y + row), c);
+                        } else {
+                            fill_rect(Rect{static_cast<int16_t>(pen + col * scale),
+                                           static_cast<int16_t>(y + row * scale),
+                                           scale, scale}, c);
+                        }
                     }
                 }
             }
