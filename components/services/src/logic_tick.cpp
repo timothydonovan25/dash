@@ -1115,6 +1115,10 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
                 d.slots->wifi_request.publish(core::state::WifiRequest{
                     core::state::WifiRequest::Toggle});
                 break;
+            case core::state::CommandId::WifiForPhone:
+                d.slots->wifi_request.publish(core::state::WifiRequest{
+                    cmd.i ? core::state::WifiRequest::On : core::state::WifiRequest::Off});
+                break;
             case core::state::CommandId::NavDropWaypoint:
                 // Like the finish line: this task decides whether the fix
                 // is good enough to drop one on.

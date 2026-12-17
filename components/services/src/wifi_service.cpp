@@ -955,8 +955,15 @@ public:
             if (gen != request_gen) {
                 request_gen = gen;
                 const auto op = d_.slots->wifi_request.get().op;
-                if (w_.state == core::wifi::State::On) stop("turned off");
-                else if (op == core::state::WifiRequest::Toggle) start();
+                if (op == core::state::WifiRequest::On) {
+                    // The phone's log fetch: up, or kept up and its idle timer reset.
+                    if (w_.state != core::wifi::State::On) start();
+                    else g_web.touch();
+                } else if (w_.state == core::wifi::State::On) {
+                    stop("turned off");
+                } else if (op == core::state::WifiRequest::Toggle) {
+                    start();
+                }
             }
 
             if (w_.state != core::wifi::State::On) {

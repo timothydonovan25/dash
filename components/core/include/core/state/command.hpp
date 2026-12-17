@@ -58,6 +58,7 @@ enum class CommandId : uint8_t {
     TpmsLearnFront,   // CONFIG -> TPMS: the next new sensor is the front's (core/tpms)
     TpmsLearnRear,
     LayoutStock,      // CONFIG -> Display -> Stock screens: no custom layout (docs/custom-screens.md)
+    WifiForPhone,     // i: 1 the hotspot on (not a toggle) for the phone's log fetch, 0 off (§11.1 `W`)
 };
 
 struct Command {

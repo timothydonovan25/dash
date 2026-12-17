@@ -53,7 +53,7 @@ difference between `write()` and a stream.
 Service   6e5f0001-b5a3-f393-e0a9-e50e24dcca9e   "Dash Media"
   char    ...0002  Feed     write-no-response, UTF-8
   char    ...0003  Ctrl     notify, dash to phone
-  char    ...0004  Cover    write-no-response, album cover chunks (§11.1.2)
+  char    ...0004  Cover    write-no-response, album cover chunks; read: key held (§11.1.2)
 ```
 
 One handle, one line per write, tag character then the value:
@@ -81,6 +81,7 @@ S 1
 | `U` | UTC | `U <unix_ms>`: the phone's clock, at each link and every 5 min (2.33) |
 | `Q` | Q fix | `Q <unix_ms> <lat> <lon> <alt_m> <speed_mps> <course_deg> <acc_m>`: the phone's GPS, 1 Hz, only while asked (2.33) |
 | `H` | pHone | `H <battery_pct> <charging 0\|1> <signal 0..4>`: at each link and on a change (2.33) |
+| `W` | Wi-Fi | `W 1` asks for the hotspot (keeps it alive), `W 0` stops it (2.34) |
 
 **The phone as clock and GPS (2.33, `core/phone`).** `ble` publishes `U`
 and `Q` to `phone_fix`; `gnss` merges it into the Gnss slot while the
@@ -92,6 +93,15 @@ while the dash asks on Ctrl: `F 1` once the receiver has had no fix for
 10 s, `F 0` once it has had one for 5 s, and again on each new link. The
 blackbox's last column `GpsPhone` is 1 while the position is the phone's.
 `H` shows on the PHONE screen and is cleared with the song when the phone goes.
+
+**Ride logs and ride summary (2.34, `core/phone`).** Feed `W 1` starts the
+hotspot (command `wifi.phone`); once it is up the dash answers on Ctrl
+`W <password>` once per request, and the phone joins it and pulls new
+`logs/*.csv` over `/api/logs`. `W 0` stops it; the hotspot's own rules
+(3 mph, 10 min idle) still apply. Every 30 s, while it changed, Ctrl
+carries `R <dist_mi> <moving_s> <engine_s> <top_mph> <avg_mph> <jumps>
+<best_air_ms> <lean_l_deg> <lean_r_deg>` (`ride_line`); the phone keeps
+the last one as the ride's summary.
 
 Rules the firmware side depends on:
 
@@ -246,8 +256,11 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
 - **The key, not arrival order, says which album a cover is.** The dash
   shows a received cover only while `Media.album` hashes to its key, so a
   cover still arriving for the last album never sits under the new one.
+- **A read** of Cover answers the key of the cover the dash holds (u32 LE,
+  0 none; 2.34). The phone reads it on each new link and skips a cover
+  the dash already has.
 - **The phone sends** a cover once per album change and again on each new
-  link, after Feed's first line is accepted, and only after Feed's queue is
+  link unless the read says the dash has it, after Feed's first line is accepted, and only after Feed's queue is
   empty: a title beats a picture. 240 pixel bytes a write (120 writes),
   fewer if the MTU is smaller. No cover, or an empty album: nothing is sent.
 - **The dash** (`core/media/cover.hpp`) assembles on the NimBLE host task

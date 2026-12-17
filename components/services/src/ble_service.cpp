@@ -241,6 +241,7 @@ struct Ctx {
     // The album cover (§11.1.2), assembled on the host task straight into
     // PSRAM: 120 writes a cover would swamp the 16-event queue. Host task only.
     core::media::cover::Assembler* cover = nullptr;
+    const core::media::cover::Store* cover_store = nullptr;   // for a read of the key
     uint8_t cover_chunk[256] = {};
     // Phone links up, counted on the host task by the phone's GAP callback
     // as they connect and drop. The `ble` task's own `conn` lags the host by
@@ -327,6 +328,13 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
 // One cover chunk. Copied and assembled here, on the host task: a memcpy of
 // at most 250 bytes into PSRAM, and a publish when the cover is whole.
 int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
+    // A read is the key of the cover the dash holds (u32 LE, 0 none), so a
+    // phone back in range does not send the same picture again (§11.1.2).
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        const uint32_t k = g_ctx.cover_store ? g_ctx.cover_store->shown.get().key : 0;
+        const uint8_t le[4] = {uint8_t(k), uint8_t(k >> 8), uint8_t(k >> 16), uint8_t(k >> 24)};
+        return os_mbuf_append(ctxt->om, le, sizeof le) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+    }
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
     if (!g_ctx.cover) return 0;   // no store wired: accepted and dropped
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
@@ -365,9 +373,9 @@ const ble_gatt_chr_def kChrs[] = {
         .uuid = &kCoverUuid.u,
         .access_cb = cover_access,
         // Bonded only, like Feed. A write command, for speed: a lost chunk
-        // costs only that cover (core/media/cover.hpp).
+        // costs only that cover (core/media/cover.hpp). Read: the key held.
         .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP |
-                 BLE_GATT_CHR_F_WRITE_ENC,
+                 BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC,
     },
     {},
 };
@@ -1811,9 +1819,26 @@ struct PhoneSide {
     core::state::PhoneStat stat;
     core::phone::Need      need;
     int8_t sent = -1;   // what this link was last told about the GPS; -1 nothing yet
+    // The phone's log fetch (§11.1 `W`): it asked for the hotspot, and
+    // whether this link has been given the password yet.
+    bool wifi_wanted = false;
+    bool wifi_told = false;
+    // The ride so far (`R`): when it was last sent, and what it said.
+    uint32_t ride_ms = 0;
+    char     ride_last[96] = {};
 
     // A Feed line that is one of these: applied and published.
     __attribute__((noinline)) bool line(Deps& d, const uint8_t* data, size_t len, uint32_t now) {
+        bool on = false;
+        if (core::phone::parse_wifi(data, len, on)) {
+            // `logic` owns the request; the hotspot itself is `wifi`'s.
+            if (d.commands) d.commands->post(core::state::Command(core::state::CommandId::WifiForPhone,
+                                                                   static_cast<int32_t>(on ? 1 : 0)));
+            wifi_wanted = on;
+            wifi_told = false;
+            ESP_LOGI(kTag, "phone %s the hotspot for the ride logs", on ? "wants" : "is done with");
+            return true;
+        }
         if (core::phone::apply_time(fix, data, len, now) || core::phone::apply_fix(fix, data, len, now)) {
             d.slots->phone_fix.publish(fix);
             return true;
@@ -1831,12 +1856,34 @@ struct PhoneSide {
         d.slots->phone.publish(stat);
     }
 
-    // Ask for the phone's GPS while the receiver has had no fix a while.
-    __attribute__((noinline)) void poll(uint16_t conn, bool link, bool receiver_fix, uint32_t now) {
+    // Ask for the phone's GPS while the receiver has had no fix a while;
+    // give it the hotspot's password once up; send the ride so far.
+    __attribute__((noinline)) void poll(Deps& d, uint16_t conn, bool link, bool receiver_fix, uint32_t now) {
         const bool want = need.update(receiver_fix, now);
         if (!link) {
             sent = -1;   // a new link is told afresh
+            wifi_wanted = wifi_told = false;
+            ride_last[0] = '\0';
             return;
+        }
+        if (wifi_wanted && !wifi_told) {
+            const core::state::Wifi w = d.slots->wifi.get();
+            if (w.state == core::wifi::State::On && w.pass[0]) {
+                char out[32];
+                send_ctrl_text(conn, out, core::phone::wifi_line(w.pass, out, sizeof out));
+                wifi_told = true;
+            }
+        }
+        if (ride_last[0] == '\0' || now - ride_ms >= core::phone::kRideEveryMs) {
+            const core::state::Lap lap = d.slots->lap.get();
+            char out[96];
+            const size_t k = core::phone::ride_line(d.slots->session.get(), lap.max_lean_left_deg,
+                                                    lap.max_lean_right_deg, out, sizeof out);
+            ride_ms = now;
+            if (k && std::strcmp(out, ride_last) != 0) {
+                send_ctrl_text(conn, out, k);
+                std::memcpy(ride_last, out, k + 1);
+            }
         }
         if (sent == (want ? 1 : 0)) return;
         char out[8];
@@ -2263,7 +2310,7 @@ void ble_task(void* arg) {
                 send_ctrl_text(conn, line, core::crash::ok_line(cs.ok_id, line, sizeof line));
                 ok_sent_id = cs.ok_id;
             }
-            phone.poll(conn, link, g.fix && g.src == core::state::kGnssReceiver, now);
+            phone.poll(d, conn, link, g.fix && g.src == core::state::kGnssReceiver, now);
         }
         apple.poll(now);
         if (apple.diag() != diag.apple) {
@@ -2319,6 +2366,7 @@ void start_ble(Deps& d) {
         // Before the GATT server exists, so the host task never sees it change.
         static core::media::cover::Assembler cover(*d.cover_store);
         g_ctx.cover = &cover;
+        g_ctx.cover_store = d.cover_store;
     }
     g_ctx.q = xQueueCreate(16, sizeof(Event));
     if (!g_ctx.q) {

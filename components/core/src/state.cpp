@@ -104,6 +104,7 @@ const char* command_name(CommandId id) {
         case CommandId::TpmsLearnFront:    return "tpms.learn_front";
         case CommandId::TpmsLearnRear:     return "tpms.learn_rear";
         case CommandId::LayoutStock:       return "layout.stock";
+        case CommandId::WifiForPhone:      return "wifi.phone";
         case CommandId::GearCalStart:      return "gearcal.start";
         case CommandId::GearCalNext:       return "gearcal.next";
         case CommandId::GearCalSkip:       return "gearcal.skip";

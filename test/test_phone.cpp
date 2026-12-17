@@ -96,5 +96,26 @@ int main() {
         char line[8];
         CHECK(need_line(true, line, sizeof line) == 3 && std::strcmp(line, "F 1") == 0);
     }
+    CASE("W: the phone's log fetch, and the password back");
+    {
+        bool on = false;
+        CHECK(parse_wifi(b("W 1"), 3, on) && on);
+        CHECK(parse_wifi(b("W 0\n"), 4, on) && !on);
+        CHECK(!parse_wifi(b("W 2"), 3, on));
+        CHECK(!parse_wifi(b("W 1 x"), 5, on));
+        char line[16];
+        CHECK(wifi_line("12345678", line, sizeof line) == 10 && std::strcmp(line, "W 12345678") == 0);
+        CHECK(wifi_line("12345678", line, 8) == 0);   // does not fit: nothing
+    }
+
+    CASE("R: the ride so far");
+    {
+        core::state::Session s;
+        s.dist_mi = 23.456f; s.moving_s = 3120; s.engine_s = 3500; s.top_mph = 61.24f;
+        s.avg_mph = 27.0f; s.jumps = 3; s.best_air_ms = 840;
+        char line[96];
+        const size_t k = ride_line(s, 41.4f, 38.6f, line, sizeof line);
+        CHECK(k > 0 && std::strcmp(line, "R 23.46 3120 3500 61.2 27.0 3 840 41 39") == 0);
+    }
     return check::report("phone");
 }

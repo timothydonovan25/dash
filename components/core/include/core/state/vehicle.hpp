@@ -693,7 +693,8 @@ struct Wifi {
 
 // Turn the hotspot on or off, from `logic` to `wifi` like BleRequest.
 struct WifiRequest {
-    enum Op : uint8_t { None = 0, Toggle, Off };
+    // On: up, and left up if it already is (the phone's log fetch, §11.1 `W`).
+    enum Op : uint8_t { None = 0, Toggle, Off, On };
     uint8_t op = None;
 };
 

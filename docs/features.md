@@ -835,6 +835,11 @@ least 30 s apart, and never more than 5 % from the calibrated base (CONFIG
   clock gives the time of day and the log's date. Radio §11.1 `U`, `Q`.
 - **Phone status** on the PHONE screen: battery, charging and signal bars
   from the phone (`H`), and "phone GPS" while it is the source.
+- **Ride summary and logs to the phone** (2.34, `core/phone`,
+  `ble_service.cpp`). The dash sends the session's distance, times, top
+  and average speed, jumps and lean on Ctrl `R` every 30 s. On Feed `W 1`
+  it starts the hotspot and returns its password on Ctrl `W`, so Backpack
+  can download new ride logs by itself. Radio §11.1 `W`, `R`.
 - **Fix timing** onto the system clock (§7.1).
 - **Bike board: stuck at 1 Hz.** The receiver never hears the P4 (GPIO3 →
   U4-10), so the baud and rate commands never land; the firmware's side is

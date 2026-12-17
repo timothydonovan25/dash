@@ -1,4 +1,5 @@
 #include "core/phone/phone.hpp"
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -140,6 +141,29 @@ size_t need_line(bool want, char* buf, size_t n) {
     buf[2] = want ? '1' : '0';
     buf[3] = '\0';
     return 3;
+}
+
+bool parse_wifi(const uint8_t* data, size_t len, bool& on) {
+    while (len > 0 && (data[len - 1] == '\n' || data[len - 1] == '\r')) --len;
+    if (!data || len != 3 || data[0] != 'W' || data[1] != ' ') return false;
+    if (data[2] != '0' && data[2] != '1') return false;
+    on = data[2] == '1';
+    return true;
+}
+
+size_t wifi_line(const char* pass, char* buf, size_t n) {
+    const int k = std::snprintf(buf, n, "W %s", pass ? pass : "");
+    return k > 0 && static_cast<size_t>(k) < n ? static_cast<size_t>(k) : 0;
+}
+
+size_t ride_line(const state::Session& s, float lean_l_deg, float lean_r_deg, char* buf, size_t n) {
+    const int k = std::snprintf(buf, n, "R %.2f %u %u %.1f %.1f %u %u %.0f %.0f",
+                                static_cast<double>(s.dist_mi), static_cast<unsigned>(s.moving_s),
+                                static_cast<unsigned>(s.engine_s), static_cast<double>(s.top_mph),
+                                static_cast<double>(s.avg_mph), static_cast<unsigned>(s.jumps),
+                                static_cast<unsigned>(s.best_air_ms), static_cast<double>(lean_l_deg),
+                                static_cast<double>(lean_r_deg));
+    return k > 0 && static_cast<size_t>(k) < n ? static_cast<size_t>(k) : 0;
 }
 
 }  // namespace core::phone

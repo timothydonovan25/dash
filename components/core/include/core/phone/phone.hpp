@@ -56,4 +56,19 @@ private:
 // The Ctrl line asking for or stopping the phone's GPS: "F 1" or "F 0".
 size_t need_line(bool want, char* buf, size_t n);
 
+// §11.1 `W 1` / `W 0` on Feed: the phone wants the hotspot up to fetch the
+// ride logs, or is done. True if the line was one; `on` says which.
+bool parse_wifi(const uint8_t* data, size_t len, bool& on);
+
+// The Ctrl answer once the hotspot is up: "W <password>". Only ever sent to
+// the bonded phone, over the encrypted link.
+size_t wifi_line(const char* pass, char* buf, size_t n);
+
+// The ride so far, on Ctrl, for the phone's ride history (2.34):
+//     R <dist_mi> <moving_s> <engine_s> <top_mph> <avg_mph> <jumps> <best_air_ms> <lean_l_deg> <lean_r_deg>
+// Sent every kRideEveryMs while linked if it changed, and on each new link.
+// The last one before the link goes is the ride: a session is a power-on.
+inline constexpr uint32_t kRideEveryMs = 30000;
+size_t ride_line(const state::Session& s, float lean_l_deg, float lean_r_deg, char* buf, size_t n);
+
 }  // namespace core::phone
