@@ -778,7 +778,8 @@ private:
     const core::layout::Readout*  r_ = nullptr;
     const core::layout::FieldDef* f_ = nullptr;
     TextBuf<32>  text_;
-    TextBuf<24>  road_;          // Style::Turn: the road after the turn
+    TextBuf<20>  road_;          // Style::Turn: the road after the turn (19 characters)
+    TextBuf<12>  time_;          // Style::Turn: the time to the turn, "45 s"
     const char*  unit_ = "";
     bool         valid_ = false;
     bool         lit_ = false;

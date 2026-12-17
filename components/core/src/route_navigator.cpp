@@ -114,12 +114,13 @@ bool Navigator::following() const {
                            phase_ == Phase::Arrived);
 }
 
-Progress Navigator::tick(const Route* live, Point here, bool fix, uint32_t now_ms) {
+Progress Navigator::tick(const Route* live, Point here, bool fix, uint32_t now_ms,
+                         float course_deg) {
     now_ms_ = now_ms;
     if (fix) here_ = here;
     if (phase_ == Phase::Arrived && now_ms - arrived_ms_ >= cfg_.arrived_hold_ms) cancel();
     if (!live || !following()) return Progress{};
-    const Progress p = follower_.update(*live, here, fix, now_ms);
+    const Progress p = follower_.update(*live, here, fix, now_ms, course_deg);
     if (p.reroute) want_reroute_ = true;
     if (!p.off_route) want_reroute_ = false;
     if (p.arrived && phase_ != Phase::Arrived) {

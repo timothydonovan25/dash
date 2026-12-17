@@ -1273,7 +1273,9 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
             s.nav.set_max_mph(core::config::nav_limit_mph(d.settings->nav_speed_limit));
         }
         phone_destination(d, s, g, here);
-        s.nav_progress = s.nav.tick(live, here, g.fix, now);
+        // The course only when moving: GPS course is noise at a walk.
+        const float course = g.fix && g.speed_mph >= 8.0f ? g.course_deg : -1.0f;
+        s.nav_progress = s.nav.tick(live, here, g.fix, now, course);
         pump_route(d, s, g, here, now);
         if (scheduled) publish_nav(d, s);
     }

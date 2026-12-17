@@ -392,7 +392,8 @@ off) keeps routes off roads posted over it; off allows interstates. See
 
 The distance to the next turn carries the time to it at the present speed
 (2.34.2, `ui::nav_time`): "45 s", "12 min", "1 h 05"; none under 3 mph.
-NAV puts it after the unit, a custom screen's Turn readout before the road.
+NAV puts it after the unit; a custom screen's Turn readout gives it a line of
+its own under the distance, as large and in the same colour (2.34.6).
 
 **Picker:**
 - The first row is **Where to?**: spell an address, town or place with the

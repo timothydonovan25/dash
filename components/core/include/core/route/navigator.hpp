@@ -70,7 +70,9 @@ public:
     bool answered(Status s, const Route& r, uint32_t now_ms);
 
     // Each pass, with the live route (null for none) and where the bike is.
-    Progress tick(const Route* live, Point here, bool fix, uint32_t now_ms);
+    // `course_deg` as Follower::update: negative when not known.
+    Progress tick(const Route* live, Point here, bool fix, uint32_t now_ms,
+                  float course_deg = -1.0f);
 
     Phase      phase() const { return phase_; }
     Status     status() const { return status_; }

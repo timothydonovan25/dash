@@ -120,10 +120,11 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
         const char* unit = "";
         if (live) nav_distance(num, sizeof num, &unit, n.to_cue_ft, c.units);
         bool changed = text_.set(num);
-        // The time to the turn leads the road line: "45 s  Main St".
+        // The time to the turn on a line of its own, as big as the distance.
         char t[12] = "", road[24] = "";
         if (live) nav_time(t, sizeof t, n.to_cue_ft, fr.motion.best_mph);
-        if (live) std::snprintf(road, sizeof road, "%s%s%.19s", t, t[0] ? "  " : "", n.cue_road);
+        if (live) std::snprintf(road, sizeof road, "%.19s", n.cue_road);
+        changed |= time_.set(t);
         changed |= road_.set(road);
         changed |= assign_t(unit_, unit);
         changed |= assign_t(valid_, live);
@@ -439,7 +440,9 @@ void ReadoutWidget::render(Canvas& c) {
             // Wide: the arrow in a square on the left, the distance and road
             // beside it. Otherwise the arrow on top, the words under it.
             const int16_t th = c.text_height(r.scale), gap = 4;
-            const int16_t words = static_cast<int16_t>(th + gap + c.text_height(1));
+            const bool timed = time_.s[0] != '\0';
+            const int16_t time_h = timed ? static_cast<int16_t>(th + gap) : 0;
+            const int16_t words = static_cast<int16_t>(th + gap + time_h + c.text_height(1));
             const bool beside = bounds.w >= bounds.h + 40;
             const bool under = !beside && bounds.h - words - gap >= 20;
             Rect ar = bounds;
@@ -462,10 +465,17 @@ void ReadoutWidget::render(Canvas& c) {
             c.draw_text(nx, ty, t, ink, r.scale, Align::Left);
             if (unit_on) c.draw_text(static_cast<int16_t>(nx + nw + 6), static_cast<int16_t>(ty + th - c.text_height(1)),
                                      unit_, color::kDim, 1, Align::Left);
+            if (timed) {
+                char tt[12];
+                std::snprintf(tt, sizeof tt, "%s", time_.s);
+                fit(tt, tw, r.scale);
+                c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap), tt, ink, r.scale,
+                            beside ? Align::Left : Align::Center);
+            }
             char road[24];
             std::snprintf(road, sizeof road, "%s", road_.s);
             fit(road, tw, 1);
-            c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap), road, color::kText, 1,
+            c.draw_text(beside ? tx : bounds.cx(), static_cast<int16_t>(ty + th + gap + time_h), road, color::kText, 1,
                         beside ? Align::Left : Align::Center);
             return;
         }

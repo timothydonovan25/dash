@@ -122,5 +122,55 @@ int main() {
         CHECK(!f.update(empty, east(0), true, 0).on);
     }
 
+    CASE("riding back against the route: wrong way, then a reroute, though still on the road");
+    {
+        Follower f;
+        CHECK(!f.update(r, east(600), true, 0, 90.0f).wrong_way);
+        Progress p = f.update(r, east(590), true, 1000, 270.0f);    // 10 m back: not yet
+        CHECK(!p.wrong_way && !p.off_route);
+        p = f.update(r, east(570), true, 2000, 270.0f);             // 30 m back
+        CHECK(p.wrong_way && p.off_route && !p.reroute);
+        CHECK(p.xtrack_dm < 10);                                    // on the line all the while
+        p = f.update(r, east(450), true, 7000, 270.0f);
+        CHECK(p.reroute);
+        p = f.update(r, east(460), true, 8000, 90.0f);              // turned round again
+        CHECK(!p.wrong_way && !p.off_route);
+    }
+
+    CASE("without a course, backwards is not known: no wrong way");
+    {
+        Follower f;
+        f.update(r, east(600), true, 0);
+        const Progress p = f.update(r, east(400), true, 1000);
+        CHECK(!p.wrong_way && !p.off_route);
+    }
+
+    CASE("pointing the wrong way at the start is not wrong way: nothing to go back from");
+    {
+        Follower f;
+        CHECK(!f.update(r, east(0), true, 0, 270.0f).wrong_way);
+        CHECK(!f.update(r, east(-30), true, 1000, 270.0f).wrong_way);
+    }
+
+    CASE("a road used both ways: the course picks the side being ridden");
+    {
+        RouteStorage<16, 2> m2;
+        Route ob = m2.make();
+        for (int i = 0; i <= 10; ++i) {      // 500 m east, then back west on the same road
+            RoutePoint& q = ob.pts[ob.n_pts++];
+            q = RoutePoint{};
+            q.p = Point{kLat0, kLon0 + (i <= 5 ? i : 10 - i) * kLon100m};
+            q.dist_dm = uint32_t(i * 1000);
+            q.time_ds = uint32_t(i * 100);
+        }
+        ob.cues[ob.n_cues++] = Cue{10, 10000, 0, 0, CueKind::Arrive, 0};
+        ob.total_dm = 10000;
+        ob.total_ds = 1000;
+        Follower out;
+        CHECK_NEAR(out.update(ob, east(200), true, 0, 90.0f).along_dm, 2000, 5);
+        Follower back;
+        CHECK_NEAR(back.update(ob, east(200), true, 0, 270.0f).along_dm, 8000, 5);
+    }
+
     return check::report("route_follow");
 }

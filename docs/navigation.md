@@ -152,6 +152,12 @@ Points to know:
   at its real angle and named for the road out. There is no "exit N": the
   graph cannot tell an exit from a point where the ring's way is merely
   split, and a wrong number is worse than none.
+- **Wrong way.** Above 8 mph the GPS course goes in too (2.34.6). A route
+  segment pointing against it counts as 50 m further away, so a road the
+  route uses both ways matches the side being ridden; and riding against the
+  matched segment, 20 m back from the furthest point reached, is off route,
+  even on the line. A road that ran back beside the route had kept the bike
+  within 50 m, and the distance to the turn grew instead of a reroute.
 - **Off route.** More than 50 m off the line for 5 s triggers a reroute
   from the bike's position. Reroutes are at most one per 10 s, and a failed
   one keeps the old route. Arrival is within 30 m.

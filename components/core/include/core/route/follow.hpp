@@ -16,6 +16,12 @@ struct FollowConfig {
     uint32_t arrive_dm    = 300;     // within 30 m of the end
     uint32_t back_segs    = 8;       // how far back along the line to look
     uint32_t ahead_segs   = 400;     // and forward
+    // Riding against the route's direction (the GPS course over 90 degrees
+    // from the segment matched) and this far back from the furthest point
+    // reached: off the route, as if beyond off_route_dm. A road that runs
+    // back beside the route kept the bike within 50 m of it, and the
+    // distance to the turn grew instead of a reroute.
+    uint32_t wrong_way_dm = 200;
     // A new posted limit shows once the bike has been on it this long. At
     // a junction the nearest segment can swap between two roads, and an
     // untagged stub between two tagged roads reads 0, so the raw value
@@ -27,6 +33,7 @@ struct Progress {
     bool     on        = false;   // a route is being followed and there is a fix
     bool     off_route = false;   // beyond off_route_dm right now
     bool     reroute   = false;   // true on the one update the off-route timer runs out
+    bool     wrong_way = false;   // riding against the route (FollowConfig::wrong_way_dm)
     bool     arrived   = false;   // latched until reset()
     uint32_t seg       = 0;       // the segment the bike is on
     uint32_t along_dm  = 0;       // from the route's start
@@ -60,13 +67,17 @@ public:
     explicit Follower(const FollowConfig& c = FollowConfig()) : cfg_(c) {}
 
     void reset();     // a new route
-    Progress update(const Route& r, Point pos, bool fix, uint32_t now_ms);
+    // `course_deg`: the direction of travel, clockwise from north, or
+    // negative when not known (stopped, slow, no fix).
+    Progress update(const Route& r, Point pos, bool fix, uint32_t now_ms,
+                    float course_deg = -1.0f);
 
 private:
     FollowConfig cfg_;
     Progress last_{};
     uint32_t seg_ = 0;
     uint32_t off_since_ms_ = 0;
+    uint32_t max_along_dm_ = 0;   // the furthest along the route reached
     LimitHold mph_;               // Progress::mph, reset with each route
     bool off_ = false;
     bool asked_ = false;
