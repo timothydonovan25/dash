@@ -680,6 +680,8 @@ int main() {
 
     std::vector<ui::Color> px(static_cast<size_t>(ui::kScreenW) * ui::kScreenH, 0);
     ui::FrameBufferCanvas canvas(px.data(), ui::kScreenW, ui::kScreenH);
+    core::layout::default_deck(*layout_live);   // stock is a deck too
+    app.set_deck(layout_live);
     app.begin(canvas);
 
     ui::wire::Panel wire_panel = ui::wire::i80_8bit(10000000u);   // bsp::kTftWrHz

@@ -31,6 +31,35 @@ void add_mode(Deck& d, const char* name, std::initializer_list<uint8_t> ids) {
     for (uint8_t id : ids) m.screens[m.count++] = id;
 }
 
+Screen& add_screen(Deck& d, const char* name, uint8_t flags, Color bg) {
+    Screen& s = d.screens[d.screen_count++];
+    set_name(s.name, name);
+    s.flags = flags;
+    s.background = bg;
+    s.chrome_first = d.chrome_count;
+    s.readout_first = d.readout_count;
+    return s;
+}
+
+void add_chrome(Deck& d, Screen& s, Shape shape, Color color, int16_t x, int16_t y, int16_t w, int16_t h,
+                uint8_t radius, uint8_t scale, uint8_t align, const char* text) {
+    Chrome& c = d.chrome[d.chrome_count++];
+    c.shape = shape; c.color = color; c.x = x; c.y = y; c.w = w; c.h = h;
+    c.radius = radius; c.scale = scale; c.align = align;
+    std::strncpy(c.text, text, kTextLen - 1);
+    ++s.chrome_n;
+}
+
+void add_readout(Deck& d, Screen& s, uint16_t field, int style, uint8_t scale, uint8_t flags, uint8_t align,
+                 int16_t x, int16_t y, int16_t w, int16_t h, Color ink, Color ground,
+                 float lo, float hi, float warn, float alarm) {
+    Readout& r = d.readouts[d.readout_count++];
+    r.field = field; r.style = static_cast<Style>(style); r.scale = scale; r.flags = flags; r.align = align;
+    r.x = x; r.y = y; r.w = w; r.h = h; r.ink = ink; r.ground = ground;
+    r.lo = lo; r.hi = hi; r.warn = warn; r.alarm = alarm;
+    ++s.readout_n;
+}
+
 bool fail(Error* why, const char* what, int index = -1) {
     if (why) { why->what = what; why->index = index; }
     return false;
@@ -68,11 +97,36 @@ const char* builtin_name(uint8_t id) {
     return id < kBuiltinEnd ? kBuiltinNames[id] : nullptr;
 }
 
+// The rider's own layout (2.34.4), drawn in the editor and made the stock
+// one: CRUISE's second screen is a custom one. Field ids are permanent.
 void default_deck(Deck& d) {
     d = Deck{};
-    add_mode(d, "CRUISE", {kSpeed, kMedia, kTrip, kTripMap, kNav, kMinimal, kPhone});
-    add_mode(d, "TRACK",  {kRace, kLap, kLapHistory, kTrackMap, kSession});
-    add_mode(d, "STAT",   {kAllData, kEngine, kAttitude, kPerf, kStunt, kHeart});
+    add_mode(d, "CRUISE", {kSpeed, kCustomBase + 0, kMedia, kNav, kMinimal});
+    add_mode(d, "TRACK", {kRace, kLap, kLapHistory, kTrackMap, kSession});
+    add_mode(d, "STAT", {kAllData, kEngine, kAttitude, kPerf, kStunt, kHeart, kTrip, kTripMap});
+    Screen& s0 = add_screen(d, "CRUISE", 0, 0x0841);
+    add_chrome(d, s0, Shape::RoundRect, 0x4a69, 4, 4, 170, 112, 8, 1, 0, "");
+    add_chrome(d, s0, Shape::RoundRect, 0x4a69, 178, 4, 68, 112, 8, 1, 0, "");
+    add_chrome(d, s0, Shape::Text, 0x8c71, 212, 10, 0, 0, 0, 1, 1, "GEAR");
+    add_chrome(d, s0, Shape::Text, 0x8c71, 428, 126, 0, 0, 0, 1, 1, "TYRES psi");
+    add_chrome(d, s0, Shape::Text, 0x8c71, 276, 304, 0, 0, 0, 1, 1, "TPS");
+    add_readout(d, s0, 23 /* motion.best_mph */, 1, 8, 2, 1, 8, 10, 162, 100, 0xe75e, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 14 /* engine.gear */, 1, 6, 0, 1, 182, 22, 60, 90, 0x464f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 289 /* nav.cue_kind */, 13, 4, 2, 0, 250, 4, 226, 112, 0x3d5f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 55 /* gnss.utc_ms */, 2, 3, 0, 1, 8, 178, 162, 28, 0xe75e, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 295 /* nav.limit_mph */, 14, 2, 0, 1, 47, 124, 84, 44, 0x3d5f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 7 /* engine.intake_c */, 4, 2, 3, 1, 182, 122, 94, 96, 0x3d5f, 0x0841, 0.0f, 120.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 6 /* engine.engine_c */, 4, 2, 15, 1, 278, 122, 94, 96, 0x3d5f, 0x0841, 0.0f, 120.0f, 105.0f, 115.0f);
+    add_readout(d, s0, 107 /* tpms.front.psi */, 11, 3, 20, 1, 386, 140, 84, 34, 0x464f, 0x0841, 0.0f, 30.0f, 10.0f, 0.0f);
+    add_readout(d, s0, 113 /* tpms.rear.psi */, 11, 3, 20, 1, 386, 180, 84, 34, 0x464f, 0x0841, 0.0f, 30.0f, 10.0f, 0.0f);
+    add_readout(d, s0, 101 /* media.state */, 15, 2, 0, 1, 8, 228, 26, 26, 0x3d5f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 97 /* media.title */, 2, 3, 0, 0, 38, 228, 210, 26, 0xe75e, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 98 /* media.album */, 2, 2, 0, 0, 10, 256, 238, 18, 0x8c71, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 99 /* media.artist */, 2, 2, 0, 0, 10, 276, 238, 18, 0x8c71, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 530 /* media.progress_pct */, 3, 2, 0, 1, 10, 300, 238, 10, 0x3d5f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 3 /* engine.tps_pct */, 7, 2, 0, 1, 266, 230, 20, 70, 0x3d5f, 0x0841, 0.0f, 100.0f, 0.0f, 0.0f);
+    add_readout(d, s0, 92 /* elec.vbat */, 0, 3, 31, 0, 292, 232, 88, 78, 0xe75e, 0x0841, 11.0f, 15.0f, 12.2f, 11.8f);
+    add_readout(d, s0, 493 /* heart.bpm */, 0, 3, 3, 0, 384, 232, 88, 78, 0xe75e, 0x0841, 50.0f, 190.0f, 0.0f, 0.0f);
 }
 
 void chrome_box(const Chrome& c, int16_t& x0, int16_t& y0, int16_t& x1, int16_t& y1) {

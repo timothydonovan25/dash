@@ -17,6 +17,21 @@ using core::state::Frame;
 namespace lay = core::layout;
 
 namespace {
+// The stock modes before 2.34.4, with no custom screen: a plain base for
+// the cases below, which add their own screens to it.
+void classic(lay::Deck& d) {
+    d = lay::Deck{};
+    const char* names[3] = {"CRUISE", "TRACK", "STAT"};
+    const uint8_t ids[3][7] = {{1, 2, 3, 4, 5, 6, 7}, {8, 9, 10, 11, 12}, {13, 14, 15, 16, 17, 18}};
+    const uint8_t counts[3] = {7, 5, 6};
+    d.mode_count = 3;
+    for (int m = 0; m < 3; ++m) {
+        std::strcpy(d.modes[m].name, names[m]);
+        d.modes[m].count = counts[m];
+        for (int i = 0; i < counts[m]; ++i) d.modes[m].screens[i] = ids[m][i];
+    }
+}
+
 struct Glass {
     std::vector<Color> px;
     FrameBufferCanvas  canvas;
@@ -65,7 +80,7 @@ constexpr lay::Builtin kSecond = lay::kTrip;
 // Stock modes, then ENDURO: a custom screen and a built-in already in CRUISE.
 lay::Deck& enduro() {
     static lay::Deck* d = new lay::Deck;
-    lay::default_deck(*d);
+    classic(*d);
     lay::Screen& s = d->screens[0];
     std::strcpy(s.name, "ENDURO");
     s.flags = lay::Screen::kTitle;
@@ -97,10 +112,26 @@ lay::Deck& enduro() {
 }  // namespace
 
 int main() {
-    CASE("the stock deck changes nothing");
+    CASE("the stock deck: CRUISE's second screen is the rider's custom one");
     {
         static lay::Deck d;
         lay::default_deck(d);
+        lay::Error e;
+        CHECK(lay::validate(d, &e));
+        Fixture fx;
+        Glass g;
+        fx.app.set_deck(&d);
+        fx.app.begin(g.canvas);
+        CHECK(fx.app.current_id() == ScreenId::Speed);
+        press(fx.app, g.canvas, Button::B);
+        CHECK(fx.app.current_id() == ScreenId::Custom);
+        CHECK(std::strcmp(fx.app.current().name(), "CRUISE") == 0);
+    }
+
+    CASE("a classic deck changes nothing from the compiled-in switch");
+    {
+        static lay::Deck d;
+        classic(d);
         Fixture plain, decked;
         Glass g1, g2;
         decked.app.set_deck(&d);
@@ -263,7 +294,7 @@ int main() {
     CASE("every style renders inside its box");
     {
         static lay::Deck d;
-        lay::default_deck(d);
+        classic(d);
         lay::Screen& s = d.screens[0];
         std::strcpy(s.name, "ALL");
         s.flags = 0;
@@ -348,7 +379,7 @@ int main() {
         Frame f{};
         // 0..10000 rpm over 10 segments of 20 px; warn at 6000, alarm at 8000.
         auto make = [&](lay::Style st, int16_t w, int16_t h) {
-            lay::default_deck(d);
+            classic(d);
             lay::Screen& s = d.screens[0];
             std::strcpy(s.name, "SEG");
             s.flags = 0;
@@ -397,7 +428,7 @@ int main() {
     CASE("a centre bar fills from zero either way");
     {
         static lay::Deck d;
-        lay::default_deck(d);
+        classic(d);
         lay::Screen& s = d.screens[0];
         std::strcpy(s.name, "LEAN");
         s.flags = 0;

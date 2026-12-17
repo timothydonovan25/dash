@@ -594,3 +594,9 @@ own copies stay 0.
 `Style::Play` (15, 2.34.1) is appended the same way: the player's state as
 an icon, for `media.state`. A triangle while playing, two bars while
 paused, a dim square stopped; `level_` holds the state.
+
+**The rider's layout is stock (2.34.4).** `default_deck()` is the layout
+drawn for this bike: CRUISE is SPEED, a custom CRUISE screen, MEDIA, NAV,
+MINIMAL; STAT ends with TRIP and MAP. Stock is now a deck like any other:
+`LayoutFollower` fills `layout_live` with it, and render starts on it, so
+the App's compiled-in switch is only a fallback with no deck at all.

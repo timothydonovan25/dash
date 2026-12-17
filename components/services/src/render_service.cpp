@@ -242,6 +242,10 @@ void render_task(void* arg) {
     // The stock layout first: the card's (if any) arrives from `storage` a
     // moment later and, inside LayoutFollower's boot window, keeps this place.
     LayoutFollower layouts;
+    if (d.layout_live) {
+        core::layout::default_deck(*d.layout_live);
+        app.set_deck(d.layout_live, nullptr, boot_place);
+    }
     app.begin(canvas);
 
     // The copy of the glass, 300 kB, in PSRAM: it is read once per strip
@@ -359,8 +363,8 @@ void render_task(void* arg) {
             const LayoutFollower::Change ch = layouts.step(*d.layout, *d.layout_live, now, boot_place);
             if (ch.apply) {
                 app.set_deck(ch.deck, &canvas, ch.place);
-                ESP_LOGI(kTag, "layout: %s", ch.deck ? (layouts.draft_on() ? "live draft" : d.layout->active)
-                                                     : "stock");
+                ESP_LOGI(kTag, "layout: %s", layouts.draft_on() ? "live draft"
+                                             : d.layout->active[0] ? d.layout->active : "stock");
             }
             if (d.layout->error[0] && !layout_error_shown) {
                 ESP_LOGW(kTag, "layout refused: %s", d.layout->error);

@@ -117,14 +117,17 @@ LayoutFollower::Change LayoutFollower::step(LayoutMailbox& box, lay::Deck& live,
     if (draft_on_ || !box.card.waiting()) return c;
 
     const bool stock = box.card.stock;
-    if (!stock) live = box.card.deck;
+    // Stock is the compiled-in deck, which has a custom screen of its own,
+    // so the App is always on a deck.
+    if (stock) lay::default_deck(live);
+    else live = box.card.deck;
     box.card.take();
     const bool first = !answered_ && now < kBootWindowMs;
     answered_ = true;
     if (stock && showing_stock_) return c;   // already stock: no jump home
     showing_stock_ = stock;
     c.apply = true;
-    c.deck = stock ? nullptr : &live;
+    c.deck = &live;
     c.place = first ? boot_place : 0;
     return c;
 }

@@ -182,7 +182,8 @@ struct Deck {
     uint8_t  image_bits[kImagePool] = {};
 };
 
-// Today's modes and screens, exactly: what the dash shows with no card.
+// The stock layout, what the dash shows with no card: the rider's own since
+// 2.34.4 (CRUISE's second screen is a custom one).
 void default_deck(Deck& out);
 
 // Why a deck was refused, for the page and the toast. Static strings.

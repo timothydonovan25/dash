@@ -198,7 +198,7 @@ int main() {
         b.card.stock = true;
         b.card.post();
         c = f.step(b, live, 42000, 0);
-        CHECK(c.apply && c.deck == nullptr);
+        CHECK(c.apply && c.deck == &live);
         b.card.post();
         CHECK(!f.step(b, live, 43000, 0).apply);
 

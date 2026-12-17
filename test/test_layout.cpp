@@ -11,10 +11,25 @@
 using namespace core::layout;
 
 namespace {
+// The stock modes before 2.34.4, with no custom screen: a plain base for
+// the cases below, which add their own screens to it.
+void classic(Deck& d) {
+    d = Deck{};
+    const char* names[3] = {"CRUISE", "TRACK", "STAT"};
+    const uint8_t ids[3][7] = {{1, 2, 3, 4, 5, 6, 7}, {8, 9, 10, 11, 12}, {13, 14, 15, 16, 17, 18}};
+    const uint8_t counts[3] = {7, 5, 6};
+    d.mode_count = 3;
+    for (int m = 0; m < 3; ++m) {
+        std::strcpy(d.modes[m].name, names[m]);
+        d.modes[m].count = counts[m];
+        for (int i = 0; i < counts[m]; ++i) d.modes[m].screens[i] = ids[m][i];
+    }
+}
+
 // Big: on the heap, not the stack.
 Deck& fresh() {
     static Deck* d = new Deck;
-    default_deck(*d);
+    classic(*d);
     return *d;
 }
 
@@ -141,11 +156,13 @@ int main() {
         CHECK(std::string(s.text) == "--");      // the IMU is absent
     }
 
-    CASE("the stock deck is today's layout and valid");
+    CASE("the stock deck is the rider's layout and valid");
     {
         Deck& d = fresh();
+        default_deck(d);
         CHECK(d.mode_count == 3);
-        CHECK(d.modes[0].count == 7 && d.modes[1].count == 5 && d.modes[2].count == 6);
+        CHECK(d.modes[0].count == 5 && d.modes[1].count == 5 && d.modes[2].count == 8);
+        CHECK(d.modes[0].screens[1] == kCustomBase && d.screen_count == 1);
         CHECK(d.modes[0].screens[0] == kSpeed);
         CHECK(std::string(d.modes[1].name) == "TRACK");
         Error e;
