@@ -1,10 +1,10 @@
-# Dash ↔ phone BLE link, protocol 2 (December 2026)
+# Dash ↔ phone BLE link, protocols 2 and 3 (December 2026)
 
 The rules both ends follow on the "Dash Media" link, written so that the
 phone app (`backpack`) can implement its half from this page alone. The
 message formats themselves are in `radio-and-updates.md` §11.1 and
 §11.1.2; this page adds **how much, when and in what order** to send, and
-the two new Ctrl lines of protocol 2 (`V`, `A`).
+the two new Ctrl lines of protocol 2 (`V`, `A`), and JPEG covers (protocol 3, §5.1).
 
 **Goal, in order:** the link stays up; a button press or a new title gets
 across at once, whatever else is in flight; nothing is sent that the other
@@ -122,6 +122,58 @@ The key is the same FNV-1a 32 of the album exactly as sent in `L`
 **A v1 phone** (no `V 2` seen) keeps pushing covers as today; the dash
 filters the stale ones. It should still do 2. and 4. above.
 
+### 5.1 JPEG covers (protocol 3)
+
+A dash that sends **`V 3`** decodes covers sent as JPEG, in the P4's
+hardware JPEG decoder. It still takes raw covers. A dash that sends `V 2`
+takes raw covers only: its decoder did not start, or it is older.
+
+Why: a raw cover is 28,800 bytes, 120 writes. A JPEG cover is about
+4–8 KB, 17–33 writes. The BLE air time is what limits a cover, not the
+dash's link to its radio chip (SDIO, about 10 MB/s).
+
+**The picture the phone sends:**
+- baseline JPEG (SOF0), 8-bit, Huffman. **Not progressive, no
+  arithmetic coding, no restart markers.**
+- exactly **120 × 120** pixels, already cut to the square tile.
+- colour YCbCr 4:4:4, 4:2:2 or 4:2:0, or grayscale. 4:4:4 is best if the
+  encoder lets you choose; Android's `Bitmap.compress` gives 4:2:0, which is
+  accepted.
+- at most **16,384 bytes**. Start at quality 80. If the file is over
+  12,000 bytes, encode again at 70, then 60.
+- no EXIF or other APPn segments if the encoder can leave them out. They
+  only cost writes.
+
+**The chunk (one Cover write):**
+
+```
+key   u32 LE   the album's key, as for raw
+off   u16 LE   bit 15 SET = JPEG; bits 0..14 = byte offset in the file
+len   u16 LE   the whole file's size in bytes (same in every chunk)
+data  ...      up to 244 bytes of the file
+```
+
+- 8 bytes of header + 244 bytes of data = 252 bytes, which fits the
+  253-byte payload of MTU 256.
+- Chunks go in order from offset 0, as for raw. The cover is whole when
+  `off + data length == len`.
+- A raw chunk has bit 15 of `off` clear and no `len` field (raw offsets
+  never reach 0x8000).
+- Never mix raw and JPEG chunks in one cover.
+
+**Fallback:** a JPEG the dash cannot decode is dropped, so the dash asks
+for the same key again 4 s later (§5). **If an `A` names a key the phone
+already finished sending as JPEG, send that cover raw the next time.**
+Then a picture that the decoder refuses still arrives.
+
+**Writes per cover:**
+
+| Cover | Bytes | Writes |
+|---|---|---|
+| raw RGB565 | 28,800 | 120 |
+| JPEG q80, 4:2:0 (typical) | about 5,000 | about 21 |
+| JPEG at the 16 KB limit | 16,384 | 68 |
+
 ## 6. Send only what changed
 
 Per link, the phone **must** remember the last value it sent for each of
@@ -161,11 +213,12 @@ After encryption, the Ctrl subscription and the MTU exchange:
 | `F 1` / `F 0` | send / stop the phone's GPS (`Q`) | 2.33 |
 | `W <password>` | the hotspot is up | 2.34 |
 | `R ...` | ride summary | 2.34 |
-| **`V 2`** | protocol version, once per link | **2.35.x** |
+| **`V 2`** / **`V 3`** | protocol version, once per link; 3 = JPEG covers (§5.1) | **2.35.x** / **2.36** |
 | **`A <key8>`** | the cover wanted, `00000000` none (§5) | **2.35.x** |
 
 - The phone **must ignore** a Ctrl line it does not know.
 - A phone that sees `V 2` (or higher) follows §5; without it, v1.
+- A phone that sees `V 3` (or higher) may send JPEG covers (§5.1).
 - The dash queues Ctrl lines (`core::ble::Outbox`): `C` and `X` first, then
   `F`, `W`, `V`, `A`, then `R`. A notify that fails is retried on the next
   50 ms pass. At most 4 lines a pass. A queued `F`, `W`, `V`, `A` or `R` is
@@ -192,5 +245,7 @@ With the above, on a 30–50 ms link with DLE:
 - [ ] Parse Ctrl `V` and `A`; ignore unknown Ctrl lines.
 - [ ] v2: covers only on `A <key>` matching the current album; purge other
       keys' chunks on any `A`.
+- [ ] v3: send covers as 120x120 baseline JPEG, at most 16 KB (§5.1); on a
+      repeat `A` for a key already sent as JPEG, send it raw.
 - [ ] Optional: HIGH priority only for the length of one cover.
 - [ ] Empty the queue on disconnect; snapshot on the next link (§7).
