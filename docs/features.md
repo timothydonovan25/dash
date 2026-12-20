@@ -1170,8 +1170,12 @@ Garmin sends it with Broadcast Heart Rate on. Run against the rider's D2 Air
 X10 on the demo (its spec sheet says ANT+, but it broadcasts over Bluetooth
 too). CONFIG → Heart rate → **Watch HR**, off by default; **Max HR** sets the
 zones.
-- **Central role.** `ble` scans continuously while the setting is on and no
-  watch is linked (3 s scans, 50 ms in 100, no controller duplicate filter),
+- **Central role.** `ble` scans while the setting is on and no watch is
+  linked (3 s scans, 50 ms in 100, no controller duplicate filter): two
+  scans back to back, then with growing gaps up to a minute while nobody
+  answers (`core::ble::watch_scan_gap_ms`, Dec 2026; it was continuous, half
+  the radio taken from the phone for the whole ride). The TPMS scan has the
+  radio during a gap. Turning the setting on again starts from no gap,
   and `Picker` takes the strongest advertiser above −95 dBm once a scan has
   heard them all, then only that one (address or name) for the power-on.
   Turning the setting off and on forgets it. The watch is the second of

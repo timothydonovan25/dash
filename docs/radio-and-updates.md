@@ -237,6 +237,10 @@ Android app's service-UUID scan still finds it.
 
 DIAG → Radio's Ctrl row shows `AMS + ANCS` for an iPhone that is live.
 
+**Protocol 2** (Dec 2026): priorities, one GATT operation in flight on the
+phone, dedupe and coalescing, and covers pulled with Ctrl `V 2` and
+`A <key>`. The whole of it, for both ends: `docs/ble-protocol.md`.
+
 ### 11.1.2 Album covers (2.32)
 
 A fourth characteristic, **Cover** `6e5f0004-…`, write and write-no-response,
@@ -366,7 +370,7 @@ connection compete for the same antenna, so duty-cycle the scan:
 | Setting | Value | Why |
 |---|---|---|
 | Scan interval / window | 300 ms / 30 ms | 10% duty. TPMS beacons repeat, so you catch them within a few seconds. |
-| Connection interval | 100–200 ms | Metadata is not latency-critical. Long intervals save radio time and phone battery. |
+| Connection interval | 30–50 ms, latency 0, 4 s timeout; DLE 251 | Asked once per link (`core/ble/link.hpp`). Was 100–200 ms to 2.35: a cover's 120 writes took seconds and titles and presses waited behind them. The traffic rules are `docs/ble-protocol.md`. |
 | Max connections | 2 | One phone and the watch (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2`). Advertising stops while a phone is connected. |
 | Bonding | Required, stored in NVS | The bond is the phone's identity; see below. |
 

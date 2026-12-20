@@ -34,6 +34,7 @@ current firmware version is in `firmware.txt`.
 | What a feature does, where its code is, how a rider reaches it; every CONFIG item and command | `docs/features.md` (index by code path at the top) |
 | Why the code is shaped this way: rules, layers, slots and their writers, tasks, buses, boot order, UI model, storage, health, config | `docs/system-architecture.md` |
 | BLE (GATT contract, iPhone, watch, pairing), Wi-Fi updates, partition table, stable/dev slots — architecture §11, same numbers. A bare "§11.x" in code means this file | `docs/radio-and-updates.md` |
+| The phone link's traffic rules (protocol 2): priorities, dedupe, pulled covers, connection parameters; the phone app's spec | `docs/ble-protocol.md` |
 | What has run on the board; bench procedure per subsystem; BRINGUP markers; `sdkconfig` traps | `docs/bringup.md` (status table first) |
 | USB console commands, `pod_keys.py`, menu routes, soak summary | `docs/console.md` |
 | A C6 with blank flash: flashing it over its UART | `docs/bringup.md` §9.2 |

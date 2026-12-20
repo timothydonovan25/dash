@@ -27,6 +27,7 @@ idf_component_register(
          "src/phone.cpp"
          "src/apple.cpp"
          "src/pairing.cpp"
+         "src/link.cpp"
          "src/ota.cpp"
          "src/wifi.cpp"
          "src/qr.cpp"
