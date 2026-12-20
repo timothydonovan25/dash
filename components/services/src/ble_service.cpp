@@ -36,6 +36,7 @@
 // no other way to reach the queue from them.
 #include "services/services.hpp"
 #include "c6_firmware.hpp"
+#include "cover_jpeg.hpp"
 
 #include "core/route/dest.hpp"
 #include "core/ble/pairing.hpp"
@@ -245,6 +246,7 @@ struct Ctx {
     // PSRAM: 120 writes a cover would swamp the 16-event queue. Host task only.
     core::media::cover::Assembler* cover = nullptr;
     const core::media::cover::Store* cover_store = nullptr;   // for a read of the key
+    const CoverJpeg* cover_jpeg = nullptr;                    // for the log
     uint8_t cover_chunk[256] = {};
     // Phone links up, counted on the host task by the phone's GAP callback
     // as they connect and drop. The `ble` task's own `conn` lags the host by
@@ -338,7 +340,8 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
 }
 
 // One cover chunk. Copied and assembled here, on the host task: a memcpy of
-// at most 250 bytes into PSRAM, and a publish when the cover is whole.
+// at most 252 bytes, and a publish when the cover is whole. A JPEG cover's
+// last chunk also runs the hardware decode here, about 1 ms.
 int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     // A read is the key of the cover the dash holds (u32 LE, 0 none), so a
     // phone back in range does not send the same picture again (§11.1.2).
@@ -354,9 +357,16 @@ int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (ble_hs_mbuf_to_flat(ctxt->om, g_ctx.cover_chunk, len, nullptr) != 0) {
         return BLE_ATT_ERR_UNLIKELY;
     }
+    const uint32_t jpegs = g_ctx.cover->decoded();
     if (g_ctx.cover->add(g_ctx.cover_chunk, len)) {
-        ESP_LOGI(kTag, "album cover received (%" PRIu32 " stale chunks dropped since boot)",
-                 g_ctx.cover->stale());
+        if (g_ctx.cover->decoded() != jpegs && g_ctx.cover_jpeg) {
+            ESP_LOGI(kTag, "album cover received, JPEG decoded in %" PRIu32 " us (%" PRIu32
+                           " stale chunks, %" PRIu32 " bad JPEGs since boot)",
+                     g_ctx.cover_jpeg->last_us(), g_ctx.cover->stale(), g_ctx.cover->bad());
+        } else {
+            ESP_LOGI(kTag, "album cover received, raw (%" PRIu32 " stale chunks dropped since boot)",
+                     g_ctx.cover->stale());
+        }
     }
     return 0;
 }
@@ -1939,10 +1949,30 @@ struct PhoneSide {
     }
 };
 
+// The cover Assembler, and the hardware JPEG decoder behind it (protocol 3,
+// docs/ble-protocol.md §5.1). Here, on core 1 and before the GATT server
+// exists, so the engine's interrupt is core 1's and the host task never sees
+// g_ctx.cover change. No decoder: raw covers only, and `V 2`.
+__attribute__((noinline)) void setup_cover(Deps& d) {
+    if (!d.cover_store) return;
+    static CoverJpeg jpeg;
+    core::media::cover::Jpeg j;
+    if (jpeg.start()) {
+        j = jpeg.jpeg();
+    } else {
+        ESP_LOGW(kTag, "JPEG covers off (%s): raw covers only", jpeg.why());
+    }
+    static core::media::cover::Assembler cover(*d.cover_store, j);
+    g_ctx.cover = &cover;
+    g_ctx.cover_store = d.cover_store;
+    g_ctx.cover_jpeg = &jpeg;
+}
+
 void ble_task(void* arg) {
     using core::state::Dev;
     Deps& d = *static_cast<Deps*>(arg);
 
+    setup_cover(d);
     demote_radio_tasks(true);
     // Before NimBLE starts: its store loads, and may write, at sync.
     g_ctx.still.store(still_for_flash(d));
@@ -2374,7 +2404,11 @@ void ble_task(void* arg) {
                 cover_ask.reset();
                 if (link) {
                     char v[8];
-                    outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v));
+                    // 3 only when JPEG covers can be decoded (§5.1).
+                    const uint8_t ver = (g_ctx.cover && g_ctx.cover->jpeg())
+                                            ? core::ble::kProtocolJpeg
+                                            : core::ble::kProtocolVersion;
+                    outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v, ver));
                 } else {
                     outbox.clear();
                 }
@@ -2456,12 +2490,7 @@ void sniff_tpms(uint32_t ms, int8_t floor_dbm) {
 }
 
 void start_ble(Deps& d) {
-    if (d.cover_store) {
-        // Before the GATT server exists, so the host task never sees it change.
-        static core::media::cover::Assembler cover(*d.cover_store);
-        g_ctx.cover = &cover;
-        g_ctx.cover_store = d.cover_store;
-    }
+    // The cover Assembler is made in ble_task (setup_cover), on core 1.
     g_ctx.q = xQueueCreate(16, sizeof(Event));
     if (!g_ctx.q) {
         d.health->report_error(core::state::Dev::BleHost, -1, d.clock->now_ms());

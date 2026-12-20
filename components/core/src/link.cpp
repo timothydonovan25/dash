@@ -71,8 +71,8 @@ void Outbox::pop() {
 
 void Outbox::clear() { n_ = 0; }
 
-size_t version_line(char* out, size_t cap) {
-    const int w = std::snprintf(out, cap, "V %u", static_cast<unsigned>(kProtocolVersion));
+size_t version_line(char* out, size_t cap, uint8_t version) {
+    const int w = std::snprintf(out, cap, "V %u", static_cast<unsigned>(version));
     return (w > 0 && static_cast<size_t>(w) < cap) ? static_cast<size_t>(w) : 0;
 }
 

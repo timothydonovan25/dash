@@ -15,6 +15,21 @@
 // The key ties a picture to the album text the dash already holds (`L`), so
 // a cover still arriving for the last album is never shown under the new one.
 //
+// JPEG covers (protocol 3, docs/ble-protocol.md §5.1). Bit 15 of `off` set
+// marks a JPEG chunk, which carries one more field:
+//
+//     key  u32 LE
+//     off  u16 LE   0x8000 | byte offset in the JPEG file
+//     len  u16 LE   the whole file's size
+//     data ...      the file's bytes
+//
+// The file is gathered in a buffer the caller owns (DMA-capable on the P4)
+// and handed to a Decoder when whole: the P4's hardware JPEG decoder on the
+// device (services/src/cover_jpeg.cpp), a fake in the host tests. The decode
+// runs on the task that calls add(), so the Store keeps its one writer. A
+// JPEG that does not decode is dropped like a cover with a gap. With no
+// Decoder, JPEG chunks are refused and the dash advertises protocol 2.
+//
 // The wanted key (Assembler::want). Each Feed `L` line says which album the
 // dash is on, and the NimBLE host task tells the Assembler before the line
 // even reaches `ble`: Feed and Cover writes arrive on that one task in the
@@ -34,6 +49,9 @@ inline constexpr int    kSide   = 120;                 // MEDIA's art tile
 inline constexpr size_t kPixels = static_cast<size_t>(kSide) * kSide;
 inline constexpr size_t kBytes  = kPixels * 2;         // 28,800
 inline constexpr size_t kHeader = 6;
+inline constexpr size_t kJpegHeader = 8;
+inline constexpr uint16_t kJpegFlag = 0x8000;
+inline constexpr size_t kJpegMax = 16384;              // the phone's limit
 
 // FNV-1a over the album's bytes as `Media::album` holds them. 0 is "no
 // cover" and is what an empty album gets; a hash of 0 becomes 1.
@@ -55,11 +73,32 @@ struct Store {
     Published<Shown> shown;
 };
 
+// Turns one whole JPEG file into a kSide x kSide RGB565 picture (the same
+// little-endian pixels a raw cover carries). False if it cannot: wrong size,
+// a format the decoder refuses, a timeout.
+class Decoder {
+public:
+    virtual bool decode(const uint8_t* jpg, size_t len, uint16_t* out) = 0;
+protected:
+    ~Decoder() = default;
+};
+
+// Where JPEG files are gathered. buf holds at least cap bytes; cap is at
+// most kJpegMax that the phone may send. All null: raw covers only.
+struct Jpeg {
+    Decoder* dec = nullptr;
+    uint8_t* buf = nullptr;
+    size_t   cap = 0;
+};
+
 class Assembler {
 public:
-    explicit Assembler(Store& s) : s_(s) {}
+    explicit Assembler(Store& s, Jpeg j = {}) : s_(s), j_(j) {}
     // One Cover write. True when it completed a cover, now shown.
     bool add(const uint8_t* data, size_t len);
+
+    // Whether JPEG chunks are taken (a Decoder and a buffer were given).
+    bool jpeg() const { return j_.dec && j_.buf && j_.cap; }
 
     // The album the dash is on now: key() of Feed's `L`, 0 for none known
     // (a new link: then any cover is taken, as before). Same task as add().
@@ -67,13 +106,24 @@ public:
     uint32_t wanted() const { return want_; }
     // Chunks dropped because they were for another album, since boot.
     uint32_t stale() const { return stale_; }
+    // JPEG covers decoded, and JPEG files refused (too big, no decoder, or
+    // the decoder failed), since boot.
+    uint32_t decoded() const { return decoded_; }
+    uint32_t bad() const { return bad_; }
 
 private:
+    bool add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n);
+    bool show(uint8_t back);
+
     Store&   s_;
+    Jpeg     j_;
     uint32_t key_ = 0;
     size_t   got_ = 0;   // bytes in order so far; the next must start here
+    size_t   total_ = 0; // JPEG: the file's size; 0 while the cover is raw
     uint32_t want_ = 0;
     uint32_t stale_ = 0;
+    uint32_t decoded_ = 0;
+    uint32_t bad_ = 0;
 };
 
 // The reader's own copy: render's, drawn by ui::AlbumArt.

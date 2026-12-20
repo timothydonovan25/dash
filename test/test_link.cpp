@@ -118,6 +118,7 @@ int main() {
         const size_t n = version_line(b, sizeof b);
         CHECK(n == 3 && std::strncmp(b, "V 2", 3) == 0);
         CHECK(version_line(b, 2) == 0);
+        CHECK(version_line(b, sizeof b, kProtocolJpeg) == 3 && std::strncmp(b, "V 3", 3) == 0);
     }
 
     CASE("cover ask: nothing until the album settles, then once");

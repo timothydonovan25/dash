@@ -217,28 +217,49 @@ void Assembler::want(uint32_t k) {
     if (k != 0 && key_ != 0 && key_ != k) {
         key_ = 0;
         got_ = 0;
+        total_ = 0;
     }
+}
+
+bool Assembler::show(uint8_t back) {
+    Shown sh;
+    sh.key = key_;
+    sh.buf = back;
+    s_.shown.publish(sh);
+    key_ = 0;
+    got_ = 0;
+    total_ = 0;
+    return true;
 }
 
 bool Assembler::add(const uint8_t* data, size_t len) {
     if (!data || len <= kHeader) return false;
     const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
                        (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
-    const size_t off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
-    const size_t n = len - kHeader;
-    if (k == 0 || (off | n) & 1u || off + n > kBytes) return false;
+    const size_t raw_off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
+    if (k == 0) return false;
     // Another album's: the phone is still sending a cover the rider has
     // skipped past. Dropped, and the cover in flight is left alone.
     if (want_ != 0 && k != want_) {
         ++stale_;
         return false;
     }
+    if (raw_off & kJpegFlag) {
+        if (len <= kJpegHeader) return false;
+        const size_t total = static_cast<size_t>(data[6]) | (static_cast<size_t>(data[7]) << 8);
+        return add_jpeg(k, raw_off & ~static_cast<size_t>(kJpegFlag), total, data + kJpegHeader,
+                        len - kJpegHeader);
+    }
+    const size_t off = raw_off;
+    const size_t n = len - kHeader;
+    if ((off | n) & 1u || off + n > kBytes) return false;
     if (off == 0) {
         key_ = k;
         got_ = 0;
-    } else if (k != key_) {
-        // A chunk of some other cover (no album known yet): not this one's
-        // gap, so this one carries on.
+        total_ = 0;
+    } else if (k != key_ || total_ != 0) {
+        // A chunk of some other cover (no album known yet), or a raw chunk
+        // in the middle of a JPEG one: not this one's gap, so it carries on.
         ++stale_;
         return false;
     } else if (off != got_) {
@@ -249,13 +270,51 @@ bool Assembler::add(const uint8_t* data, size_t len) {
     std::memcpy(reinterpret_cast<uint8_t*>(s_.px[back]) + off, data + kHeader, n);
     got_ += n;
     if (got_ < kBytes) return false;
-    Shown sh;
-    sh.key = key_;
-    sh.buf = back;
-    s_.shown.publish(sh);
-    key_ = 0;
-    got_ = 0;
-    return true;
+    return show(back);
+}
+
+bool Assembler::add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n) {
+    if (off == 0) {
+        key_ = 0;
+        got_ = 0;
+        total_ = 0;
+        // Refused whole at its first chunk; its other chunks then find no
+        // cover to join and are dropped.
+        if (!jpeg() || total == 0 || total > j_.cap) {
+            ++bad_;
+            return false;
+        }
+        key_ = k;
+        total_ = total;
+    } else if (k != key_ || total_ == 0 || total != total_) {
+        // Another cover's, or one already refused, or a JPEG chunk in the
+        // middle of a raw cover.
+        if (k != key_) ++stale_;
+        return false;
+    } else if (off != got_) {
+        key_ = 0;   // a gap
+        total_ = 0;
+        return false;
+    }
+    if (off + n > total_) {   // runs past its own length: broken
+        key_ = 0;
+        total_ = 0;
+        ++bad_;
+        return false;
+    }
+    std::memcpy(j_.buf + off, p, n);
+    got_ += n;
+    if (got_ < total_) return false;
+    const uint8_t back = static_cast<uint8_t>(s_.shown.get().buf ^ 1u);
+    if (!j_.dec->decode(j_.buf, total_, s_.px[back])) {
+        key_ = 0;
+        got_ = 0;
+        total_ = 0;
+        ++bad_;
+        return false;
+    }
+    ++decoded_;
+    return show(back);
 }
 
 bool take(const Store& s, Copy& out) {

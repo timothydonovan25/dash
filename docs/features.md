@@ -378,6 +378,18 @@ one (an iPhone, or a player with no artwork) a cover baked into flash, else
 blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 `ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
 
+**JPEG covers (2.36).** The phone may send the cover as a 120×120 baseline
+JPEG instead (`docs/ble-protocol.md` §5.1): about 5 kB, 21 writes, not
+28,800 bytes and 120. The P4's hardware JPEG decoder turns it into the same
+RGB565 picture on the NimBLE host task when its last chunk arrives, so
+render and core 0 see no change. At start `ble` decodes a built-in 16×16
+red picture to learn the decoder's pixel order; if that fails, JPEG is off
+and the dash tells the phone `V 2` (raw only). A JPEG that does not decode
+is dropped and asked for again; the phone then sends it raw. Code:
+`core/media/cover.hpp` (`Decoder`, `Jpeg`), `services/src/cover_jpeg.cpp`,
+`ble_service.cpp` `setup_cover`. The link to the C6 (SDIO, 4-bit at
+40 MHz, about 20 MB/s) is not what limits a cover; the BLE air time is.
+
 ### 6.3 TRIP
 Odometer, trip A, trip B, fuel estimate, engine hours and top speed, each in
 a framed box. **Long** E resets trip A. A short press does nothing, so a bump cannot reset it by accident.

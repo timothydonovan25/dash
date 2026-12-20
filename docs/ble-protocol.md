@@ -130,7 +130,7 @@ takes raw covers only: its decoder did not start, or it is older.
 
 Why: a raw cover is 28,800 bytes, 120 writes. A JPEG cover is about
 4–8 KB, 17–33 writes. The BLE air time is what limits a cover, not the
-dash's link to its radio chip (SDIO, about 10 MB/s).
+dash's link to its radio chip (SDIO, 4-bit at 40 MHz, about 20 MB/s).
 
 **The picture the phone sends:**
 - baseline JPEG (SOF0), 8-bit, Huffman. **Not progressive, no

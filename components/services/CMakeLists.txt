@@ -17,6 +17,7 @@ idf_component_register(
          "src/storage_service.cpp"
          "src/ble_service.cpp"
          "src/c6_firmware.cpp"
+         "src/cover_jpeg.cpp"
          "src/ota_service.cpp"
          "src/settings_store.cpp"
          "src/wifi_service.cpp"
@@ -27,7 +28,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
     EMBED_TXTFILES "web/screens.html"
     REQUIRES core dash_hal ui bsp drivers esp_timer esp_driver_gpio
-    PRIV_REQUIRES esp_system esp_driver_usb_serial_jtag espcoredump bt esp_hosted esp_partition bootloader_support app_update
+    PRIV_REQUIRES esp_system esp_driver_jpeg esp_driver_usb_serial_jtag espcoredump bt esp_hosted esp_partition bootloader_support app_update
                   esp_app_format esp_wifi esp_wifi_remote esp_netif esp_event
                   esp_http_server)
 

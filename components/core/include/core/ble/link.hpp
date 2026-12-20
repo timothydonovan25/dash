@@ -79,9 +79,11 @@ private:
 
 // The protocol version the dash speaks, sent once per link on Ctrl as
 // `V <n>` when the phone subscribes. A phone that knows `V 2` waits for
-// `A` before sending a cover (docs/ble-protocol.md).
+// `A` before sending a cover (docs/ble-protocol.md). Version 3 adds JPEG
+// covers (§5.1), and is sent only when the dash's JPEG decoder started.
 inline constexpr uint8_t kProtocolVersion = 2;
-size_t version_line(char* out, size_t cap);
+inline constexpr uint8_t kProtocolJpeg = 3;
+size_t version_line(char* out, size_t cap, uint8_t version = kProtocolVersion);
 
 // --- album covers, pulled ---------------------------------------------------
 

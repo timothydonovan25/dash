@@ -112,6 +112,10 @@ CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_NIMBLE_TRANSPORT_UART=n
 # Off core 0 (§11.4). main.cpp fails the build if this is ever lost.
 CONFIG_BT_NIMBLE_PINNED_TO_CORE_1=y
+# The host task runs the Cover write callback, which runs the hardware JPEG
+# decode of a whole cover (protocol 3). 1 kB over IDF's 4096 for that path.
+# main.cpp fails the build if this is lost.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=5120
 # NimBLE's callouts on FreeRTOS timers, not esp_timer. The esp_timer task
 # is IDF's, at priority 22 on core 0 -- above `ctrl` -- and every NimBLE
 # timeout would run there. FreeRTOS's timer task is at 1, so it can preempt

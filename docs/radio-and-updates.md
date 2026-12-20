@@ -271,6 +271,10 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
   sending a skipped album's chunks: the dash cannot refuse a write command,
   so every stale chunk already queued still costs link time ahead of the
   next title.
+- **JPEG** (protocol 3, 2.36): bit 15 of the offset set marks a JPEG
+  chunk, with a u16 file length after the offset; the dash decodes the
+  whole file in the P4's hardware JPEG decoder. Format and rules:
+  `docs/ble-protocol.md` §5.1. Raw chunks are unchanged.
 - **A read** of Cover answers the key of the cover the dash holds (u32 LE,
   0 none; 2.34). The phone reads it on each new link and skips a cover
   the dash already has.
