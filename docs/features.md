@@ -1380,7 +1380,7 @@ sets the level, as a percentage of CONFIG → Display → Brightness, and
   38 kB internal at constructor time instead of ~125 kB); it falls back to
   internal RAM **silently** if PSRAM fails, so check that first if the boot
   loop returns. After adding statics, `nm build/dash.elf | grep _heap_start`:
-  the bike is at 0x4FF54960 (2.10; Doom is ~64 kB of it), the demo at
+  the bike is at 0x4FF56650 (2.36; 0x4FF54960 at 2.10; Doom is ~64 kB of it), the demo at
   0x4FF2A680 (1.40). Big buffers go in PSRAM with `EXT_RAM_BSS_ATTR` or on a
   task stack, never in a plain static. The SDIO link, lwIP and NimBLE share
   what is left at run time; `wifi` logs free internal RAM at every change.

@@ -1987,11 +1987,13 @@ void ble_task(void* arg) {
     // The RPC tasks only exist once the link is up.
     demote_radio_tasks(true);
 
-    core::state::Media media;
+    // Media, Notify and the phone's side are static, not on the stack: this
+    // frame is at the 1 kB limit (cmake/dash_stack.cmake; 2.35's Ctrl outbox
+    // and cover ask took it over). One task, one copy of each.
+    static core::state::Media media;
     // The phone's last notification (§11.1 `N`): this task is its one writer.
-    core::state::Notify notify;
-    // The phone's clock, GPS and state. Static, not on the stack: this
-    // frame is at the 1 kB limit (cmake/dash_stack.cmake). One task, one copy.
+    static core::state::Notify notify;
+    // The phone's clock, GPS and state.
     static PhoneSide phone;
     uint16_t conn = BLE_HS_CONN_HANDLE_NONE;
     bool subscribed = false;
