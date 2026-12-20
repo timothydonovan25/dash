@@ -321,6 +321,15 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
         return BLE_ATT_ERR_UNLIKELY;
     }
     e.len = static_cast<uint8_t>(len);
+    // A new album: the cover Assembler learns it here, on the host task that
+    // also runs cover_access, so it is told before the next cover chunk is
+    // handled, not when `ble` gets round to the line. Chunks still coming
+    // for the album skipped past are then dropped on arrival
+    // (core/media/cover.hpp).
+    uint32_t album_key = 0;
+    if (g_ctx.cover && core::media::album_line_key(e.data, e.len, album_key)) {
+        g_ctx.cover->want(album_key);
+    }
     post(e);
     return 0;
 }
@@ -342,7 +351,10 @@ int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (ble_hs_mbuf_to_flat(ctxt->om, g_ctx.cover_chunk, len, nullptr) != 0) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    if (g_ctx.cover->add(g_ctx.cover_chunk, len)) ESP_LOGI(kTag, "album cover received");
+    if (g_ctx.cover->add(g_ctx.cover_chunk, len)) {
+        ESP_LOGI(kTag, "album cover received (%" PRIu32 " stale chunks dropped since boot)",
+                 g_ctx.cover->stale());
+    }
     return 0;
 }
 
@@ -467,6 +479,9 @@ int gap_event(ble_gap_event* ev, void*) {
             return 0;
         case BLE_GAP_EVENT_DISCONNECT:
             if (g_ctx.phone_links.load() > 0) --g_ctx.phone_links;
+            // The next link starts with no album known: any cover is taken
+            // until its first `L`.
+            if (g_ctx.cover) g_ctx.cover->want(0);
             e.kind = Event::Disconnect;
             e.code = ev->disconnect.reason;
             post(e);

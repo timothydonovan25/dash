@@ -162,6 +162,21 @@ bool ringing(const state::Notify& n, uint32_t now_ms) {
     return n.ringing && static_cast<int32_t>(now_ms - n.at_ms) < static_cast<int32_t>(kRingTimeoutMs);
 }
 
+bool album_line_key(const uint8_t* data, size_t len, uint32_t& k) {
+    // Exactly apply_line()'s reading of an `L`: the same trim, the same
+    // optional space, the same cut, so the key matches Media::album's.
+    if (!data) return false;
+    while (len > 0 && (data[len - 1] == '\n' || data[len - 1] == '\r')) --len;
+    if (len == 0 || data[0] != 'L') return false;
+    const uint8_t* v = data + 1;
+    size_t vlen = len - 1;
+    if (vlen > 0 && v[0] == ' ') { ++v; --vlen; }
+    char buf[sizeof(state::Media::album)];
+    copy_field(buf, sizeof buf, v, vlen);
+    k = cover::key(buf);
+    return true;
+}
+
 bool parse_button(const uint8_t* data, size_t len, nav::InputEvent& e) {
     // A trailing newline is allowed, as on every Feed line.
     if (len == 4 && data[3] == '\n') len = 3;
@@ -196,6 +211,15 @@ uint32_t key(const char* album) {
     return h ? h : 1;
 }
 
+void Assembler::want(uint32_t k) {
+    want_ = k;
+    // A cover half in for another album is abandoned now, not finished.
+    if (k != 0 && key_ != 0 && key_ != k) {
+        key_ = 0;
+        got_ = 0;
+    }
+}
+
 bool Assembler::add(const uint8_t* data, size_t len) {
     if (!data || len <= kHeader) return false;
     const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
@@ -203,10 +227,21 @@ bool Assembler::add(const uint8_t* data, size_t len) {
     const size_t off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
     const size_t n = len - kHeader;
     if (k == 0 || (off | n) & 1u || off + n > kBytes) return false;
+    // Another album's: the phone is still sending a cover the rider has
+    // skipped past. Dropped, and the cover in flight is left alone.
+    if (want_ != 0 && k != want_) {
+        ++stale_;
+        return false;
+    }
     if (off == 0) {
         key_ = k;
         got_ = 0;
-    } else if (k != key_ || off != got_) {
+    } else if (k != key_) {
+        // A chunk of some other cover (no album known yet): not this one's
+        // gap, so this one carries on.
+        ++stale_;
+        return false;
+    } else if (off != got_) {
         key_ = 0;   // a gap: this cover is lost until the phone starts another
         return false;
     }

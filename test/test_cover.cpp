@@ -78,6 +78,70 @@ int main() {
         CHECK(take(*store, *copy) && copy->key == 13 && copy->px[0] == 3);
     }
 
+    CASE("an album change drops the old album's chunks and keeps the new cover");
+    {
+        Store st;
+        Copy cp;
+        Assembler b(st);
+        b.want(21);
+        // The phone is still mid-way through album 20's cover when the
+        // rider skips: every one of its chunks is dropped on arrival.
+        for (size_t off = 0; off < kBytes; off += 240) {
+            auto c = chunk(20, off, 240, 5);
+            CHECK(!b.add(c.data(), c.size()));
+        }
+        CHECK(!take(st, cp));
+        CHECK(b.stale() == kBytes / 240);
+        CHECK(send(b, 21, 6));
+        CHECK(take(st, cp) && cp.key == 21 && cp.px[0] == 6);
+    }
+
+    CASE("a skip mid-cover abandons it; a stale chunk inside the new one is ignored");
+    {
+        Store st;
+        Copy cp;
+        Assembler b(st);
+        b.want(30);
+        auto c0 = chunk(30, 0, 240, 1);
+        auto c1 = chunk(30, 240, 240, 1);
+        CHECK(!b.add(c0.data(), c0.size()));
+        CHECK(!b.add(c1.data(), c1.size()));
+        b.want(31);                                  // skipped
+        auto late = chunk(30, 480, 240, 1);          // the old cover's next
+        CHECK(!b.add(late.data(), late.size()));
+        bool done = false;
+        for (size_t off = 0; off < kBytes; off += 240) {
+            auto c = chunk(31, off, 240, 2);
+            done = b.add(c.data(), c.size());
+            if (off == 2400) {                      // one more stale one, mid-way
+                auto s2 = chunk(30, 720, 240, 1);
+                CHECK(!b.add(s2.data(), s2.size()));
+            }
+        }
+        CHECK(done);
+        CHECK(take(st, cp) && cp.key == 31 && cp.px[kPixels - 1] == 2);
+    }
+
+    CASE("no album known (a new link): any cover, and another key mid-way is ignored");
+    {
+        Store st;
+        Copy cp;
+        Assembler b(st);
+        b.want(40);
+        b.want(0);
+        auto c0 = chunk(41, 0, 240, 3);
+        CHECK(!b.add(c0.data(), c0.size()));
+        auto other = chunk(42, 240, 240, 3);
+        CHECK(!b.add(other.data(), other.size()));   // not a gap in 41's
+        bool done = false;
+        for (size_t off = 240; off < kBytes; off += 240) {
+            auto c = chunk(41, off, 240, 3);
+            done = b.add(c.data(), c.size());
+        }
+        CHECK(done);
+        CHECK(take(st, cp) && cp.key == 41);
+    }
+
     CASE("junk is refused");
     {
         auto odd = chunk(14, 1, 240, 0);

@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "core/media/feed.hpp"
+#include "core/media/cover.hpp"
 
 #include <cstring>
 #include <string>
@@ -222,6 +223,27 @@ int main() {
         CHECK(put(big, k));
         CHECK(std::strlen(n.text) == 94);
         CHECK(core::media::kMaxNotifyLine == 3 + 31 + 1 + 95);
+    }
+
+    CASE("album_line_key: the key of the album exactly as apply_line stores it");
+    {
+        const char* lines[] = {
+            "L Fortitude", "LFortitude\n", "L .5: The Gray Chapter (Special Edition)",
+            "L ", "L \xC3\xA9t\xC3\xA9",
+            "L 0123456789012345678901234567890123456789012345678901234567890123456789"};
+        for (const char* l : lines) {
+            core::state::Media m{};
+            const size_t n = std::strlen(l);
+            CHECK(core::media::apply_line(m, reinterpret_cast<const uint8_t*>(l), n, 1) == 'L');
+            uint32_t k = 99;
+            CHECK(core::media::album_line_key(reinterpret_cast<const uint8_t*>(l), n, k));
+            CHECK(k == core::media::cover::key(m.album));
+        }
+        uint32_t k = 7;
+        const char* t = "T Fortitude";
+        CHECK(!core::media::album_line_key(reinterpret_cast<const uint8_t*>(t), std::strlen(t), k));
+        CHECK(k == 7);
+        CHECK(!core::media::album_line_key(nullptr, 0, k));
     }
 
     CASE("B: a pod button from the phone");

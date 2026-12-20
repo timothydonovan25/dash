@@ -14,6 +14,15 @@
 //
 // The key ties a picture to the album text the dash already holds (`L`), so
 // a cover still arriving for the last album is never shown under the new one.
+//
+// The wanted key (Assembler::want). Each Feed `L` line says which album the
+// dash is on, and the NimBLE host task tells the Assembler before the line
+// even reaches `ble`: Feed and Cover writes arrive on that one task in the
+// order the phone sent them. From then on a chunk for any other album is
+// dropped as it arrives, and one in flight for the old album is abandoned,
+// so skipping tracks never completes (and shows, and copies) a stale cover,
+// and a stale chunk landing in the middle of the right cover no longer
+// throws the right one away.
 #pragma once
 #include "core/state/published.hpp"
 #include <cstddef>
@@ -52,10 +61,19 @@ public:
     // One Cover write. True when it completed a cover, now shown.
     bool add(const uint8_t* data, size_t len);
 
+    // The album the dash is on now: key() of Feed's `L`, 0 for none known
+    // (a new link: then any cover is taken, as before). Same task as add().
+    void want(uint32_t k);
+    uint32_t wanted() const { return want_; }
+    // Chunks dropped because they were for another album, since boot.
+    uint32_t stale() const { return stale_; }
+
 private:
     Store&   s_;
     uint32_t key_ = 0;
     size_t   got_ = 0;   // bytes in order so far; the next must start here
+    uint32_t want_ = 0;
+    uint32_t stale_ = 0;
 };
 
 // The reader's own copy: render's, drawn by ui::AlbumArt.

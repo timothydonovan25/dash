@@ -33,6 +33,12 @@ inline constexpr uint8_t kSrcPhone = 1;
 char apply_line(state::Media& m, const uint8_t* data, size_t len,
                 uint32_t now_ms);
 
+// If this Feed write is an `L` line, the cover key (cover::key) of the album
+// exactly as apply_line() will store it, cut and all, and true. False for
+// any other line. For the NimBLE host task, which runs it on each Feed write
+// so the cover Assembler knows the album before `ble` has the line.
+bool album_line_key(const uint8_t* data, size_t len, uint32_t& key);
+
 // §11.1 tag `N`: a notification from the phone, in one write.
 //
 //     N<kind> <who><US><text>

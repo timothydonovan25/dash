@@ -256,6 +256,17 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
 - **The key, not arrival order, says which album a cover is.** The dash
   shows a received cover only while `Media.album` hashes to its key, so a
   cover still arriving for the last album never sits under the new one.
+- **The dash drops stale chunks on arrival** (Dec 2026). Each Feed `L`
+  tells the cover assembler which album the dash is on, on the NimBLE host
+  task, before the next Cover write is handled. From then on a chunk whose
+  key is another album is dropped and counted, a cover half in for the old
+  album is abandoned, and a stale chunk landing inside the right cover no
+  longer counts as that cover's gap. So the phone **must send `L` before
+  the album's cover** (it does: a cover waits for Feed's queue). Until the
+  first `L` of a link, any cover is taken. The phone should still stop
+  sending a skipped album's chunks: the dash cannot refuse a write command,
+  so every stale chunk already queued still costs link time ahead of the
+  next title.
 - **A read** of Cover answers the key of the cover the dash holds (u32 LE,
   0 none; 2.34). The phone reads it on each new link and skips a cover
   the dash already has.
