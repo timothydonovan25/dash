@@ -156,6 +156,12 @@ const ConfigItem kItems[] = {
     num(0x0501, "Idle burn", "Fuel", Kind::Float, 0.02f, 2.0f, 0.01f, "gph", FIELD(fuel_idle_gph)),
     num(0x0502, "WOT burn",  "Fuel", Kind::Float, 0.10f, 8.0f, 0.05f, "gph", FIELD(fuel_wot_gph)),
     num(0x0503, "Tank",      "Fuel", Kind::Float, 0.20f, 10.0f, 0.05f,"gal", FIELD(fuel_tank_gal)),
+    // The fuel log (core::fuel). Pumped is typed at the pump, then Filled
+    // up starts a new tank and, with the ECU heard most of the tank,
+    // calibrates the injector count from it.
+    num(0x0504, "Low fuel at", "Fuel", Kind::Float, 0.0f, 50.0f, 1.0f, "mi", FIELD(fuel_low_mi)),
+    num(0x0505, "Pumped",      "Fuel", Kind::Float, 0.0f, 10.0f, 0.01f, "gal", FIELD(fuel_pumped_gal)),
+    confirmed(0x0506, "Filled up", "Fuel", state::CommandId::FuelFilled),
 
     // IMU
     // Calibrate level writes these, unrounded. Pitch reaches 89: a dash on

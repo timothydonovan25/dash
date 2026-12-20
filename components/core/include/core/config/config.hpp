@@ -200,6 +200,11 @@ struct Settings {
     float fuel_idle_gph = 0.18f;
     float fuel_wot_gph  = 1.40f;
     float fuel_tank_gal = 1.60f;
+    // The fuel log (core::fuel): low fuel under this range, 0 never; and
+    // what the last fill-up took, typed before Filled up, which then
+    // calibrates the injector count with it and sets it back to 0.
+    float fuel_low_mi     = 10.0f;
+    float fuel_pumped_gal = 0.0f;
 
     // IMU mount offset, written by the ImuCalibrate command rather than
     // typed in, but shown here so the diag dump includes it.

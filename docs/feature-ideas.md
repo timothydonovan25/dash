@@ -123,6 +123,8 @@ schedule needs.
 ## 3. Tier 1: small work, big gain
 
 ### 3.1 Bike switch states and tell-tales from the pod's spare pins
+**Status (2.35): logic built, not wired** (`core/telltale`, `features.md`
+§37). No hardware, no screen.
 Read left and right turn signals, high beam, front and rear brake, horn and
 (if fitted) the side-stand switch on the pod's spare MCP23017 pins. The dash
 shows green arrows, a blue high-beam symbol and a brake symbol, and logs
@@ -145,6 +147,7 @@ them.
 - **Value:** 5.
 
 ### 3.2 "Signal left on" warning
+**Status (2.35): logic built, not wired** (`core::telltale::SignalReminder`).
 If a turn signal still flashes after the turn, warn on screen and pulse a
 lamp. Rule from Zero's patent: from switch-on, add up distance and yaw. Yaw
 over about 45° means a turn: warn after 100 m. Less yaw means a lane change:
@@ -164,6 +167,9 @@ uses. A forgotten signal is a classic new-road-rider mistake.
 - **Value:** 5.
 
 ### 3.3 Fuel log, real mpg, range and a low-fuel alert (extends the fuel estimate)
+**Status (2.35): built** (`core/fuel`, `features.md` §17.1). Waits on the
+K-line adapter's firmware to count from the ECU; `logs/fuel.csv` is not
+written yet.
 A FUELED action (long press, or the phone app) zeroes fuel used. Fuel used
 comes from the ECU's injector pulse width × rpm × injector flow, not from the
 idle/WOT guess. The dash shows mpg for this tank, miles of range left and a

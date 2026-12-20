@@ -928,6 +928,7 @@ created once in `main/wiring.cpp` (`g_slots`) and every task reaches it as
 | `ota_request` | `OtaRequest` | `logic` | `ota` — not in the Frame |
 | `imu_request` | `ImuRequest` | `logic` | `imu` — not in the Frame |
 | `storage_request` | `StorageRequest` | `logic` | `storage` — not in the Frame |
+| `fuel_persist` | `core::fuel::Persist` | `logic` | `keeper` (saves to NVS) — not in the Frame |
 | `wifi_request` | `WifiRequest` | `logic` | `wifi` — not in the Frame |
 | `ota_upload` | `OtaUpload` | `wifi` | `ota` — not in the Frame |
 

@@ -211,7 +211,7 @@ every slot with its one writer in a comment. As of 1.62:
 | `ctrl` | `engine`, `motion` |
 | `imu` | `attitude` |
 | `gnss` | `gnss` |
-| `logic` | `trip`, `lap`, `waypoint`, `fused`, `gear_cal`, `session`, `perf`, `stunt`, `hr_recovery`, and the requests to other tasks: `media_ctrl`, `ble_request`, `ota_request`, `imu_request`, `storage_request`, `wifi_request` |
+| `logic` | `trip`, `lap`, `waypoint`, `fused`, `gear_cal`, `session`, `perf`, `stunt`, `hr_recovery`, `fuel_persist` (not in the Frame; `keeper` saves it), and the requests to other tasks: `media_ctrl`, `ble_request`, `ota_request`, `imu_request`, `storage_request`, `wifi_request` |
 | `keeper` | `elec`, `health` |
 | `power` | `battery` |
 | `ble` | `media`, `notify`, `heart`, `ble_diag`, `tpms` (once the scan exists) |

@@ -22,6 +22,8 @@ add_library(core STATIC
     ${CORE}/src/state.cpp
     ${CORE}/src/units.cpp
     ${CORE}/src/trip.cpp
+    ${CORE}/src/fuel.cpp
+    ${CORE}/src/telltale.cpp
     ${CORE}/src/config.cpp
     ${CORE}/src/health.cpp
     ${CORE}/src/attitude.cpp
@@ -103,7 +105,7 @@ add_library(hal STATIC ${HAL}/src/status.cpp)
 target_include_directories(hal PUBLIC ${HAL}/include)
 
 foreach(t nav shift geo published lap state units trip config health
-          attitude jump nmea input tach log detail delta gear gearcal c6 power media cover phone apple pairing ota sweep wifi sun alert battery slip waypoint flash wire ui shadow fixtime sectors track session perf stunt hr crash ecu qr tpms
+          attitude jump nmea input tach log detail delta gear gearcal c6 power media cover phone apple pairing ota sweep wifi sun alert battery slip waypoint flash wire ui shadow fixtime sectors track session perf stunt hr crash ecu qr tpms fuel telltale
           route_follow route_navigator route_dest route_pace layout)
     add_executable(test_${t} test_${t}.cpp)
     target_link_libraries(test_${t} PRIVATE core)
@@ -152,6 +154,12 @@ add_executable(test_logic_waypoint test_logic_waypoint.cpp ${SVC}/src/logic_tick
 target_include_directories(test_logic_waypoint PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SVC}/include)
 target_link_libraries(test_logic_waypoint PRIVATE core ui hal)
 add_test(NAME logic_waypoint COMMAND test_logic_waypoint)
+
+# `logic`'s half of the fuel log (core::fuel).
+add_executable(test_logic_fuel test_logic_fuel.cpp ${SVC}/src/logic_tick.cpp ${SVC}/src/track_store.cpp)
+target_include_directories(test_logic_fuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SVC}/include)
+target_link_libraries(test_logic_fuel PRIVATE core ui hal)
+add_test(NAME logic_fuel COMMAND test_logic_fuel)
 
 add_executable(test_logic_hr test_logic_hr.cpp ${SVC}/src/logic_tick.cpp ${SVC}/src/track_store.cpp)
 target_include_directories(test_logic_hr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SVC}/include)

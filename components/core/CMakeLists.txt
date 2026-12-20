@@ -7,6 +7,8 @@ idf_component_register(
          "src/state.cpp"
          "src/units.cpp"
          "src/trip.cpp"
+         "src/fuel.cpp"
+         "src/telltale.cpp"
          "src/config.cpp"
          "src/health.cpp"
          "src/attitude.cpp"

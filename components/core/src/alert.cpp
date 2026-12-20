@@ -19,6 +19,7 @@ const char* text(Kind k) {
         case Kind::SdCard:      return "LOG STOPPED";
         case Kind::ShiftLamps:  return "SHIFT LIGHTS OUT";
         case Kind::Imu:         return "IMU FAULT";
+        case Kind::LowFuel:     return "LOW FUEL";
         case Kind::Service:     return "SERVICE DUE";
         default:                return "";
     }
@@ -31,6 +32,7 @@ uint32_t Alerter::onset_ms(Kind k) {
         case Kind::BatteryHigh: return 3000;
         case Kind::BatteryLow:  return 5000;   // cranking and lamps sag it briefly
         case Kind::GpsLost:    return 5000;   // a bridge, a tunnel
+        case Kind::LowFuel:    return 10000;  // core::fuel already has hysteresis
         // The health tracker already waited before declaring these.
         default:                return 500;
     }
@@ -64,6 +66,8 @@ bool Alerter::condition(Kind k, const state::Frame& f) const {
             return f.health[Dev::LedDriver].state == DevState::Fault;
         case Kind::Imu:
             return f.health[Dev::Imu].state == DevState::Fault;
+        case Kind::LowFuel:
+            return f.trip.fuel_low;
         case Kind::Service:
             return f.trip.service_due;
         default:

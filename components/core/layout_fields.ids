@@ -538,3 +538,12 @@
 535 phone.charging
 536 phone.signal_bars
 537 phone.updated_ms
+538 trip.fuel_left_gal
+539 trip.fuel_tank_mi
+540 trip.fuel_mpg
+541 trip.fuel_range_mi
+542 trip.fuel_range_known
+543 trip.fuel_low
+544 trip.fuel_calibrated
+545 trip.fuel_measuring
+546 trip.fuel_ecu_pct

@@ -575,6 +575,15 @@ const FieldDef kFields[] = {
     {535, "phone.charging", "CHARGING", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.phone.charging); }},
     {536, "phone.signal_bars", "SIGNAL BARS", "", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.signal_bars)); }},
     {537, "phone.updated_ms", "UPDATED", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.updated_ms)); }},
+    {538, "trip.fuel_left_gal", "FUEL LEFT", "gal", "", Type::Num, Quantity::Volume, 2, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_left_gal)); }},
+    {539, "trip.fuel_tank_mi", "FUEL TANK", "mi", "", Type::Num, Quantity::DistMi, 1, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_tank_mi)); }},
+    {540, "trip.fuel_mpg", "FUEL MPG", "", "", Type::Num, Quantity::Plain, 1, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_mpg)); }},
+    {541, "trip.fuel_range_mi", "FUEL RANGE", "mi", "", Type::Num, Quantity::DistMi, 1, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_range_mi)); }},
+    {542, "trip.fuel_range_known", "FUEL RANGE KNOW", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.trip.fuel_range_known); }},
+    {543, "trip.fuel_low", "FUEL LOW", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.trip.fuel_low); }},
+    {544, "trip.fuel_calibrated", "FUEL CALIBRATED", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.trip.fuel_calibrated); }},
+    {545, "trip.fuel_measuring", "FUEL MEASURING", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.trip.fuel_measuring); }},
+    {546, "trip.fuel_ecu_pct", "FUEL ECU", "%", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_ecu_pct)); }},
 };
 }  // namespace
 

@@ -26,6 +26,7 @@
 #include "core/stunt/stunt.hpp"
 #include "core/track/track.hpp"
 #include "core/trip/trip.hpp"
+#include "core/fuel/fuel.hpp"
 #include "core/waypoint/waypoint.hpp"
 
 namespace services {
@@ -53,6 +54,8 @@ struct LogicState {
     // Console `odo` and `hours` have each been given (Deps::totals_unread).
     bool odo_set = false, hours_set = false;
     core::trip::FuelModel fuel;
+    // The fuel log: this tank, from the ECU's injector pulse (core::fuel).
+    core::fuel::Tank      tank;
     core::delta::Config   delta_cfg;
 
     uint32_t laps_ms[kMaxLaps] = {};

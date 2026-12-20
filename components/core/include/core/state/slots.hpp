@@ -7,6 +7,7 @@
 #include "core/state/published.hpp"
 #include "core/state/vehicle.hpp"
 #include "core/crash/crash.hpp"
+#include "core/fuel/fuel.hpp"
 
 namespace core::state {
 
@@ -50,6 +51,9 @@ struct Slots {
     Published<Wifi>        wifi;          // wifi
     Published<WifiRequest> wifi_request;  // logic, like ble_request
     Published<OtaUpload>   ota_upload;    // wifi
+    // Not in Frame: the fuel log's totals (core::fuel::Persist), for keeper
+    // to save while still and power at key-off. Trip carries what is shown.
+    Published<core::fuel::Persist> fuel_persist;  // logic
 };
 
 // One coherent read of everything, taken once per frame. Screens get this
