@@ -382,8 +382,11 @@ void render_task(void* arg) {
 
         // One coherent read of every slot, once per frame.
         const core::state::Frame frame = core::state::snapshot(*d.slots, now);
-        // A new cover from the phone: one 28.8 kB copy, only on a change.
-        if (d.cover_store && d.cover_copy) core::media::cover::take(*d.cover_store, *d.cover_copy);
+        // The album's cover from the cache: one 28.8 kB copy, only on a change.
+        if (d.cover_store && d.cover_copy) {
+            core::media::cover::take(*d.cover_store, core::media::cover::key(frame.media.album),
+                                     *d.cover_copy);
+        }
         app.update(frame);
 
         hal::Status blit_status = hal::Status::Ok;

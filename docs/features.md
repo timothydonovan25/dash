@@ -376,6 +376,11 @@ one (an iPhone, or a player with no artwork) a cover baked into flash, else
 blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 `ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
 
+**Cover cache (2.34.7).** The dash keeps the last 120 covers in PSRAM
+(3.5 MB), so an album played again shows its cover at once. Before each
+cover the phone reads which ones the dash holds and skips those. The oldest
+cover received is the one replaced. The cache empties at key-off.
+
 ### 6.3 TRIP
 Odometer, trip A, trip B, fuel estimate, engine hours and top speed, each in
 a framed box. **Long** E resets trip A. A short press does nothing, so a bump cannot reset it by accident.

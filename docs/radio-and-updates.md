@@ -256,17 +256,23 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
 - **The key, not arrival order, says which album a cover is.** The dash
   shows a received cover only while `Media.album` hashes to its key, so a
   cover still arriving for the last album never sits under the new one.
-- **A read** of Cover answers the key of the cover the dash holds (u32 LE,
-  0 none; 2.34). The phone reads it on each new link and skips a cover
-  the dash already has.
+- **A read** of Cover answers u32 LE keys (2.34.7): the newest whole
+  cover first, then one per slot of the dash's 120-cover cache, 0 for an
+  empty slot. 484 bytes, so a long read at MTU 256; NimBLE serves the
+  offsets. Bytes 0–3 keep their 2.34 meaning, the newest cover, so an older
+  phone still works. The phone reads it on each new link and before each
+  cover, and skips a cover whose key is anywhere in it.
 - **The phone sends** a cover once per album change and again on each new
   link unless the read says the dash has it, after Feed's first line is accepted, and only after Feed's queue is
   empty: a title beats a picture. 240 pixel bytes a write (120 writes),
   fewer if the MTU is smaller. No cover, or an empty album: nothing is sent.
 - **The dash** (`core/media/cover.hpp`) assembles on the NimBLE host task
-  straight into one of two PSRAM pictures and publishes the whole one;
-  `render` copies it (28.8 kB, once per cover) for `AlbumArt`. Nothing is
-  written to flash. About 86 kB of PSRAM in all.
+  straight into a slot of a 120-cover PSRAM cache (the slot already holding
+  that album, else the oldest) and publishes the cache's index. A slot
+  leaves the index before it is rewritten. `render` copies the cover whose
+  key matches the album on screen (28.8 kB, once per change) for
+  `AlbumArt`. Nothing is written to flash; the cache empties at key-off.
+  About 3.5 MB of PSRAM in all.
 - An iPhone sends no cover: AMS has no artwork.
 
 ### 11.2 TPMS

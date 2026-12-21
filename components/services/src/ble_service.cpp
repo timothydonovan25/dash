@@ -328,12 +328,19 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
 // One cover chunk. Copied and assembled here, on the host task: a memcpy of
 // at most 250 bytes into PSRAM, and a publish when the cover is whole.
 int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
-    // A read is the key of the cover the dash holds (u32 LE, 0 none), so a
-    // phone back in range does not send the same picture again (§11.1.2).
+    // A read is the newest cover's key, then every cached cover's (u32 LE
+    // each, 0 none), so the phone does not send a picture the dash holds
+    // (§11.1.2). 484 bytes: NimBLE serves a long read by offset from this.
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        const uint32_t k = g_ctx.cover_store ? g_ctx.cover_store->shown.get().key : 0;
-        const uint8_t le[4] = {uint8_t(k), uint8_t(k >> 8), uint8_t(k >> 16), uint8_t(k >> 24)};
-        return os_mbuf_append(ctxt->om, le, sizeof le) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+        core::media::cover::Index ix{};
+        if (g_ctx.cover_store) ix = g_ctx.cover_store->index.get();
+        const uint32_t* w = &ix.newest;
+        for (size_t i = 0; i < sizeof ix / 4; ++i) {
+            const uint8_t le[4] = {uint8_t(w[i]), uint8_t(w[i] >> 8), uint8_t(w[i] >> 16),
+                                   uint8_t(w[i] >> 24)};
+            if (os_mbuf_append(ctxt->om, le, sizeof le) != 0) return BLE_ATT_ERR_INSUFFICIENT_RES;
+        }
+        return 0;
     }
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
     if (!g_ctx.cover) return 0;   // no store wired: accepted and dropped

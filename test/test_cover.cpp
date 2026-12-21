@@ -40,19 +40,36 @@ int main() {
     CHECK(key("a") == 0xe40c292cu);   // FNV-1a, as the phone computes it
 
     CASE("nothing to take before a cover");
-    CHECK(!take(*store, *copy));
+    CHECK(!take(*store, 7, *copy));
+    CHECK(!take(*store, 0, *copy));
 
-    CASE("a whole cover is shown and taken once");
+    CASE("a whole cover is cached and taken once");
     CHECK(send(a, 7, 0xF800));
-    CHECK(take(*store, *copy));
+    CHECK(take(*store, 7, *copy));
     CHECK(copy->key == 7);
     CHECK(copy->px[0] == 0xF800 && copy->px[kPixels - 1] == 0xF800);
-    CHECK(!take(*store, *copy));
+    CHECK(!take(*store, 7, *copy));
+    CHECK(store->index.get().newest == 7);
 
-    CASE("the next cover replaces it");
+    CASE("a cover for another album is not taken for this one");
     CHECK(send(a, 9, 0x07E0));
-    CHECK(take(*store, *copy));
+    CHECK(!take(*store, 7, *copy));   // still 7's picture
+    CHECK(copy->key == 7);
+    CHECK(take(*store, 9, *copy));
     CHECK(copy->key == 9 && copy->px[100] == 0x07E0);
+
+    CASE("back to an album already cached: its cover with nothing sent");
+    {
+        const uint32_t g = copy->gen;
+        CHECK(take(*store, 7, *copy));
+        CHECK(copy->key == 7 && copy->px[5] == 0xF800 && copy->gen == g + 1);
+    }
+
+    CASE("an album not cached is taken once its cover arrives");
+    CHECK(!take(*store, 21, *copy));
+    CHECK(!take(*store, 21, *copy));
+    CHECK(send(a, 21, 0x001F));
+    CHECK(take(*store, 21, *copy) && copy->px[0] == 0x001F);
 
     CASE("a gap drops the cover until a new start");
     {
@@ -64,10 +81,9 @@ int main() {
             auto c = chunk(11, off, 240, 1);
             CHECK(!a.add(c.data(), c.size()));
         }
-        CHECK(!take(*store, *copy));
-        CHECK(copy->key == 9);
+        CHECK(!take(*store, 11, *copy));
         CHECK(send(a, 11, 1));
-        CHECK(take(*store, *copy) && copy->key == 11);
+        CHECK(take(*store, 11, *copy) && copy->key == 11);
     }
 
     CASE("a restart mid-cover begins again");
@@ -75,7 +91,46 @@ int main() {
         auto c = chunk(12, 0, 240, 2);
         a.add(c.data(), c.size());
         CHECK(send(a, 13, 3));
-        CHECK(take(*store, *copy) && copy->key == 13 && copy->px[0] == 3);
+        CHECK(take(*store, 13, *copy) && copy->key == 13 && copy->px[0] == 3);
+    }
+
+    CASE("a resend of a cached album reuses its slot");
+    {
+        int before = 0;
+        for (uint32_t k : store->index.get().key) before += k != 0;
+        CHECK(send(a, 7, 0xF800));
+        int after = 0;
+        for (uint32_t k : store->index.get().key) after += k != 0;
+        CHECK(after == before);
+    }
+
+    CASE("full: the oldest cover goes, the rest stay");
+    {
+        for (uint32_t k = 100; k < 100 + kSlots; ++k) CHECK(send(a, k, uint16_t(k)));
+        const Index ix = store->index.get();
+        bool has7 = false, has100 = false, hasLast = false;
+        for (uint32_t k : ix.key) {
+            has7 |= k == 7;
+            has100 |= k == 100;
+            hasLast |= k == 100 + kSlots - 1;
+        }
+        CHECK(!has7 && has100 && hasLast);
+        CHECK(ix.newest == 100 + kSlots - 1);
+        CHECK(take(*store, 150, *copy) && copy->px[0] == 150);
+    }
+
+    CASE("the read: newest first, then every key, 484 bytes");
+    CHECK(sizeof(Index) == 4 + 4 * kSlots && sizeof(Index) <= 512);
+
+    CASE("a slot being refilled is out of the index until whole");
+    {
+        // 100 is the oldest now: the next new album takes its slot.
+        auto c = chunk(999, 0, 240, 9);
+        a.add(c.data(), c.size());
+        bool has100 = false;
+        for (uint32_t k : store->index.get().key) has100 |= k == 100;
+        CHECK(!has100);
+        CHECK(!take(*store, 100, *copy));
     }
 
     CASE("junk is refused");

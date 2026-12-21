@@ -39,7 +39,7 @@ ui::SystemInfo         g_system;
 EXT_RAM_BSS_ATTR core::state::TrackBuffer<core::state::TrackPoint, 4096> g_trip_trace;
 EXT_RAM_BSS_ATTR core::state::TrackBuffer<core::state::TrackPoint, 4096> g_lap_trace;
 EXT_RAM_BSS_ATTR core::hr::History                                     g_hr_history;
-// The phone's album covers, 2 x 28.8 kB and render's 28.8 kB copy.
+// The phone's album covers, 120 x 28.8 kB = 3.5 MB, and render's 28.8 kB copy.
 EXT_RAM_BSS_ATTR core::media::cover::Store                             g_cover_store;
 EXT_RAM_BSS_ATTR core::media::cover::Copy                              g_cover_copy;
 EXT_RAM_BSS_ATTR core::log::Ring<core::log::Record, 512>                 g_blackbox;

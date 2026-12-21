@@ -30,44 +30,57 @@ inline constexpr size_t kHeader = 6;
 // cover" and is what an empty album gets; a hash of 0 becomes 1.
 uint32_t key(const char* album);
 
-// Which of Store's two pictures is whole, and whose it is. key 0: none yet.
-struct Shown {
-    uint32_t key = 0;
-    uint8_t  buf = 0;
+// Covers kept, so an album played again shows its cover at once and the
+// phone, told by a read of Cover which keys are here, does not send it again.
+// 120 x 28.8 kB = 3.5 MB of PSRAM; 120 keys and the newest make a 484-byte
+// read, inside ATT's 512-byte limit on a value.
+inline constexpr int kSlots = 120;
+
+// Which key each slot holds (0: empty, or being filled), and the newest whole
+// cover. Also exactly the Cover read's bytes, little-endian.
+struct Index {
+    uint32_t newest = 0;
+    uint32_t key[kSlots] = {};
 };
 
-// Two pictures, in PSRAM (main/wiring.cpp). One writer, through Assembler:
-// the NimBLE host task, which runs the Cover write callback. It only ever
-// fills the picture `shown` does not point at, so a reader copying the
-// shown one is never written under, unless a second cover completes during
-// the copy, which take() detects.
+// The cached pictures, in PSRAM (main/wiring.cpp). One writer, through
+// Assembler: the NimBLE host task, which runs the Cover write callback. It
+// publishes a slot's key as 0 before it writes there, so a reader that sees
+// the index change during its copy knows the copy may be torn (take()).
 struct Store {
-    uint16_t px[2][kPixels];
-    Published<Shown> shown;
+    uint16_t px[kSlots][kPixels];
+    Published<Index> index;
 };
 
 class Assembler {
 public:
     explicit Assembler(Store& s) : s_(s) {}
-    // One Cover write. True when it completed a cover, now shown.
+    // One Cover write. True when it completed a cover, now in the cache.
     bool add(const uint8_t* data, size_t len);
 
 private:
     Store&   s_;
     uint32_t key_ = 0;
     size_t   got_ = 0;   // bytes in order so far; the next must start here
+    int      slot_ = 0;  // where the cover being received goes
+    // shortcut: the oldest cover received is replaced, not the least shown;
+    // with 120 slots a replaced album costs one resend from the phone.
+    int      next_ = 0;
 };
 
 // The reader's own copy: render's, drawn by ui::AlbumArt.
 struct Copy {
     uint16_t px[kPixels];
-    uint32_t key = 0;   // 0: nothing received yet
-    uint32_t gen = 0;   // Store::shown's generation this was copied at
+    uint32_t key = 0;   // 0: nothing copied yet
+    uint32_t gen = 0;   // counts copies, so a widget can tell a new one
+    uint32_t want = 0;        // the album key last looked for
+    uint32_t index_gen = 0;   // Store::index's generation at that look
 };
 
-// Copies the newest whole cover into `out` if there is a newer one.
-// False when there is not, or when one completed mid-copy (next call
-// gets it). Any task; a 28.8 kB memcpy, so only on a change.
-bool take(const Store& s, Copy& out);
+// Copies the cached cover for album key `want` into `out` if it is not the
+// one there already. False when nothing changed, when the cache has no cover
+// for `want`, or when the cache changed mid-copy (the next call tries again).
+// Any task; a 28.8 kB memcpy, so only on a change.
+bool take(const Store& s, uint32_t want, Copy& out);
 
 }  // namespace core::media::cover

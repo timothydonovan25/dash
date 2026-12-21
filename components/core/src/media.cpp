@@ -204,34 +204,63 @@ bool Assembler::add(const uint8_t* data, size_t len) {
     const size_t n = len - kHeader;
     if (k == 0 || (off | n) & 1u || off + n > kBytes) return false;
     if (off == 0) {
+        // The slot already holding this album (a resend), else the oldest.
+        Index ix = s_.index.get();
+        int slot = -1;
+        for (int i = 0; i < kSlots; ++i) {
+            if (ix.key[i] == k) slot = i;
+        }
+        if (slot < 0) {
+            slot = next_;
+            next_ = (next_ + 1) % kSlots;
+        }
+        if (ix.key[slot] != 0) {
+            // Out of the index before a pixel changes, so no reader takes it.
+            if (ix.newest == ix.key[slot]) ix.newest = 0;
+            ix.key[slot] = 0;
+            s_.index.publish(ix);
+        }
+        slot_ = slot;
         key_ = k;
         got_ = 0;
     } else if (k != key_ || off != got_) {
         key_ = 0;   // a gap: this cover is lost until the phone starts another
         return false;
     }
-    const uint8_t back = static_cast<uint8_t>(s_.shown.get().buf ^ 1u);
-    std::memcpy(reinterpret_cast<uint8_t*>(s_.px[back]) + off, data + kHeader, n);
+    std::memcpy(reinterpret_cast<uint8_t*>(s_.px[slot_]) + off, data + kHeader, n);
     got_ += n;
     if (got_ < kBytes) return false;
-    Shown sh;
-    sh.key = key_;
-    sh.buf = back;
-    s_.shown.publish(sh);
+    Index ix = s_.index.get();
+    ix.key[slot_] = key_;
+    ix.newest = key_;
+    s_.index.publish(ix);
     key_ = 0;
     got_ = 0;
     return true;
 }
 
-bool take(const Store& s, Copy& out) {
-    const uint32_t gen = s.shown.generation();
-    if (gen == out.gen) return false;
-    const Shown sh = s.shown.get();
-    std::memcpy(out.px, s.px[sh.buf & 1u], kBytes);
+bool take(const Store& s, uint32_t want, Copy& out) {
+    if (want == 0) return false;
+    const uint32_t gen = s.index.generation();
+    if (gen == out.index_gen && want == out.want) return false;   // nothing new
+    out.want = want;
+    out.index_gen = gen;
+    if (want == out.key) return false;   // already the copy
+    const Index ix = s.index.get();
+    int slot = -1;
+    for (int i = 0; i < kSlots; ++i) {
+        if (ix.key[i] == want) slot = i;
+    }
+    if (slot < 0) return false;
+    std::memcpy(out.px, s.px[slot], kBytes);
     std::atomic_thread_fence(std::memory_order_acquire);
-    if (s.shown.generation() != gen) return false;   // overwritten mid-copy
-    out.key = sh.key;
-    out.gen = gen;
+    if (s.index.generation() != gen) {   // the cache changed mid-copy
+        out.index_gen = gen - 1;         // look again next call
+        out.key = 0;
+        return false;
+    }
+    out.key = want;
+    ++out.gen;
     return true;
 }
 
