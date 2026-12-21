@@ -360,6 +360,9 @@ void Bike::step(core::state::Slots& slots, const Controls& c, uint32_t now_ms,
         // T then Y through apply_line, so the history scrolls as on the bike.
         for (const auto& [tag, text] : {std::pair<char, const char*>{'T', c.media_title},
                                         std::pair<char, const char*>{'Y', c.media_lyric}}) {
+            // Every Y is a new line on the dash, and this runs every tick: send
+            // the lyric only when it changes.
+            if (tag == 'Y' && std::strcmp(lyrics_.lyric, text) == 0) continue;
             uint8_t line[64];
             line[0] = static_cast<uint8_t>(tag);
             line[1] = ' ';
