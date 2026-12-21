@@ -88,7 +88,7 @@ struct Copy {
 // Any task; a 28.8 kB memcpy, so only on a change.
 bool take(const Store& s, uint32_t want, Copy& out);
 
-// `src` (kSide x kSide RGB565) blurred, two box passes of radius 6 each way,
+// `src` (kSide x kSide RGB565) blurred, two box passes of radius 3 each way,
 // then darkened to 40 %, into `dst`. They may not be the same buffer.
 void blur(const uint16_t* src, uint16_t* dst);
 

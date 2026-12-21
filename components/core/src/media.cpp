@@ -282,7 +282,7 @@ bool take(const Store& s, uint32_t want, Copy& out) {
 }
 
 namespace {
-constexpr int kRadius = 6;
+constexpr int kRadius = 3;
 
 // One box pass along a line of kSide pixels `stride` apart, in place; the
 // edge pixel repeats past the ends.
