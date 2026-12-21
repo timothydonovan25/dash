@@ -31,6 +31,10 @@ constexpr const char* kTag = "dash";
 static_assert(CONFIG_BT_NIMBLE_PINNED_TO_CORE == 1,
               "NimBLE host must be pinned to core 1: run idf.py menuconfig, "
               "or delete sdkconfig and let sdkconfig.defaults rebuild it");
+// The host task decodes JPEG covers in the Cover write callback (2.36).
+#if CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE < 5120
+#error "CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE must be at least 5120 (JPEG covers decode on the host task): delete sdkconfig and rebuild"
+#endif
 #if !CONFIG_BT_CONTROLLER_DISABLED
 #error "the BLE controller is the C6's, over esp_hosted; the P4 has none"
 #endif

@@ -1,6 +1,7 @@
 // core::media::cover: the phone's album cover, chunk by chunk.
 #include "check.hpp"
 #include "core/media/cover.hpp"
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -24,6 +25,50 @@ bool send(Assembler& a, uint32_t k, uint16_t v) {
         done = a.add(c.data(), c.size());
     }
     return done;
+}
+// A JPEG chunk: header, then bytes [off, off+n) of `file`.
+std::vector<uint8_t> jchunk(uint32_t k, size_t off, const std::vector<uint8_t>& file, size_t n) {
+    const size_t o = off | kJpegFlag;
+    const size_t t = file.size();
+    std::vector<uint8_t> c = {uint8_t(k), uint8_t(k >> 8), uint8_t(k >> 16), uint8_t(k >> 24),
+                              uint8_t(o), uint8_t(o >> 8), uint8_t(t), uint8_t(t >> 8)};
+    c.insert(c.end(), file.begin() + long(off), file.begin() + long(off + n));
+    return c;
+}
+
+// The whole file in 244-byte chunks; true if the last chunk completed a cover.
+bool send_jpeg(Assembler& a, uint32_t k, const std::vector<uint8_t>& file) {
+    bool done = false;
+    for (size_t off = 0; off < file.size(); off += 244) {
+        auto c = jchunk(k, off, file, std::min<size_t>(244, file.size() - off));
+        done = a.add(c.data(), c.size());
+    }
+    return done;
+}
+
+// Stands in for the P4's decoder: "decodes" a file whose first two bytes
+// are a pixel value by filling the picture with it, and checks it got the
+// whole file (the last byte is 0xD9, as a JPEG's EOI is).
+struct FakeDecoder final : Decoder {
+    int calls = 0;
+    bool fail = false;
+    size_t last_len = 0;
+    bool decode(const uint8_t* jpg, size_t len, uint16_t* out) override {
+        ++calls;
+        last_len = len;
+        if (fail || len < 3 || jpg[len - 1] != 0xD9) return false;
+        const uint16_t v = uint16_t(jpg[0] | (jpg[1] << 8));
+        for (size_t i = 0; i < kPixels; ++i) out[i] = v;
+        return true;
+    }
+};
+
+std::vector<uint8_t> file_of(size_t n, uint16_t v) {
+    std::vector<uint8_t> f(n, 0x55);
+    f[0] = uint8_t(v);
+    f[1] = uint8_t(v >> 8);
+    f[n - 1] = 0xD9;
+    return f;
 }
 }  // namespace
 
@@ -151,6 +196,76 @@ int main() {
         CHECK(copy->blur[0] != 0);     // take() made the backdrop too
     }
 
+    CASE("an album change drops the old album's chunks and keeps the new cover");
+    {
+        auto stp = std::make_unique<Store>();
+        auto cpp = std::make_unique<Copy>();
+        Store& st = *stp;
+        Copy& cp = *cpp;
+        Assembler b(st);
+        b.want(21);
+        // The phone is still mid-way through album 20's cover when the
+        // rider skips: every one of its chunks is dropped on arrival.
+        for (size_t off = 0; off < kBytes; off += 240) {
+            auto c = chunk(20, off, 240, 5);
+            CHECK(!b.add(c.data(), c.size()));
+        }
+        CHECK(!take(st, 21, cp));
+        CHECK(b.stale() == kBytes / 240);
+        CHECK(send(b, 21, 6));
+        CHECK(take(st, 21, cp) && cp.key == 21 && cp.px[0] == 6);
+    }
+
+    CASE("a skip mid-cover abandons it; a stale chunk inside the new one is ignored");
+    {
+        auto stp = std::make_unique<Store>();
+        auto cpp = std::make_unique<Copy>();
+        Store& st = *stp;
+        Copy& cp = *cpp;
+        Assembler b(st);
+        b.want(30);
+        auto c0 = chunk(30, 0, 240, 1);
+        auto c1 = chunk(30, 240, 240, 1);
+        CHECK(!b.add(c0.data(), c0.size()));
+        CHECK(!b.add(c1.data(), c1.size()));
+        b.want(31);                                  // skipped
+        auto late = chunk(30, 480, 240, 1);          // the old cover's next
+        CHECK(!b.add(late.data(), late.size()));
+        bool done = false;
+        for (size_t off = 0; off < kBytes; off += 240) {
+            auto c = chunk(31, off, 240, 2);
+            done = b.add(c.data(), c.size());
+            if (off == 2400) {                      // one more stale one, mid-way
+                auto s2 = chunk(30, 720, 240, 1);
+                CHECK(!b.add(s2.data(), s2.size()));
+            }
+        }
+        CHECK(done);
+        CHECK(take(st, 31, cp) && cp.key == 31 && cp.px[kPixels - 1] == 2);
+    }
+
+    CASE("no album known (a new link): any cover, and another key mid-way is ignored");
+    {
+        auto stp = std::make_unique<Store>();
+        auto cpp = std::make_unique<Copy>();
+        Store& st = *stp;
+        Copy& cp = *cpp;
+        Assembler b(st);
+        b.want(40);
+        b.want(0);
+        auto c0 = chunk(41, 0, 240, 3);
+        CHECK(!b.add(c0.data(), c0.size()));
+        auto other = chunk(42, 240, 240, 3);
+        CHECK(!b.add(other.data(), other.size()));   // not a gap in 41's
+        bool done = false;
+        for (size_t off = 240; off < kBytes; off += 240) {
+            auto c = chunk(41, off, 240, 3);
+            done = b.add(c.data(), c.size());
+        }
+        CHECK(done);
+        CHECK(take(st, 41, cp) && cp.key == 41);
+    }
+
     CASE("junk is refused");
     {
         auto odd = chunk(14, 1, 240, 0);
@@ -161,6 +276,99 @@ int main() {
         CHECK(!a.add(zero.data(), zero.size()));
         CHECK(!a.add(odd.data(), kHeader));
         CHECK(!a.add(nullptr, 0));
+    }
+    CASE("JPEG: refused with no decoder");
+    {
+        CHECK(!a.jpeg());
+        auto f = file_of(1000, 0x1234);
+        CHECK(!send_jpeg(a, 50, f));
+        CHECK(a.bad() == 1);
+    }
+
+    CASE("JPEG: a whole file is decoded once and shown");
+    {
+        auto stp = std::make_unique<Store>();
+        auto cpp = std::make_unique<Copy>();
+        Store& st = *stp;
+        Copy& cp = *cpp;
+        FakeDecoder dec;
+        std::vector<uint8_t> buf(kJpegMax);
+        Assembler b(st, Jpeg{&dec, buf.data(), buf.size()});
+        CHECK(b.jpeg());
+        b.want(60);
+        auto f = file_of(5000, 0xF800);
+        CHECK(send_jpeg(b, 60, f));
+        CHECK(dec.calls == 1 && dec.last_len == 5000);
+        CHECK(b.decoded() == 1 && b.bad() == 0);
+        CHECK(take(st, 60, cp) && cp.key == 60 && cp.px[0] == 0xF800 && cp.px[kPixels - 1] == 0xF800);
+        CHECK(holds(st.index.get(), 60) && !holds(st.index.get(), 0));   // cached like a raw one
+
+        CASE("JPEG: a file that does not decode leaves the old cover shown");
+        dec.fail = true;
+        b.want(61);
+        CHECK(!send_jpeg(b, 61, file_of(3000, 0x07E0)));
+        CHECK(b.bad() == 1);
+        CHECK(!take(st, 61, cp) && cp.key == 60);
+        dec.fail = false;
+
+        CASE("JPEG: a raw cover still works beside it, and the next JPEG after");
+        CHECK(send(b, 61, 0x001F));
+        CHECK(take(st, 61, cp) && cp.key == 61 && cp.px[5] == 0x001F);
+        b.want(62);
+        CHECK(send_jpeg(b, 62, file_of(244 * 3, 0x0F0F)));   // ends on a chunk edge
+        CHECK(take(st, 62, cp) && cp.key == 62 && cp.px[9] == 0x0F0F);
+        CHECK(holds(st.index.get(), 60) && holds(st.index.get(), 61) && holds(st.index.get(), 62));
+
+        CASE("JPEG: bigger than the buffer is refused at its first chunk");
+        auto st2p = std::make_unique<Store>();
+        Store& st2 = *st2p;
+        std::vector<uint8_t> small(2000);
+        Assembler c(st2, Jpeg{&dec, small.data(), small.size()});
+        const int before = dec.calls;
+        CHECK(!send_jpeg(c, 70, file_of(2001, 1)));
+        CHECK(c.bad() == 1 && dec.calls == before);
+        CHECK(send_jpeg(c, 70, file_of(2000, 1)));
+
+        CASE("JPEG: a gap drops it; a skipped album's chunks are dropped");
+        b.want(63);
+        auto g = file_of(1000, 2);
+        auto g0 = jchunk(63, 0, g, 244);
+        auto g2 = jchunk(63, 488, g, 244);
+        CHECK(!b.add(g0.data(), g0.size()));
+        CHECK(!b.add(g2.data(), g2.size()));
+        const int calls = dec.calls;
+        for (size_t off = 732; off < 1000; off += 244) {
+            auto x = jchunk(63, off, g, std::min<size_t>(244, 1000 - off));
+            CHECK(!b.add(x.data(), x.size()));
+        }
+        CHECK(dec.calls == calls);
+        const uint32_t stale = b.stale();
+        auto old = jchunk(62, 0, g, 244);
+        CHECK(!b.add(old.data(), old.size()));
+        CHECK(b.stale() == stale + 1);
+
+        CASE("JPEG: a raw chunk inside a JPEG cover does not break it");
+        b.want(64);
+        auto h = file_of(600, 3);
+        auto h0 = jchunk(64, 0, h, 244);
+        CHECK(!b.add(h0.data(), h0.size()));
+        auto r = chunk(64, 240, 240, 9);
+        CHECK(!b.add(r.data(), r.size()));
+        auto h1 = jchunk(64, 244, h, 244);
+        auto h2 = jchunk(64, 488, h, 112);
+        CHECK(!b.add(h1.data(), h1.size()));
+        CHECK(b.add(h2.data(), h2.size()));
+        CHECK(take(st, 64, cp) && cp.key == 64 && cp.px[0] == 3);
+
+        CASE("JPEG: a chunk that runs past its own length is refused");
+        auto bad = file_of(300, 4);
+        auto b0 = jchunk(65, 0, bad, 244);
+        b.want(65);
+        CHECK(!b.add(b0.data(), b0.size()));
+        std::vector<uint8_t> past = jchunk(65, 244, bad, 56);
+        past.insert(past.end(), 10, 0);              // 66 bytes where 56 are left
+        CHECK(!b.add(past.data(), past.size()));
+        CHECK(b.bad() == 2);
     }
     return check::report("cover");
 }

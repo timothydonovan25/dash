@@ -250,6 +250,8 @@ enum class Ev : uint8_t {
     Heart,        // a: core::state::Heart::Link; b: bpm then (0 none)
     HrRecovery,   // a: 1 with the two-minute fall; b: bpm at the stop; i: fall at 1 min; x: at 2
     LedFault,     // a: lamps open; b: lamps short; i: backlight open | short << 8 | overtemp << 16
+    Fuel,         // a fill-up (core::fuel::Fill): a: 1 calibrated, 2 rejected; b: ECU %;
+                  // i: tank tenths of a mile; x: counted gal; y: pumped gal; z: mpg
 };
 
 struct EventRow {

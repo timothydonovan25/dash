@@ -209,6 +209,7 @@ const char* ev_name(Ev e) {
         case Ev::Heart:       return "heart";
         case Ev::HrRecovery:  return "hr_recovery";
         case Ev::LedFault:    return "led_fault";
+        case Ev::Fuel:        return "fuel";
     }
     return "?";
 }
@@ -634,6 +635,14 @@ size_t format_event(char* buf, size_t n, const EventRow& e) {
             o.kv("overtemp"); o.u((i >> 16) & 1u);
             break;
         }
+        case Ev::Fuel:
+            o.kv("tank_mi"); o.f(e.i / 10.0f, 1);
+            o.kv("counted_gal"); o.f(e.x, 3);
+            o.kv("pumped_gal"); o.f(e.y, 3);
+            o.kv("mpg"); o.f(e.z, 1);
+            o.kv("ecu_pct"); o.u(e.b);
+            o.kv("cal"); o.s(e.a == 1 ? "yes" : e.a == 2 ? "rejected" : "no");
+            break;
         case Ev::None:
             break;
     }

@@ -541,3 +541,12 @@
 538 media.lyric_prev[0]
 539 media.lyric_prev[1]
 540 media.lyric_pos_ms
+541 trip.fuel_left_gal
+542 trip.fuel_tank_mi
+543 trip.fuel_mpg
+544 trip.fuel_range_mi
+545 trip.fuel_range_known
+546 trip.fuel_low
+547 trip.fuel_calibrated
+548 trip.fuel_measuring
+549 trip.fuel_ecu_pct

@@ -237,6 +237,10 @@ Android app's service-UUID scan still finds it.
 
 DIAG → Radio's Ctrl row shows `AMS + ANCS` for an iPhone that is live.
 
+**Protocol 2** (Dec 2026): priorities, one GATT operation in flight on the
+phone, dedupe and coalescing, and covers pulled with Ctrl `V 2` and
+`A <key>`. The whole of it, for both ends: `docs/ble-protocol.md`.
+
 ### 11.1.2 Album covers (2.32)
 
 A fourth characteristic, **Cover** `6e5f0004-…`, write and write-no-response,
@@ -256,6 +260,21 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
 - **The key, not arrival order, says which album a cover is.** The dash
   shows a received cover only while `Media.album` hashes to its key, so a
   cover still arriving for the last album never sits under the new one.
+- **The dash drops stale chunks on arrival** (Dec 2026). Each Feed `L`
+  tells the cover assembler which album the dash is on, on the NimBLE host
+  task, before the next Cover write is handled. From then on a chunk whose
+  key is another album is dropped and counted, a cover half in for the old
+  album is abandoned, and a stale chunk landing inside the right cover no
+  longer counts as that cover's gap. So the phone **must send `L` before
+  the album's cover** (it does: a cover waits for Feed's queue). Until the
+  first `L` of a link, any cover is taken. The phone should still stop
+  sending a skipped album's chunks: the dash cannot refuse a write command,
+  so every stale chunk already queued still costs link time ahead of the
+  next title.
+- **JPEG** (protocol 3, 2.36): bit 15 of the offset set marks a JPEG
+  chunk, with a u16 file length after the offset; the dash decodes the
+  whole file in the P4's hardware JPEG decoder. Format and rules:
+  `docs/ble-protocol.md` §5.1. Raw chunks are unchanged.
 - **A read** of Cover answers u32 LE keys (2.34.7): the newest whole
   cover first, then one per slot of the dash's 62-cover cache, 0 for an
   empty slot. 252 bytes, one ATT response at MTU 256: a 484-byte long read
@@ -263,7 +282,8 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
   stuck behind it. Bytes 0–3 keep their 2.34 meaning, the newest cover, so
   an older phone still works. The phone reads it on each new link and
   before each cover, only once Feed's queue is empty, and skips a cover
-  whose key is anywhere in it.
+  whose key is anywhere in it. A protocol 2/3 phone need not read: the
+  dash asks (Ctrl `A <key>`) only for a cover no slot holds (2.37).
 - **The phone sends** a cover once per album change and again on each new
   link unless the read says the dash has it, after Feed's first line is accepted, and only after Feed's queue is
   empty: a title beats a picture. 240 pixel bytes a write (120 writes),
@@ -369,7 +389,7 @@ connection compete for the same antenna, so duty-cycle the scan:
 | Setting | Value | Why |
 |---|---|---|
 | Scan interval / window | 300 ms / 30 ms | 10% duty. TPMS beacons repeat, so you catch them within a few seconds. |
-| Connection interval | 100–200 ms | Metadata is not latency-critical. Long intervals save radio time and phone battery. |
+| Connection interval | 30–50 ms, latency 0, 4 s timeout; DLE 251 | Asked once per link (`core/ble/link.hpp`). Was 100–200 ms to 2.35: a cover's 120 writes took seconds and titles and presses waited behind them. The traffic rules are `docs/ble-protocol.md`. |
 | Max connections | 2 | One phone and the watch (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2`). Advertising stops while a phone is connected. |
 | Bonding | Required, stored in NVS | The bond is the phone's identity; see below. |
 

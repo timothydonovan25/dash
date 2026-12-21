@@ -178,6 +178,21 @@ bool ringing(const state::Notify& n, uint32_t now_ms) {
     return n.ringing && static_cast<int32_t>(now_ms - n.at_ms) < static_cast<int32_t>(kRingTimeoutMs);
 }
 
+bool album_line_key(const uint8_t* data, size_t len, uint32_t& k) {
+    // Exactly apply_line()'s reading of an `L`: the same trim, the same
+    // optional space, the same cut, so the key matches Media::album's.
+    if (!data) return false;
+    while (len > 0 && (data[len - 1] == '\n' || data[len - 1] == '\r')) --len;
+    if (len == 0 || data[0] != 'L') return false;
+    const uint8_t* v = data + 1;
+    size_t vlen = len - 1;
+    if (vlen > 0 && v[0] == ' ') { ++v; --vlen; }
+    char buf[sizeof(state::Media::album)];
+    copy_field(buf, sizeof buf, v, vlen);
+    k = cover::key(buf);
+    return true;
+}
+
 bool parse_button(const uint8_t* data, size_t len, nav::InputEvent& e) {
     // A trailing newline is allowed, as on every Feed line.
     if (len == 4 && data[3] == '\n') len = 3;
@@ -212,47 +227,139 @@ uint32_t key(const char* album) {
     return h ? h : 1;
 }
 
-bool Assembler::add(const uint8_t* data, size_t len) {
-    if (!data || len <= kHeader) return false;
-    const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
-                       (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
-    const size_t off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
-    const size_t n = len - kHeader;
-    if (k == 0 || (off | n) & 1u || off + n > kBytes) return false;
-    if (off == 0) {
-        // The slot already holding this album (a resend), else the oldest.
-        Index ix = s_.index.get();
-        int slot = -1;
-        for (int i = 0; i < kSlots; ++i) {
-            if (ix.key[i] == k) slot = i;
-        }
-        if (slot < 0) {
-            slot = next_;
-            next_ = (next_ + 1) % kSlots;
-        }
-        if (ix.key[slot] != 0) {
-            // Out of the index before a pixel changes, so no reader takes it.
-            if (ix.newest == ix.key[slot]) ix.newest = 0;
-            ix.key[slot] = 0;
-            s_.index.publish(ix);
-        }
-        slot_ = slot;
-        key_ = k;
+void Assembler::want(uint32_t k) {
+    want_ = k;
+    // A cover half in for another album is abandoned now, not finished.
+    if (k != 0 && key_ != 0 && key_ != k) {
+        key_ = 0;
         got_ = 0;
-    } else if (k != key_ || off != got_) {
-        key_ = 0;   // a gap: this cover is lost until the phone starts another
-        return false;
+        total_ = 0;
     }
-    std::memcpy(reinterpret_cast<uint8_t*>(s_.px[slot_]) + off, data + kHeader, n);
-    got_ += n;
-    if (got_ < kBytes) return false;
+}
+
+bool holds(const Index& ix, uint32_t k) {
+    if (k == 0) return false;
+    for (uint32_t h : ix.key) {
+        if (h == k) return true;
+    }
+    return false;
+}
+
+int Assembler::claim(uint32_t k) {
+    // The slot already holding this album (a resend), else the oldest.
+    Index ix = s_.index.get();
+    int slot = -1;
+    for (int i = 0; i < kSlots; ++i) {
+        if (ix.key[i] == k) slot = i;
+    }
+    if (slot < 0) {
+        slot = next_;
+        next_ = (next_ + 1) % kSlots;
+    }
+    if (ix.key[slot] != 0) {
+        // Out of the index before a pixel changes, so no reader takes it.
+        if (ix.newest == ix.key[slot]) ix.newest = 0;
+        ix.key[slot] = 0;
+        s_.index.publish(ix);
+    }
+    return slot;
+}
+
+bool Assembler::commit() {
     Index ix = s_.index.get();
     ix.key[slot_] = key_;
     ix.newest = key_;
     s_.index.publish(ix);
     key_ = 0;
     got_ = 0;
+    total_ = 0;
     return true;
+}
+
+bool Assembler::add(const uint8_t* data, size_t len) {
+    if (!data || len <= kHeader) return false;
+    const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
+                       (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
+    const size_t raw_off = static_cast<size_t>(data[4]) | (static_cast<size_t>(data[5]) << 8);
+    if (k == 0) return false;
+    // Another album's: the phone is still sending a cover the rider has
+    // skipped past. Dropped, and the cover in flight is left alone.
+    if (want_ != 0 && k != want_) {
+        ++stale_;
+        return false;
+    }
+    if (raw_off & kJpegFlag) {
+        if (len <= kJpegHeader) return false;
+        const size_t total = static_cast<size_t>(data[6]) | (static_cast<size_t>(data[7]) << 8);
+        return add_jpeg(k, raw_off & ~static_cast<size_t>(kJpegFlag), total, data + kJpegHeader,
+                        len - kJpegHeader);
+    }
+    const size_t off = raw_off;
+    const size_t n = len - kHeader;
+    if ((off | n) & 1u || off + n > kBytes) return false;
+    if (off == 0) {
+        slot_ = claim(k);
+        key_ = k;
+        got_ = 0;
+        total_ = 0;
+    } else if (k != key_ || total_ != 0) {
+        // A chunk of some other cover (no album known yet), or a raw chunk
+        // in the middle of a JPEG one: not this one's gap, so it carries on.
+        ++stale_;
+        return false;
+    } else if (off != got_) {
+        key_ = 0;   // a gap: this cover is lost until the phone starts another
+        return false;
+    }
+    std::memcpy(reinterpret_cast<uint8_t*>(s_.px[slot_]) + off, data + kHeader, n);
+    got_ += n;
+    if (got_ < kBytes) return false;
+    return commit();
+}
+
+bool Assembler::add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n) {
+    if (off == 0) {
+        key_ = 0;
+        got_ = 0;
+        total_ = 0;
+        // Refused whole at its first chunk; its other chunks then find no
+        // cover to join and are dropped.
+        if (!jpeg() || total == 0 || total > j_.cap) {
+            ++bad_;
+            return false;
+        }
+        key_ = k;
+        total_ = total;
+    } else if (k != key_ || total_ == 0 || total != total_) {
+        // Another cover's, or one already refused, or a JPEG chunk in the
+        // middle of a raw cover.
+        if (k != key_) ++stale_;
+        return false;
+    } else if (off != got_) {
+        key_ = 0;   // a gap
+        total_ = 0;
+        return false;
+    }
+    if (off + n > total_) {   // runs past its own length: broken
+        key_ = 0;
+        total_ = 0;
+        ++bad_;
+        return false;
+    }
+    std::memcpy(j_.buf + off, p, n);
+    got_ += n;
+    if (got_ < total_) return false;
+    // Whole: only now does it take a cache slot, so a broken file costs none.
+    slot_ = claim(key_);
+    if (!j_.dec->decode(j_.buf, total_, s_.px[slot_])) {
+        key_ = 0;
+        got_ = 0;
+        total_ = 0;
+        ++bad_;
+        return false;
+    }
+    ++decoded_;
+    return commit();
 }
 
 bool take(const Store& s, uint32_t want, Copy& out) {

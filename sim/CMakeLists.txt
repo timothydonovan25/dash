@@ -20,11 +20,12 @@ add_library(core STATIC
     ${CORE}/src/nav.cpp      ${CORE}/src/shift.cpp   ${CORE}/src/geo.cpp
     ${CORE}/src/lap.cpp      ${CORE}/src/state.cpp   ${CORE}/src/units.cpp
     ${CORE}/src/sectors.cpp
-    ${CORE}/src/trip.cpp     ${CORE}/src/config.cpp  ${CORE}/src/health.cpp
+    ${CORE}/src/trip.cpp     ${CORE}/src/fuel.cpp    ${CORE}/src/telltale.cpp
+    ${CORE}/src/config.cpp  ${CORE}/src/health.cpp
     ${CORE}/src/attitude.cpp ${CORE}/src/jump.cpp    ${CORE}/src/nmea.cpp
     ${CORE}/src/input.cpp    ${CORE}/src/tach.cpp    ${CORE}/src/log.cpp    ${CORE}/src/detail.cpp
     ${CORE}/src/delta.cpp ${CORE}/src/gear.cpp ${CORE}/src/power.cpp ${CORE}/src/sun.cpp ${CORE}/src/alert.cpp
-    ${CORE}/src/media.cpp ${CORE}/src/phone.cpp ${CORE}/src/pairing.cpp ${CORE}/src/ota.cpp
+    ${CORE}/src/media.cpp ${CORE}/src/phone.cpp ${CORE}/src/pairing.cpp ${CORE}/src/link.cpp ${CORE}/src/ota.cpp
     ${CORE}/src/wifi.cpp
     ${CORE}/src/fusion_speed.cpp ${CORE}/src/gearcal.cpp ${CORE}/src/c6.cpp
     ${CORE}/src/fixtime.cpp

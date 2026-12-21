@@ -36,7 +36,8 @@ how a rider reaches it. Paths are relative to the repo root.
 | `core/input` | 3 | `core/track` | 7.5 |
 | `core/jump` | 14.2 | `core/trip`, `core/units` | 17 |
 | `core/waypoint` | 18 | `core/wifi` | 25 |
-| `core/tpms` (BLE TPMS) | 24.4 | | |
+| `core/tpms` (BLE TPMS) | 24.4 | `core/fuel` (fuel log) | 17.1 |
+| `core/telltale` (built, not wired) | 37 | | |
 | `core/route`, `services/route_store` | 6.5, 18 | `tools/routegraph` | 18 |
 | `ui/` widgets, `Shadow`, fonts | 4 | `ui::Toast` | 11.2 |
 | `components/doom` | 31.1 | `sim/` | 29 |
@@ -83,6 +84,7 @@ how a rider reaches it. Paths are relative to the repo root.
 34. [Configuration reference](#34-configuration-reference)
 35. [The ECU link (K-line adapter)](#35-the-ecu-link-k-line-adapter)
 36. [Custom screens and modes](#36-custom-screens-and-modes)
+37. [Tell-tales (built, not wired)](#37-tell-tales-built-not-wired)
 
 ---
 
@@ -398,7 +400,21 @@ blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 **Cover cache (2.34.7).** The dash keeps the last 62 covers in PSRAM
 (1.8 MB), so an album played again shows its cover at once. Before each
 cover the phone reads which ones the dash holds and skips those. The oldest
-cover received is the one replaced. The cache empties at key-off.
+cover received is the one replaced. The cache empties at key-off. With
+protocol 2/3 (2.37) the dash asks for a cover only when no slot holds it
+(Ctrl `A <key>`), and a decoded JPEG cover is cached like a raw one.
+
+**JPEG covers (2.36).** The phone may send the cover as a 120×120 baseline
+JPEG instead (`docs/ble-protocol.md` §5.1): about 5 kB, 21 writes, not
+28,800 bytes and 120. The P4's hardware JPEG decoder turns it into the same
+RGB565 picture on the NimBLE host task when its last chunk arrives, so
+render and core 0 see no change. At start `ble` decodes a built-in 16×16
+red picture to learn the decoder's pixel order; if that fails, JPEG is off
+and the dash tells the phone `V 2` (raw only). A JPEG that does not decode
+is dropped and asked for again; the phone then sends it raw. Code:
+`core/media/cover.hpp` (`Decoder`, `Jpeg`), `services/src/cover_jpeg.cpp`,
+`ble_service.cpp` `setup_cover`. The link to the C6 (SDIO, 4-bit at
+40 MHz, about 20 MB/s) is not what limits a cover; the BLE air time is.
 
 ### 6.3 TRIP
 Odometer, trip A, trip B, fuel estimate, engine hours and top speed, each in
@@ -693,11 +709,13 @@ priority:
 | **SD card** | The log has stopped |
 | **Shift lamps** | The lamp driver is gone, and the backlight with it |
 | **IMU** | Lean, jump and lap-delta inputs are gone |
+| **Low fuel** | Range under CONFIG → Fuel → Low fuel at, from a calibrated ECU fuel count (§17.1, 2.35). 10 s onset |
 | **Service due** | The engine-hours interval has run out (§17, 2.14). Last, and dismissed with a press until Mark done |
 
 Each alert has an onset delay and a clear delay. A dismissal holds until
-the fault genuinely clears. Low fuel is deliberately not an alert: the burn
-model is a guess and there is no fuel-reset action to re-arm it.
+the fault genuinely clears. Low fuel shows only once a fill-up has
+calibrated the ECU's injector count (§17.1); from the throttle model alone it
+never does, because that model is a guess.
 
 ### 11.2 Toasts (`ui::Toast`, 1.32)
 A strip along the bottom of every screen, under the alert. In priority
@@ -891,9 +909,58 @@ least 30 s apart, and never more than 5 % from the calibrated base (CONFIG
   are not saved over what is stored until both have been given.
 - **Top speed.**
 - **Fuel model.** Burn is interpolated between the idle rate and the WOT
-  rate (gph) by load, against the tank size. It is an estimate, and there
-  is no low-fuel alert (§11.1).
+  rate (gph) by load, against the tank size. It is an estimate. Since 2.35
+  it is the fuel log's fallback (§17.1), not the fuel figure shown.
 - **Units** (`core/units/`). Imperial or metric, and all display formatting.
+
+### 17.1 Fuel log (`core/fuel`, 2.35)
+
+*Host-tested and run in the simulator; **nothing here has run against an
+ECU**: the K-line adapter's firmware is not written (§35).*
+
+Fuel used this tank, miles per gallon, range and a low-fuel alert, counted
+from the ECU's injector pulse. `logic` owns the tank (`LogicState::tank`) and
+publishes it in the Trip slot (`fuel_*` fields, bindable on custom screens;
+`fuel_used_gal` is now the tank's).
+
+- **The count.** Table 0x15's bytes 14–15 are the injector pulse, scale
+  unknown (`kline-adapter/ecu-findings.md` §6). Each pass adds
+  `inj_raw × rpm / 120 × dt` (one injection every two revolutions) to the
+  tank's counts. Gallons are counts × `gal_per_count`.
+- **Calibration.** `gal_per_count` is learnt from fill-ups. Type the gallons
+  the pump took in CONFIG → Fuel → **Pumped**, then **Filled up** (E twice).
+  If the ECU was heard for at least 80 % of the engine's running time this
+  tank, `gal_per_count` becomes (pumped − gallons modelled in the gaps) ÷
+  counts. Later fill-ups blend in (the newest weighs at least a fifth); one
+  that would move it more than 2× is rejected as a typo. Pumped goes back to
+  0 after each fill-up. Filled up with Pumped at 0 starts a new tank and
+  calibrates nothing.
+- **Before calibration, and in gaps.** Until one fill-up has calibrated it,
+  the tank is counted with the throttle model (§17) and the ECU counts are
+  only collected. After it, the throttle model fills only the passes when
+  the ECU is not heard.
+- **Assumptions, untested:** the raw value is linear in pulse time, and the
+  injector's dead time is small or roughly constant. If fill-ups disagree
+  by more than a few percent between riding styles, suspect the dead time.
+- **Range** is fuel left (Tank − used) × mpg: this tank's once it has 10 mi
+  and 0.1 gal behind it, else the last fill-up's. Unknown (0,
+  `fuel_range_known` false) before either exists.
+- **Low fuel** (CONFIG → Fuel → **Low fuel at**, default 10 mi, 0 off): range
+  under it, cleared 1 mi above it or by a fill-up. Only from a calibrated
+  count.
+- **Saved.** `keeper` writes the tank (`hal::kKeyFuelBase`, 0x0006–0x000E in
+  `life`) while still, when it has burnt 0.005 gal or gone 0.05 mi more, or
+  after a fill-up. `power` does not write it at key-off: the hold-up time is
+  the odometer's. The bike is still at key-off, so `keeper` has had its
+  second.
+- **Logged.** Each fill-up is a `fuel` line in the detail log's `_evt`
+  (tank miles, counted and pumped gallons, mpg, ECU %, calibrated or not).
+  `core::fuel::fill_csv_line` formats a `logs/fuel.csv` line; nothing writes
+  that file yet (the storage side needs the board build).
+
+Code: `core/fuel` (`test/test_fuel.cpp`), `services/logic_tick.cpp`
+(`fuel_pass`, `fuel_filled`; `test/test_logic_fuel.cpp`),
+`services/keeper_service.cpp` (`write_fuel`).
 
 ---
 
@@ -1051,7 +1118,7 @@ one producer through its own ring.
 | `_imu` | 200 Hz | `imu` | Every raw sample in sensor axes, before mount and bias; FIFO backlog per read |
 | `_tach` | 50 Hz | `ctrl` | Per-window pulse intervals, extra and missed pulses, refractory rejects and how long after the spark, edge-to-ctrl and edge-to-lamp latency, tick work time |
 | `_det` | 50 Hz | `logic` | Every speed source and fusion's verdict, the attitude filter's internals, stunt lift, rpm/mph |
-| `_evt` | events | `logic` | Every command, health change, fix, lap, jump, trick, gear and engine change, power cut, ring drop and LED-driver fault change (`led_fault`). The file opens with the firmware, the reset reason and every setting |
+| `_evt` | events | `logic` | Every command, health change, fix, lap, jump, trick, gear and engine change, power cut, ring drop, LED-driver fault change (`led_fault`) and fill-up (`fuel`, §17.1). The file opens with the firmware, the reset reason and every setting |
 | `_diag` | 1 Hz | `logger` | Heap, stacks, timing, temperatures, battery, device states, rows and drops per stream, the card's own write times |
 
 CONFIG → Log → Detail log, on by default, about 130 MB an hour. `SdCard`
@@ -1141,8 +1208,12 @@ Garmin sends it with Broadcast Heart Rate on. Run against the rider's D2 Air
 X10 on the demo (its spec sheet says ANT+, but it broadcasts over Bluetooth
 too). CONFIG → Heart rate → **Watch HR**, off by default; **Max HR** sets the
 zones.
-- **Central role.** `ble` scans continuously while the setting is on and no
-  watch is linked (3 s scans, 50 ms in 100, no controller duplicate filter),
+- **Central role.** `ble` scans while the setting is on and no watch is
+  linked (3 s scans, 50 ms in 100, no controller duplicate filter): two
+  scans back to back, then with growing gaps up to a minute while nobody
+  answers (`core::ble::watch_scan_gap_ms`, Dec 2026; it was continuous, half
+  the radio taken from the phone for the whole ride). The TPMS scan has the
+  radio during a gap. Turning the setting on again starts from no gap,
   and `Picker` takes the strongest advertiser above −95 dBm once a scan has
   heard them all, then only that one (address or name) for the power-on.
   Turning the setting off and on forgets it. The watch is the second of
@@ -1335,7 +1406,7 @@ sets the level, as a percentage of CONFIG → Display → Brightness, and
   38 kB internal at constructor time instead of ~125 kB); it falls back to
   internal RAM **silently** if PSRAM fails, so check that first if the boot
   loop returns. After adding statics, `nm build/dash.elf | grep _heap_start`:
-  the bike is at 0x4FF54960 (2.10; Doom is ~64 kB of it), the demo at
+  the bike is at 0x4FF56650 (2.36; 0x4FF54960 at 2.10; Doom is ~64 kB of it), the demo at
   0x4FF2A680 (1.40). Big buffers go in PSRAM with `EXT_RAM_BSS_ATTR` or on a
   task stack, never in a plain static. The SDIO link, lwIP and NimBLE share
   what is left at run time; `wifi` logs free internal RAM at every change.
@@ -1471,7 +1542,6 @@ ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
   not written. It must unmount the card first or the FAT is corrupted.
 - **A tuned lap delta.** The matcher is a placeholder (§7.3).
 - **A track database** beyond the 16 saved finish lines.
-- **Low-fuel alert.** The fuel model is a guess.
 
 ---
 
@@ -1525,6 +1595,9 @@ heading it sits under in its CONFIG section, §10).
 | Fuel | Idle burn | 0.02–2.0 | gph |
 | Fuel | WOT burn | 0.10–8.0 | gph |
 | Fuel | Tank | 0.20–10.0 | gal |
+| Fuel | Low fuel at | 0–50 (0 off), step 1 | mi |
+| Fuel | Pumped | 0–10, step 0.01 | gal |
+| Fuel | Filled up | action | — |
 | IMU | Roll offset | −45 to +45, step 0.5 | deg |
 | IMU | Pitch offset | −89 to +89, step 0.5 | deg |
 | IMU | Calibrate level | action | — |
@@ -1733,4 +1806,45 @@ Code: `core/layout` (deck, format, validation, the generated field table;
 (`layout reload`, `layout draft <file>`, `layout end` on its stdin), and
 `tools/screens/dev_server.py` serves the editor against it, checking each
 file with `build-host/screens_json`.
+
+---
+
+## 37. Tell-tales (built, not wired)
+
+*Since 2.35. Host-tested only. **No bike has the inputs, nothing calls this
+code, and nothing shows it.** It is a future option, built so the logic is
+ready when the street harness is.*
+
+The bike's own switch states, read through the handlebar pod's spare
+MCP23017 pins: left and right turn signals, high beam, front and rear brake,
+horn, side stand. Each 12 V lamp wire would come in through an optocoupler
+(PC817 class) that pulls a spare pin low against the chip's pull-up. 12 V
+never reaches the pod board. The pins are GPA0..2 and GPB0..7 (pod pins 0..2
+and 8..15); GPA3..7 are the buttons.
+
+- **`Wiring`**: which signal is on which pin, active low or high. All
+  unwired by default. `valid()` refuses a button pin, a pin past 15 or a
+  shared one, and a refused wiring reads nothing.
+- **`Reader`**: one update per pod read. Steady signals are debounced (two
+  matching reads, as the buttons). A turn signal stays on through its
+  flasher's dark phase (900 ms) and reports its flash rate; under 45 or over
+  150 a minute is flagged (a stuck flasher, or a blown bulb's hyperflash).
+  Both turn signals on is the hazards.
+- **`SignalReminder`**: "signal left on". From switch-on it adds up distance
+  and yaw. Past 45° it was a turn: remind 100 m after it. Under it, a lane
+  change: remind after 800 m (both from Zero's patent US11970179). Remind
+  anyway after 60 s moving above 5 mph. Hazards never remind; switching side
+  starts again.
+- **`port_config()`, `port_b_used()`, `levels()`**: what the pod driver and
+  `input` will need: IODIRB/GPPUB/IPOLB for the wired pins, whether GPIOB
+  must be read, and both ports as electrical levels (port A comes back
+  inverted by its IPOL).
+
+**To turn it on, not done:** a Wiring in CONFIG; `input` reading GPIOB in
+the same burst as GPIOA when `port_b_used()`, and the pod driver's
+`refresh_config()` setting port B; a slot for the State; `logic` feeding the
+reminder; then whatever screens, lamps and blackbox columns are wanted.
+`docs/feature-ideas.md` §3.1–3.2 has the hardware.
+
+Code: `core/telltale` (`test/test_telltale.cpp`).
 

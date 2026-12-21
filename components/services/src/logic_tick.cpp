@@ -245,6 +245,78 @@ void publish_gear_cal(Deps& d, const LogicState& s) {
 }
 
 
+// --- fuel log (core/fuel) ---------------------------------------------------
+
+core::fuel::Config fuel_config(const Deps& d) {
+    core::fuel::Config c;
+    if (d.settings) {
+        c.tank_gal = d.settings->fuel_tank_gal;
+        c.low_mi = d.settings->fuel_low_mi;
+    }
+    return c;
+}
+
+// This pass's fuel, into the Trip about to be published. Out of line for
+// logic_tick's frame.
+__attribute__((noinline))
+void fuel_pass(Deps& d, LogicState& s, const core::state::Engine& e, uint32_t now,
+               core::state::Trip& trip) {
+    if (d.settings) {
+        s.fuel.idle_gph = d.settings->fuel_idle_gph;
+        s.fuel.wot_gph  = d.settings->fuel_wot_gph;
+        s.fuel.tank_gal = d.settings->fuel_tank_gal;
+    }
+    core::fuel::Input in;
+    in.t_ms = now;
+    in.odo_mi = s.trip.odo_mi();
+    in.engine_on = e.rpm > 0.0f;
+    in.tps_pct = e.tps_pct;
+    in.ecu_fresh = e.ecu_online;
+    in.ecu_rpm = e.ecu_rpm;
+    in.inj_raw = e.inj_raw;
+    const core::fuel::Config cfg = fuel_config(d);
+    s.tank.update(in, s.fuel, cfg);
+    const core::fuel::State f = s.tank.state(cfg);
+    // The trip computer's own fuel figure is the throttle model since boot;
+    // the tank's survives key-off and counts from the ECU once calibrated.
+    trip.fuel_used_gal    = f.used_gal;
+    trip.fuel_left_gal    = f.left_gal;
+    trip.fuel_tank_mi     = f.tank_mi;
+    trip.fuel_mpg         = f.mpg;
+    trip.fuel_range_mi    = f.range_mi;
+    trip.fuel_range_known = f.range_known;
+    trip.fuel_low         = f.low;
+    trip.fuel_calibrated  = f.calibrated;
+    trip.fuel_measuring   = f.measuring;
+    trip.fuel_ecu_pct     = f.ecu_pct;
+    d.slots->fuel_persist.publish(s.tank.persist());
+}
+
+// CONFIG -> Fuel -> Filled up: a new tank, calibrated from Pumped when there
+// is one, and a line in the detail log's events.
+__attribute__((noinline))
+void fuel_filled(Deps& d, LogicState& s, uint32_t now) {
+    float pumped = 0.0f;
+    if (d.settings) {
+        pumped = d.settings->fuel_pumped_gal;
+        d.settings->fuel_pumped_gal = 0.0f;   // typed for this fill-up only
+    }
+    const core::fuel::Fill f = s.tank.refuel(pumped, now);
+    d.slots->fuel_persist.publish(s.tank.persist());
+    if (d.evt_log) {
+        core::log::EventRow e;
+        e.t_ms = now;
+        e.kind = core::log::Ev::Fuel;
+        e.a = f.calibrated ? 1 : f.rejected ? 2 : 0;
+        e.b = f.ecu_pct;
+        e.i = static_cast<int32_t>(std::lround(f.tank_mi * 10.0f));
+        e.x = f.counted_gal;
+        e.y = f.pumped_gal;
+        e.z = f.mpg;
+        d.evt_log->push(e);
+    }
+}
+
 // --- detail log (core/log/detail.hpp) ------------------------------------
 
 // Out of line for logic_tick's frame, which is at the 1 kB limit.
@@ -921,6 +993,22 @@ void logic_restore(Deps& d, LogicState& s) {
     if (unread(so) || unread(sh)) d.totals_unread.store(true, std::memory_order_relaxed);
     s.trip.restore(odo, hours);
 
+    // The fuel log's tank. Keys never written read as an empty tank.
+    {
+        double f64[core::fuel::kPersistF64] = {};
+        float  f32[core::fuel::kPersistF32] = {};
+        for (size_t i = 0; i < core::fuel::kPersistF64; ++i) {
+            d.storage->read_f64(hal::kNsLife, static_cast<uint16_t>(hal::kKeyFuelBase + i), f64[i]);
+        }
+        for (size_t i = 0; i < core::fuel::kPersistF32; ++i) {
+            d.storage->read_f32(hal::kNsLife,
+                                static_cast<uint16_t>(hal::kKeyFuelBase + core::fuel::kPersistF64 + i),
+                                f32[i]);
+        }
+        s.tank.restore(core::fuel::unpack(f64, f32));
+        if (d.slots) d.slots->fuel_persist.publish(s.tank.persist());
+    }
+
     // The waypoints, which `keeper` saves while the bike is stopped.
     for (size_t i = 0; i < core::waypoint::kCount; ++i) {
         const uint16_t k = static_cast<uint16_t>(hal::kKeyWaypointBase + i * 3);
@@ -1039,6 +1127,9 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
             case core::state::CommandId::TripReset:
                 if (cmd.i == 1) s.trip.reset_trip_b();
                 else            s.trip.reset_trip_a();
+                break;
+            case core::state::CommandId::FuelFilled:
+                fuel_filled(d, s, now);
                 break;
             case core::state::CommandId::ServiceDone:
                 if (d.settings) {
@@ -1375,6 +1466,7 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
     trip.service_due = d.settings &&
         core::trip::service_due(s.trip.engine_hours(), d.settings->service_at_h,
                                 d.settings->service_every_h);
+    fuel_pass(d, s, e, now, trip);
     d.slots->trip.publish(trip);
 
     // --- session --------------------------------------------------------

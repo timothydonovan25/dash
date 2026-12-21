@@ -34,6 +34,11 @@ inline constexpr uint16_t kKeyUiPlace      = 0x0004;
 inline constexpr uint16_t kKeyQuickBoots   = 0x0005;
 inline constexpr uint32_t kQuickBootMs     = 2000;
 inline constexpr float    kQuickBootsHome  = 3.0f;
+// The fuel log's tank (core::fuel::Persist), in its field order: used,
+// tank miles, ECU counts, modelled gap gallons, running and ECU seconds,
+// gal_per_count (f64); then cal_n and last_mpg (f32). keeper writes them
+// while still, power at key-off.
+inline constexpr uint16_t kKeyFuelBase     = 0x0006;   // through 0x000E
 // The named waypoints: three keys each from here (lat, lon, when), in
 // core::waypoint's order.
 inline constexpr uint16_t kKeyWaypointBase = 0x0100;

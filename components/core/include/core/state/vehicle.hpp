@@ -192,6 +192,19 @@ struct Trip {
     float top_mph       = 0.0f;
     // The service interval has run out (core::trip::service_due).
     bool  service_due   = false;
+    // The fuel log (core::fuel). fuel_used_gal above is this tank's, counted
+    // from the ECU's injector pulse once a fill-up has calibrated it
+    // (fuel_calibrated), from the throttle model before that and whenever
+    // the ECU is not heard. Range is 0 until an mpg is known.
+    float   fuel_left_gal   = 0.0f;
+    float   fuel_tank_mi    = 0.0f;   // since the last fill-up
+    float   fuel_mpg        = 0.0f;   // this tank so far, 0 too early
+    float   fuel_range_mi   = 0.0f;
+    bool    fuel_range_known = false;
+    bool    fuel_low        = false;  // range under CONFIG -> Fuel -> Low fuel at
+    bool    fuel_calibrated = false;
+    bool    fuel_measuring  = false;  // counting from the ECU right now
+    uint8_t fuel_ecu_pct    = 0;      // this tank's running time with ECU data
 };
 
 // The lap timer's own state plus the delta, which the timer does not own:

@@ -36,6 +36,7 @@
 // no other way to reach the queue from them.
 #include "services/services.hpp"
 #include "c6_firmware.hpp"
+#include "cover_jpeg.hpp"
 
 #include "core/route/dest.hpp"
 #include "core/ble/pairing.hpp"
@@ -44,6 +45,7 @@
 #include "core/crash/crash.hpp"
 #include "core/media/feed.hpp"
 #include "core/media/cover.hpp"
+#include "core/ble/link.hpp"
 #include "core/phone/phone.hpp"
 #include "core/tpms/tpms.hpp"
 
@@ -132,6 +134,8 @@ constexpr uint32_t kDiagPeriodMs = 1000;
 // The longest the loop sleeps. A Ctrl press from the handlebars waits at
 // most this long to reach the phone.
 constexpr uint32_t kIdleWaitMs = 50;
+// Ctrl lines sent per pass at most: the dash never floods the link either.
+constexpr int kCtrlPerPass = 4;
 // An SOS the phone has not answered goes again this often.
 constexpr uint32_t kSosResendMs = 15000;
 
@@ -242,6 +246,7 @@ struct Ctx {
     // PSRAM: 120 writes a cover would swamp the 16-event queue. Host task only.
     core::media::cover::Assembler* cover = nullptr;
     const core::media::cover::Store* cover_store = nullptr;   // for a read of the key
+    const CoverJpeg* cover_jpeg = nullptr;                    // for the log
     uint8_t cover_chunk[256] = {};
     // Phone links up, counted on the host task by the phone's GAP callback
     // as they connect and drop. The `ble` task's own `conn` lags the host by
@@ -333,12 +338,22 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
                  reinterpret_cast<const char*>(e.data),
                  static_cast<unsigned>(uxQueueMessagesWaiting(g_ctx.q)));
     }
+    // A new album: the cover Assembler learns it here, on the host task that
+    // also runs cover_access, so it is told before the next cover chunk is
+    // handled, not when `ble` gets round to the line. Chunks still coming
+    // for the album skipped past are then dropped on arrival
+    // (core/media/cover.hpp).
+    uint32_t album_key = 0;
+    if (g_ctx.cover && core::media::album_line_key(e.data, e.len, album_key)) {
+        g_ctx.cover->want(album_key);
+    }
     post(e);
     return 0;
 }
 
 // One cover chunk. Copied and assembled here, on the host task: a memcpy of
-// at most 250 bytes into PSRAM, and a publish when the cover is whole.
+// at most 252 bytes, and a publish when the cover is whole. A JPEG cover's
+// last chunk also runs the hardware decode here, about 1 ms.
 int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     // A read is the newest cover's key, then every cached cover's (u32 LE
     // each, 0 none), so the phone does not send a picture the dash holds
@@ -366,11 +381,22 @@ int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (ble_hs_mbuf_to_flat(ctxt->om, g_ctx.cover_chunk, len, nullptr) != 0) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    if (tracing() && len >= 6 && g_ctx.cover_chunk[4] == 0 && g_ctx.cover_chunk[5] == 0) {
+    // Offset 0, raw (0x0000) or JPEG (0x8000): a cover's first chunk.
+    if (tracing() && len >= 6 && g_ctx.cover_chunk[4] == 0 && (g_ctx.cover_chunk[5] & 0x7F) == 0) {
         ESP_LOGI(kTag, "trace cover start %02x%02x%02x%02x", g_ctx.cover_chunk[3],
                  g_ctx.cover_chunk[2], g_ctx.cover_chunk[1], g_ctx.cover_chunk[0]);
     }
-    if (g_ctx.cover->add(g_ctx.cover_chunk, len)) ESP_LOGI(kTag, "album cover received");
+    const uint32_t jpegs = g_ctx.cover->decoded();
+    if (g_ctx.cover->add(g_ctx.cover_chunk, len)) {
+        if (g_ctx.cover->decoded() != jpegs && g_ctx.cover_jpeg) {
+            ESP_LOGI(kTag, "album cover received, JPEG decoded in %" PRIu32 " us (%" PRIu32
+                           " stale chunks, %" PRIu32 " bad JPEGs since boot)",
+                     g_ctx.cover_jpeg->last_us(), g_ctx.cover->stale(), g_ctx.cover->bad());
+        } else {
+            ESP_LOGI(kTag, "album cover received, raw (%" PRIu32 " stale chunks dropped since boot)",
+                     g_ctx.cover->stale());
+        }
+    }
     return 0;
 }
 
@@ -481,20 +507,29 @@ int gap_event(ble_gap_event* ev, void*) {
             // one-time "Pair?" prompt. Whether it may stay is decided once
             // it has, in the `ble` task.
             ble_gap_security_initiate(ev->connect.conn_handle);
-            // §11.3: metadata is not latency-critical, and a long interval
-            // is radio time handed back to the phone's battery. Units of
-            // 1.25 ms, so 100–200 ms; supervision timeout in 10 ms units.
+            // The link the dash asks for once (core/ble/link.hpp,
+            // docs/ble-protocol.md §2): 30-50 ms, no slave latency, so a
+            // press or a title rides the next event. Was 100-200 ms, which
+            // left a cover's 120 writes, and every title behind them, taking
+            // seconds. The phone may ask for faster while it sends a cover.
             {
                 ble_gap_upd_params up{};
-                up.itvl_min = 80;
-                up.itvl_max = 160;
-                up.latency = 0;
-                up.supervision_timeout = 400;
+                up.itvl_min = core::ble::kItvlMin;
+                up.itvl_max = core::ble::kItvlMax;
+                up.latency = core::ble::kLatency;
+                up.supervision_timeout = core::ble::kSupervision;
                 ble_gap_update_params(ev->connect.conn_handle, &up);
+                // Long link-layer packets: a cover chunk in one, not ten.
+                // A controller or phone that cannot simply keeps 27 bytes.
+                ble_gap_set_data_len(ev->connect.conn_handle, core::ble::kDataLenOctets,
+                                     core::ble::kDataLenTimeUs);
             }
             return 0;
         case BLE_GAP_EVENT_DISCONNECT:
             if (g_ctx.phone_links.load() > 0) --g_ctx.phone_links;
+            // The next link starts with no album known: any cover is taken
+            // until its first `L`.
+            if (g_ctx.cover) g_ctx.cover->want(0);
             e.kind = Event::Disconnect;
             e.code = ev->disconnect.reason;
             post(e);
@@ -519,6 +554,23 @@ int gap_event(ble_gap_event* ev, void*) {
         }
         case BLE_GAP_EVENT_ADV_COMPLETE:
             start_advertising();
+            return 0;
+        case BLE_GAP_EVENT_CONN_UPDATE: {
+            // What the phone settled on: the one number that says how fast
+            // a press or a title can get across.
+            ble_gap_conn_desc desc;
+            if (ev->conn_update.status == 0 &&
+                ble_gap_conn_find(ev->conn_update.conn_handle, &desc) == 0) {
+                ESP_LOGI(kTag, "phone link: %u.%02u ms interval, latency %u, timeout %u ms",
+                         static_cast<unsigned>(desc.conn_itvl * 125 / 100),
+                         static_cast<unsigned>(desc.conn_itvl * 125 % 100),
+                         static_cast<unsigned>(desc.conn_latency),
+                         static_cast<unsigned>(desc.supervision_timeout * 10));
+            }
+            return 0;
+        }
+        case BLE_GAP_EVENT_MTU:
+            ESP_LOGI(kTag, "phone link: MTU %u", static_cast<unsigned>(ev->mtu.value));
             return 0;
         case BLE_GAP_EVENT_SUBSCRIBE:
             if (ev->subscribe.attr_handle == g_ctx.ctrl_val_handle) {
@@ -1013,25 +1065,14 @@ bool bring_up(Deps& d, char* c6_fw, size_t c6_fw_len) {
     return true;
 }
 
-void send_ctrl(uint16_t conn, uint8_t cmd) {
-    uint8_t line[3];
-    const size_t n = core::media::ctrl_line(cmd, line);
-    if (n == 0) return;
+// One Ctrl line, now. False if it did not go (no buffer: the phone is
+// flooding the link); the caller's Outbox keeps it for the next pass.
+// ble_gatts_notify_custom frees the mbuf whatever it returns.
+bool send_ctrl_text(uint16_t conn, const char* line, size_t n) {
+    if (n == 0) return true;
     os_mbuf* om = ble_hs_mbuf_from_flat(line, n);
-    if (!om) return;
-    if (ble_gatts_notify_custom(conn, g_ctx.ctrl_val_handle, om) != 0) {
-        ESP_LOGW(kTag, "ctrl notify failed");
-    }
-}
-
-// A Ctrl line that is not a transport press: the SOS (core::crash).
-void send_ctrl_text(uint16_t conn, const char* line, size_t n) {
-    if (n == 0) return;
-    os_mbuf* om = ble_hs_mbuf_from_flat(line, n);
-    if (!om) return;
-    if (ble_gatts_notify_custom(conn, g_ctx.ctrl_val_handle, om) != 0) {
-        ESP_LOGW(kTag, "sos notify failed");
-    }
+    if (!om) return false;
+    return ble_gatts_notify_custom(conn, g_ctx.ctrl_val_handle, om) == 0;
 }
 
 // The bonded peers, read back from NimBLE's store. Called whenever this task
@@ -1302,7 +1343,12 @@ public:
     }
 
     // Wants the radio's one scan: looking for the watch, or about to.
-    bool searching() const { return step_ != Step::Off && step_ != Step::Live; }
+    // Not while waiting out a long gap between scans: the TPMS scan has the
+    // radio then, and scan() takes it back when the gap ends.
+    bool searching(uint32_t now) const {
+        if (step_ == Step::Waiting) return static_cast<int32_t>(next_ms_ - now) < 1000;
+        return step_ != Step::Off && step_ != Step::Live;
+    }
 
     // With DIAG's once-a-second sample.
     void sample_rssi() {
@@ -1319,6 +1365,8 @@ private:
 
     // The discovery or the subscribe that has not answered.
     static constexpr uint32_t kHrStepMs = 12000;
+    // Scans in a row that found no watch: sets the gap before the next.
+    uint16_t empty_scans_ = 0;
     // A connect: an advertising watch answers in well under a second. One
     // started as the phone reconnected sat out the whole 10 s it was given.
     static constexpr uint32_t kHrConnectMs = 4000;
@@ -1378,11 +1426,15 @@ private:
     void connect_to_choice(uint32_t now) {
         core::hr::Addr a;
         if (!picker_.choice(a)) {
-            // Nobody: listen again at once, so a watch whose broadcast is
-            // turned on later is found within a scan of it.
-            wait(now, 0);
+            // Nobody: listen again, at once for the first two, then with
+            // growing gaps up to a minute (core::ble::watch_scan_gap_ms).
+            // Each scan takes half the radio from the phone's link; a watch
+            // left at home must not cost the media link the whole ride.
+            wait(now, core::ble::watch_scan_gap_ms(empty_scans_));
+            if (empty_scans_ < 0xFFFF) ++empty_scans_;
             return;
         }
+        empty_scans_ = 0;
         target_ = a;
         std::snprintf(heart_.name, sizeof heart_.name, "%s",
                       picker_.choice_name()[0] ? picker_.choice_name()
@@ -1424,6 +1476,7 @@ private:
     }
 
     void stop(uint32_t now) {
+        empty_scans_ = 0;   // turned on again: look hard at first
         if (step_ == Step::Scanning) ble_gap_disc_cancel();
         if (step_ == Step::Connecting) ble_gap_conn_cancel();
         if (conn_ != BLE_HS_CONN_HANDLE_NONE) {
@@ -1886,7 +1939,10 @@ struct PhoneSide {
 
     // Ask for the phone's GPS while the receiver has had no fix a while;
     // give it the hotspot's password once up; send the ride so far.
-    __attribute__((noinline)) void poll(Deps& d, uint16_t conn, bool link, bool receiver_fix, uint32_t now) {
+    // Lines go to `out`, which sends them when the link has room: `F` and
+    // `W` as State, the ride summary as Bulk (core/ble/link.hpp).
+    __attribute__((noinline)) void poll(Deps& d, core::ble::Outbox& out_box, bool link,
+                                        bool receiver_fix, uint32_t now) {
         const bool want = need.update(receiver_fix, now);
         if (!link) {
             sent = -1;   // a new link is told afresh
@@ -1898,7 +1954,8 @@ struct PhoneSide {
             const core::state::Wifi w = d.slots->wifi.get();
             if (w.state == core::wifi::State::On && w.pass[0]) {
                 char out[32];
-                send_ctrl_text(conn, out, core::phone::wifi_line(w.pass, out, sizeof out));
+                out_box.push(core::ble::Prio::State, out,
+                             core::phone::wifi_line(w.pass, out, sizeof out));
                 wifi_told = true;
             }
         }
@@ -1909,22 +1966,42 @@ struct PhoneSide {
                                                     lap.max_lean_right_deg, out, sizeof out);
             ride_ms = now;
             if (k && std::strcmp(out, ride_last) != 0) {
-                send_ctrl_text(conn, out, k);
+                out_box.push(core::ble::Prio::Bulk, out, k);
                 std::memcpy(ride_last, out, k + 1);
             }
         }
         if (sent == (want ? 1 : 0)) return;
         char out[8];
-        send_ctrl_text(conn, out, core::phone::need_line(want, out, sizeof out));
+        out_box.push(core::ble::Prio::State, out, core::phone::need_line(want, out, sizeof out));
         ESP_LOGI(kTag, "phone GPS %s", want ? "wanted" : "not needed");
         sent = want ? 1 : 0;
     }
 };
 
+// The cover Assembler, and the hardware JPEG decoder behind it (protocol 3,
+// docs/ble-protocol.md §5.1). Here, on core 1 and before the GATT server
+// exists, so the engine's interrupt is core 1's and the host task never sees
+// g_ctx.cover change. No decoder: raw covers only, and `V 2`.
+__attribute__((noinline)) void setup_cover(Deps& d) {
+    if (!d.cover_store) return;
+    static CoverJpeg jpeg;
+    core::media::cover::Jpeg j;
+    if (jpeg.start()) {
+        j = jpeg.jpeg();
+    } else {
+        ESP_LOGW(kTag, "JPEG covers off (%s): raw covers only", jpeg.why());
+    }
+    static core::media::cover::Assembler cover(*d.cover_store, j);
+    g_ctx.cover = &cover;
+    g_ctx.cover_store = d.cover_store;
+    g_ctx.cover_jpeg = &jpeg;
+}
+
 void ble_task(void* arg) {
     using core::state::Dev;
     Deps& d = *static_cast<Deps*>(arg);
 
+    setup_cover(d);
     demote_radio_tasks(true);
     // Before NimBLE starts: its store loads, and may write, at sync.
     g_ctx.still.store(still_for_flash(d));
@@ -1939,11 +2016,13 @@ void ble_task(void* arg) {
     // The RPC tasks only exist once the link is up.
     demote_radio_tasks(true);
 
-    core::state::Media media;
+    // Media, Notify and the phone's side are static, not on the stack: this
+    // frame is at the 1 kB limit (cmake/dash_stack.cmake; 2.35's Ctrl outbox
+    // and cover ask took it over). One task, one copy of each.
+    static core::state::Media media;
     // The phone's last notification (§11.1 `N`): this task is its one writer.
-    core::state::Notify notify;
-    // The phone's clock, GPS and state. Static, not on the stack: this
-    // frame is at the 1 kB limit (cmake/dash_stack.cmake). One task, one copy.
+    static core::state::Notify notify;
+    // The phone's clock, GPS and state.
     static PhoneSide phone;
     uint16_t conn = BLE_HS_CONN_HANDLE_NONE;
     bool subscribed = false;
@@ -1976,6 +2055,10 @@ void ble_task(void* arg) {
     // The iPhone's AMS and ANCS, off the stack for the same reason.
     static AppleLink apple;
     static TpmsLink tpms(d);
+    // Ctrl's queue and the cover ask (core/ble/link.hpp), off the stack.
+    static core::ble::Outbox outbox;
+    static core::ble::CoverAsk cover_ask;
+    bool link_was = false;
     tpms.publish_initial();
 
     d.slots->media.publish(media);
@@ -2301,7 +2384,9 @@ void ble_task(void* arg) {
             ctrl_gen = gen;
             const uint8_t cmd = d.slots->media_ctrl.get().cmd;
             if (conn != BLE_HS_CONN_HANDLE_NONE && encrypted && !apple.press(cmd) && subscribed) {
-                send_ctrl(conn, cmd);
+                uint8_t line[3];
+                const size_t n = core::media::ctrl_line(cmd, line);
+                outbox.push(core::ble::Prio::Urgent, reinterpret_cast<const char*>(line), n);
             }
         }
         // The SOS (core::crash). `logic` decides; this only carries it. Sent
@@ -2329,16 +2414,65 @@ void ble_task(void* arg) {
                 const size_t n = core::crash::sos_line(cs.sos_id, sos_have_fix, sos_lat, sos_lon,
                                                        age_s, line, sizeof line);
                 ESP_LOGW(kTag, "SOS %u to phone: %.*s", static_cast<unsigned>(cs.sos_id), static_cast<int>(n), line);
-                send_ctrl_text(conn, line, n);
+                outbox.push(core::ble::Prio::Urgent, line, n);
                 sos_sent_id = cs.sos_id;
                 sos_sent_ms = now;
             }
             if (link && cs.ok_id != 0 && cs.ok_id != ok_sent_id) {
                 char line[16];
-                send_ctrl_text(conn, line, core::crash::ok_line(cs.ok_id, line, sizeof line));
+                outbox.push(core::ble::Prio::Urgent, line,
+                            core::crash::ok_line(cs.ok_id, line, sizeof line));
                 ok_sent_id = cs.ok_id;
             }
-            phone.poll(d, conn, link, g.fix && g.src == core::state::kGnssReceiver, now);
+            phone.poll(d, outbox, link, g.fix && g.src == core::state::kGnssReceiver, now);
+
+            // A new link (encrypted and Ctrl subscribed): the protocol
+            // version, and the cover ask starts afresh. A link gone: nothing
+            // queued belongs to the next one. (Cleared on the way down, not
+            // up, so a press or an SOS queued this very pass is kept.)
+            if (link != link_was) {
+                link_was = link;
+                cover_ask.reset();
+                if (link) {
+                    char v[8];
+                    // 3 only when JPEG covers can be decoded (§5.1).
+                    const uint8_t ver = (g_ctx.cover && g_ctx.cover->jpeg())
+                                            ? core::ble::kProtocolJpeg
+                                            : core::ble::kProtocolVersion;
+                    outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v, ver));
+                } else {
+                    outbox.clear();
+                }
+            }
+
+            // The cover the dash wants (docs/ble-protocol.md §5): cancelled
+            // the moment the album changes, asked for once it has settled
+            // and only if not held. A version 1 phone ignores the line and
+            // pushes covers as before; core::media::cover drops the stale.
+            if (link) {
+                const uint32_t want = core::media::cover::key(media.album);
+                // Held when any of the cached covers is this album's.
+                const uint32_t held =
+                    d.cover_store && core::media::cover::holds(d.cover_store->index.get(), want) ? want : 0;
+                char line[16];
+                size_t n = 0;
+                if (cover_ask.update(want, held, now,
+                                     line, sizeof line, n)) {
+                    outbox.push(core::ble::Prio::State, line, n);
+                }
+            }
+
+            // Out to the phone, most urgent first. A notify that cannot go
+            // (no buffer while the phone floods the link) stays queued for
+            // the next pass. A few a pass: never a burst of our own.
+            if (link) {
+                for (int i = 0; i < kCtrlPerPass && outbox.size() != 0; ++i) {
+                    size_t n = 0;
+                    const char* l = outbox.front(n);
+                    if (!send_ctrl_text(conn, l, n)) break;
+                    outbox.pop();
+                }
+            }
         }
         apple.poll(now);
         if (apple.diag() != diag.apple) {
@@ -2376,7 +2510,7 @@ void ble_task(void* arg) {
             diag_dirty = true;
         }
         hr.poll(synced, now);
-        tpms.poll(synced, hr.searching(), now);
+        tpms.poll(synced, hr.searching(now), now);
         if (diag_dirty) d.slots->ble_diag.publish(diag);
     }
 }
@@ -2395,12 +2529,7 @@ void sniff_tpms(uint32_t ms, int8_t floor_dbm) {
 }
 
 void start_ble(Deps& d) {
-    if (d.cover_store) {
-        // Before the GATT server exists, so the host task never sees it change.
-        static core::media::cover::Assembler cover(*d.cover_store);
-        g_ctx.cover = &cover;
-        g_ctx.cover_store = d.cover_store;
-    }
+    // The cover Assembler is made in ble_task (setup_cover), on core 1.
     g_ctx.q = xQueueCreate(16, sizeof(Event));
     if (!g_ctx.q) {
         d.health->report_error(core::state::Dev::BleHost, -1, d.clock->now_ms());

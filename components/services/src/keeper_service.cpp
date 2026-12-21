@@ -37,6 +37,35 @@ namespace {
 // copes with a write per second for the life of the bike; it does not need
 // to be asked to.
 constexpr double kOdoWriteThresholdMi = 0.01;
+// The fuel log's tank is rewritten when it has burnt this much more, gone
+// this much further, or been filled (a new calibration): idling in the
+// garage at 0.18 gph is one write every couple of minutes, not every second.
+constexpr double kFuelWriteGal = 0.005;
+constexpr double kFuelWriteMi  = 0.05;
+
+// Whether `p` differs enough from what was last written to write it again.
+bool fuel_changed(const core::fuel::Persist& p, const core::fuel::Persist& saved, bool any) {
+    if (!any) return true;
+    return std::fabs(p.used_gal - saved.used_gal) >= kFuelWriteGal ||
+           std::fabs(p.tank_mi - saved.tank_mi) >= kFuelWriteMi ||
+           p.gal_per_count != saved.gal_per_count || p.cal_n != saved.cal_n ||
+           p.last_mpg != saved.last_mpg ||
+           p.used_gal < saved.used_gal;   // a fill-up: always
+}
+
+void write_fuel(hal::IStorage& st, const core::fuel::Persist& p) {
+    double f64[core::fuel::kPersistF64];
+    float  f32[core::fuel::kPersistF32];
+    core::fuel::pack(p, f64, f32);
+    for (size_t i = 0; i < core::fuel::kPersistF64; ++i) {
+        st.write_f64(hal::kNsLife, static_cast<uint16_t>(hal::kKeyFuelBase + i), f64[i]);
+    }
+    for (size_t i = 0; i < core::fuel::kPersistF32; ++i) {
+        st.write_f32(hal::kNsLife,
+                     static_cast<uint16_t>(hal::kKeyFuelBase + core::fuel::kPersistF64 + i),
+                     f32[i]);
+    }
+}
 
 constexpr uint32_t kHealthPeriodMs = 50;
 constexpr uint32_t kSlowEvery = 1000 / kHealthPeriodMs;   // passes per second
@@ -165,6 +194,9 @@ void keeper_task(void* arg) {
     core::sun::AutoDim auto_dim;
     uint32_t pass = 0;
     uint32_t saved_wp_gen = 0;
+    // The fuel tank as last written (none yet this power-on).
+    core::fuel::Persist saved_fuel{};
+    bool fuel_saved_once = false;
     uint32_t status_ms = 0;
     TickType_t next = xTaskGetTickCount();
 
@@ -244,6 +276,19 @@ void keeper_task(void* arg) {
                                          core::waypoint::encode_when(p));
                 }
                 saved_wp_gen = wp_gen;
+            }
+
+            // The fuel log's tank (core::fuel). Only after logic has
+            // restored it, which is what its first publish is: before that
+            // the slot holds an empty tank that must not be saved over the
+            // real one.
+            if (d.slots->fuel_persist.generation() != 0) {
+                const core::fuel::Persist fp = d.slots->fuel_persist.get();
+                if (fuel_changed(fp, saved_fuel, fuel_saved_once)) {
+                    write_fuel(*d.storage, fp);
+                    saved_fuel = fp;
+                    fuel_saved_once = true;
+                }
             }
 
             d.storage->commit();
