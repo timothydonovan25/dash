@@ -288,6 +288,8 @@ struct Ctx {
 
     // TPMS (core/tpms). Until when the console's `tpms sniff` runs (0: not).
     std::atomic<uint32_t> tpms_sniff_until{0};
+    // Console `ble trace`: until then the host task logs the phone's traffic.
+    std::atomic<uint32_t> trace_until{0};
     std::atomic<int8_t>   tpms_sniff_floor{-70};   // dBm; quieter is not logged
     // Each sensor and sniffed advertiser is passed on at most once a
     // second: with the controller's duplicate filter off, a sensor heard
@@ -310,6 +312,11 @@ void post(const Event& e) {
 
 // --- NimBLE side: runs on the NimBLE host task, copies and returns --------
 
+bool tracing() {
+    const uint32_t until = g_ctx.trace_until.load(std::memory_order_relaxed);
+    return until != 0 && static_cast<int32_t>(until - now_ms()) > 0;
+}
+
 int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
     Event e{};
@@ -321,6 +328,11 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
         return BLE_ATT_ERR_UNLIKELY;
     }
     e.len = static_cast<uint8_t>(len);
+    if (tracing()) {
+        ESP_LOGI(kTag, "trace feed %.*s (queue %u)", static_cast<int>(len),
+                 reinterpret_cast<const char*>(e.data),
+                 static_cast<unsigned>(uxQueueMessagesWaiting(g_ctx.q)));
+    }
     post(e);
     return 0;
 }
@@ -330,10 +342,15 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
 int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     // A read is the newest cover's key, then every cached cover's (u32 LE
     // each, 0 none), so the phone does not send a picture the dash holds
-    // (§11.1.2). 484 bytes: NimBLE serves a long read by offset from this.
+    // (§11.1.2). 252 bytes: one ATT response at the 256 MTU.
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
         core::media::cover::Index ix{};
         if (g_ctx.cover_store) ix = g_ctx.cover_store->index.get();
+        if (tracing()) {
+            int n = 0;
+            for (uint32_t k : ix.key) n += k != 0;
+            ESP_LOGI(kTag, "trace cover read: %d cached, newest %08" PRIx32, n, ix.newest);
+        }
         const uint32_t* w = &ix.newest;
         for (size_t i = 0; i < sizeof ix / 4; ++i) {
             const uint8_t le[4] = {uint8_t(w[i]), uint8_t(w[i] >> 8), uint8_t(w[i] >> 16),
@@ -348,6 +365,10 @@ int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (len > sizeof(g_ctx.cover_chunk)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     if (ble_hs_mbuf_to_flat(ctxt->om, g_ctx.cover_chunk, len, nullptr) != 0) {
         return BLE_ATT_ERR_UNLIKELY;
+    }
+    if (tracing() && len >= 6 && g_ctx.cover_chunk[4] == 0 && g_ctx.cover_chunk[5] == 0) {
+        ESP_LOGI(kTag, "trace cover start %02x%02x%02x%02x", g_ctx.cover_chunk[3],
+                 g_ctx.cover_chunk[2], g_ctx.cover_chunk[1], g_ctx.cover_chunk[0]);
     }
     if (g_ctx.cover->add(g_ctx.cover_chunk, len)) ESP_LOGI(kTag, "album cover received");
     return 0;
@@ -2361,6 +2382,11 @@ void ble_task(void* arg) {
 }
 
 }  // namespace
+
+void trace_ble(uint32_t ms) {
+    const uint32_t until = now_ms() + ms;
+    g_ctx.trace_until.store(until ? until : 1, std::memory_order_relaxed);
+}
 
 void sniff_tpms(uint32_t ms, int8_t floor_dbm) {
     g_ctx.tpms_sniff_floor.store(floor_dbm, std::memory_order_relaxed);

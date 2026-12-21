@@ -298,6 +298,10 @@ void trace_pod(uint32_t ms);
 // advert heard at `floor_dbm` or nearer (-70: a sensor held by the dash),
 // as hex, and what core::tpms made of it.
 void sniff_tpms(uint32_t ms, int8_t floor_dbm);
+// Console `ble trace [s]`: for this long the NimBLE host task logs each Feed
+// line as it lands (with ble's queue depth), each Cover read and each cover
+// started. tools/blelink.py lines it up with the phone's log.
+void trace_ble(uint32_t ms);
 // Console `hold <mask>`: buttons held on the laptop (tools/pod_keys.py),
 // bit 0 = A. `input` ORs them into the pod's before debounce, so they are
 // decoded, and reach Doom, exactly as the pod's would. A mask not repeated

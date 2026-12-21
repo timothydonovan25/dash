@@ -310,6 +310,13 @@ void handle(const char* line, ui::ICommandSink& commands, const services::Deps& 
         services::sniff_tpms(60000, floor_dbm);
         return;
     }
+    if (std::strncmp(line, "ble trace", 9) == 0 && (line[9] == '\0' || line[9] == ' ')) {
+        const long s = line[9] ? std::strtol(line + 10, nullptr, 10) : 120;
+        const uint32_t secs = static_cast<uint32_t>(s < 1 ? 1 : s > 3600 ? 3600 : s);
+        ESP_LOGI(kTag, "tracing the phone link for %u s", static_cast<unsigned>(secs));
+        services::trace_ble(secs * 1000);
+        return;
+    }
     if (std::strcmp(line, "pod trace") == 0) {
         ESP_LOGI(kTag, "tracing the pod for 30 s");
         services::trace_pod(30000);

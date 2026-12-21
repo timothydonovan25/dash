@@ -119,8 +119,8 @@ int main() {
         CHECK(take(*store, 150, *copy) && copy->px[0] == 150);
     }
 
-    CASE("the read: newest first, then every key, 484 bytes");
-    CHECK(sizeof(Index) == 4 + 4 * kSlots && sizeof(Index) <= 512);
+    CASE("the read: newest first, then every key, 252 bytes");
+    CHECK(sizeof(Index) == 4 + 4 * kSlots && sizeof(Index) == 252);
 
     CASE("a slot being refilled is out of the index until whole");
     {

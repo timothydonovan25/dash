@@ -376,8 +376,8 @@ one (an iPhone, or a player with no artwork) a cover baked into flash, else
 blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 `ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
 
-**Cover cache (2.34.7).** The dash keeps the last 120 covers in PSRAM
-(3.5 MB), so an album played again shows its cover at once. Before each
+**Cover cache (2.34.7).** The dash keeps the last 62 covers in PSRAM
+(1.8 MB), so an album played again shows its cover at once. Before each
 cover the phone reads which ones the dash holds and skips those. The oldest
 cover received is the one replaced. The cache empties at key-off.
 

@@ -32,9 +32,10 @@ uint32_t key(const char* album);
 
 // Covers kept, so an album played again shows its cover at once and the
 // phone, told by a read of Cover which keys are here, does not send it again.
-// 120 x 28.8 kB = 3.5 MB of PSRAM; 120 keys and the newest make a 484-byte
-// read, inside ATT's 512-byte limit on a value.
-inline constexpr int kSlots = 120;
+// 62 x 28.8 kB = 1.8 MB of PSRAM. 62 keys and the newest make a 252-byte
+// read, one ATT response at the 256 MTU (255 bytes): a 484-byte long read
+// took the phone 11 s, and its writes queued behind it.
+inline constexpr int kSlots = 62;
 
 // Which key each slot holds (0: empty, or being filled), and the newest whole
 // cover. Also exactly the Cover read's bytes, little-endian.
@@ -42,6 +43,7 @@ struct Index {
     uint32_t newest = 0;
     uint32_t key[kSlots] = {};
 };
+static_assert(sizeof(Index) <= 255 - 3, "the Cover read must fit one ATT response at MTU 256");
 
 // The cached pictures, in PSRAM (main/wiring.cpp). One writer, through
 // Assembler: the NimBLE host task, which runs the Cover write callback. It
@@ -64,7 +66,7 @@ private:
     size_t   got_ = 0;   // bytes in order so far; the next must start here
     int      slot_ = 0;  // where the cover being received goes
     // shortcut: the oldest cover received is replaced, not the least shown;
-    // with 120 slots a replaced album costs one resend from the phone.
+    // with 62 slots a replaced album costs one resend from the phone.
     int      next_ = 0;
 };
 
