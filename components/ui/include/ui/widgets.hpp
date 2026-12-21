@@ -593,23 +593,42 @@ private:
 
 // The album's cover: the one the phone sent (core/media/cover.hpp) when
 // its key matches the album on screen, else one baked into flash
-// (`ui/album_art.hpp`), else blank.
+// (`ui/album_art.hpp`), else blank. Scaled, smoothly, to the largest square
+// the bounds hold (MEDIA's is 210).
 class AlbumArt : public Widget {
 public:
     void set(const char* album, bool valid);
+    // MEDIA's lyric mode (2.35): while any line is set the cover goes
+    // blurred and dark, and the lines are drawn over it, `prev1` at the top,
+    // `cur` lowest and brightest, so the lyric scrolls up as lines arrive.
+    void set_lyrics(const char* cur, const char* prev0, const char* prev1);
     // render's copy of the phone's newest cover; null: baked-in only.
     void set_source(const core::media::cover::Copy* src) { src_ = src; }
     void render(Canvas& c) override;
 
 private:
     bool received() const;
+    bool lyrics() const { return !lyr_[0].empty() || !lyr_[1].empty() || !lyr_[2].empty(); }
+    void draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side);
 
+    TextBuf<60>              lyr_[3];   // cur, prev0, prev1
     TextBuf<60>              album_;
     bool                      valid_ = false;
     uint32_t                  key_   = 0;
     uint32_t                  drawn_gen_ = 0;   // src_->gen last drawn
     const album_art::Cover*  cover_ = nullptr;
     const core::media::cover::Copy* src_ = nullptr;
+};
+
+// A thin bar of how far into the track: MEDIA's, under the cover (2.35).
+// Repaints only when the filled width moves a pixel.
+class MediaBar : public Widget {
+public:
+    void set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid);
+    void render(Canvas& c) override;
+
+private:
+    int16_t fill_px_ = -1;   // -1: nothing to show
 };
 
 // The one widget allowed to draw over whatever screen is up. A tyre losing

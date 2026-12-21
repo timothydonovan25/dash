@@ -133,6 +133,24 @@ int main() {
         CHECK(!take(*store, 100, *copy));
     }
 
+    CASE("blur: a flat cover stays flat, only darker; an edge goes soft");
+    {
+        auto src = std::make_unique<uint16_t[]>(kPixels);
+        auto dst = std::make_unique<uint16_t[]>(kPixels);
+        for (size_t i = 0; i < kPixels; ++i) src[i] = 0xFFFF;
+        blur(src.get(), dst.get());
+        CHECK(dst[0] == dst[kPixels - 1] && dst[5000] == dst[0]);
+        CHECK((dst[0] >> 11) == 31 * 2 / 5);
+        // Left half black, right half white: the middle is grey now.
+        for (size_t i = 0; i < kPixels; ++i) src[i] = (i % kSide) < kSide / 2 ? 0 : 0xFFFF;
+        blur(src.get(), dst.get());
+        const int mid = dst[60 * kSide + kSide / 2] >> 11;
+        CHECK(mid > 0 && mid < 31 * 2 / 5);
+        CHECK(dst[60 * kSide] == 0);   // far from the edge, still black
+        CHECK(take(*store, 150, *copy) || copy->key == 150);
+        CHECK(copy->blur[0] != 0);     // take() made the backdrop too
+    }
+
     CASE("junk is refused");
     {
         auto odd = chunk(14, 1, 240, 0);

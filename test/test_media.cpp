@@ -86,6 +86,33 @@ int main() {
         CHECK(m.duration_ms == 0);
         CHECK(m.position_at_ms == 500);
         CHECK(m.lyric[0] == '\0');
+        CHECK(m.lyric_prev[0][0] == '\0');
+    }
+
+    CASE("each new lyric line pushes the last one into the history");
+    {
+        Media m;
+        feed(m, "T One", 10);
+        feed(m, "S 1", 10);
+        feed(m, "P 0", 10);
+        feed(m, "Y first", 1010);
+        CHECK(m.lyric_pos_ms == 1000);   // a second into the song
+        feed(m, "Y second", 2010);
+        CHECK(std::strcmp(m.lyric_prev[0], "first") == 0 && m.lyric_prev[1][0] == '\0');
+        feed(m, "Y second", 3010);   // the chorus line sung twice: both kept
+        CHECK(std::strcmp(m.lyric, "second") == 0);
+        CHECK(std::strcmp(m.lyric_prev[0], "second") == 0);
+        CHECK(std::strcmp(m.lyric_prev[1], "first") == 0);
+        CHECK(m.lyric_pos_ms == 3000);
+        feed(m, "Y third", 4010);
+        CHECK(std::strcmp(m.lyric_prev[0], "second") == 0);
+        feed(m, "Y", 5010);          // a gap: shown blank, "third" kept
+        CHECK(m.lyric[0] == '\0' && std::strcmp(m.lyric_prev[0], "third") == 0);
+        feed(m, "Y fourth", 6010);   // the blank is not kept
+        CHECK(std::strcmp(m.lyric_prev[0], "third") == 0);
+        CHECK(std::strcmp(m.lyric_prev[1], "second") == 0);
+        feed(m, "T Two", 7010);
+        CHECK(m.lyric[0] == '\0' && m.lyric_prev[0][0] == '\0' && m.lyric_prev[1][0] == '\0');
     }
 
     CASE("the same title resent is a liveness beat, not a track change");

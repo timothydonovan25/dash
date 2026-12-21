@@ -86,13 +86,29 @@ char apply_line(state::Media& m, const uint8_t* data, size_t len,
                 m.duration_ms = 0;
                 m.position_at_ms = now_ms;
                 m.lyric[0] = '\0';
+                m.lyric_prev[0][0] = '\0';
+                m.lyric_prev[1][0] = '\0';
             }
             std::memcpy(m.title, buf, sizeof(buf));
             break;
         }
         case 'A': copy_field(m.artist, sizeof(m.artist), v, vlen); break;
         case 'L': copy_field(m.album,  sizeof(m.album),  v, vlen); break;
-        case 'Y': copy_field(m.lyric,  sizeof(m.lyric),  v, vlen); break;
+        case 'Y': {
+            char buf[sizeof(m.lyric)];
+            copy_field(buf, sizeof(buf), v, vlen);
+            // Every `Y` is a new line, the same words too (a chorus line sung
+            // twice): the phone sends one only when the .lrc moves on. The one
+            // showing goes up into the history; a blank (a gap in the song)
+            // is shown blank but never kept there.
+            if (m.lyric[0] != '\0') {
+                std::memcpy(m.lyric_prev[1], m.lyric_prev[0], sizeof(m.lyric_prev[1]));
+                std::memcpy(m.lyric_prev[0], m.lyric, sizeof(m.lyric_prev[0]));
+            }
+            m.lyric_pos_ms = elapsed_ms(m, now_ms);
+            std::memcpy(m.lyric, buf, sizeof(buf));
+            break;
+        }
         case 'S': {
             if (vlen == 0 || v[0] < '0' || v[0] > '2') return 0;
             const uint8_t s = static_cast<uint8_t>(v[0] - '0');
@@ -259,9 +275,48 @@ bool take(const Store& s, uint32_t want, Copy& out) {
         out.key = 0;
         return false;
     }
+    blur(out.px, out.blur);
     out.key = want;
     ++out.gen;
     return true;
+}
+
+namespace {
+constexpr int kRadius = 6;
+
+// One box pass along a line of kSide pixels `stride` apart, in place; the
+// edge pixel repeats past the ends.
+void box_line(uint16_t* p, int stride) {
+    uint16_t line[kSide];
+    for (int i = 0; i < kSide; ++i) line[i] = p[i * stride];
+    auto at = [&](int i) { return line[i < 0 ? 0 : i >= kSide ? kSide - 1 : i]; };
+    int r = 0, g = 0, b = 0;
+    for (int i = -kRadius; i <= kRadius; ++i) {
+        const uint16_t v = at(i);
+        r += v >> 11; g += (v >> 5) & 0x3F; b += v & 0x1F;
+    }
+    constexpr int n = 2 * kRadius + 1;
+    for (int i = 0; i < kSide; ++i) {
+        p[i * stride] = static_cast<uint16_t>(((r / n) << 11) | ((g / n) << 5) | (b / n));
+        const uint16_t out = at(i - kRadius), in = at(i + kRadius + 1);
+        r += (in >> 11) - (out >> 11);
+        g += ((in >> 5) & 0x3F) - ((out >> 5) & 0x3F);
+        b += (in & 0x1F) - (out & 0x1F);
+    }
+}
+}  // namespace
+
+void blur(const uint16_t* src, uint16_t* dst) {
+    std::memcpy(dst, src, kBytes);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int y = 0; y < kSide; ++y) box_line(dst + y * kSide, 1);
+        for (int x = 0; x < kSide; ++x) box_line(dst + x, kSide);
+    }
+    for (size_t i = 0; i < kPixels; ++i) {
+        const uint16_t v = dst[i];
+        const int r = (v >> 11) * 2 / 5, g = ((v >> 5) & 0x3F) * 2 / 5, b = (v & 0x1F) * 2 / 5;
+        dst[i] = static_cast<uint16_t>((r << 11) | (g << 5) | b);
+    }
 }
 
 }  // namespace core::media::cover

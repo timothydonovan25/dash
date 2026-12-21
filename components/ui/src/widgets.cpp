@@ -1650,23 +1650,138 @@ void AlbumArt::set(const char* album, bool valid) {
     if (received() && src_->gen != drawn_gen_) touch();
 }
 
+void AlbumArt::set_lyrics(const char* cur, const char* prev0, const char* prev1) {
+    bool changed = lyr_[0].set(cur ? cur : "");
+    changed = lyr_[1].set(prev0 ? prev0 : "") || changed;
+    changed = lyr_[2].set(prev1 ? prev1 : "") || changed;
+    if (changed) touch();
+}
+
+namespace {
+// RGB565 a..b at t/256, per channel.
+uint16_t lerp565(uint16_t a, uint16_t b, int t) {
+    const int r = (a >> 11) + (((b >> 11) - (a >> 11)) * t >> 8);
+    const int g = ((a >> 5) & 0x3F) + ((((b >> 5) & 0x3F) - ((a >> 5) & 0x3F)) * t >> 8);
+    const int bl = (a & 0x1F) + (((b & 0x1F) - (a & 0x1F)) * t >> 8);
+    return static_cast<uint16_t>((r << 11) | (g << 5) | bl);
+}
+
+uint16_t dark565(uint16_t v) {
+    return static_cast<uint16_t>((((v >> 11) * 2 / 5) << 11) | ((((v >> 5) & 0x3F) * 2 / 5) << 5) |
+                                 ((v & 0x1F) * 2 / 5));
+}
+
+constexpr int16_t kArtMax = 320;   // the row buffer: no screen has a taller square
+}  // namespace
+
 void AlbumArt::render(Canvas& c) {
+    const bool lyr = lyrics();
+    const uint16_t* px = nullptr;
+    int16_t sw = 0, sh = 0;
+    bool dark = false;
     if (received()) {
         drawn_gen_ = src_->gen;
-        namespace cv = core::media::cover;
-        const int16_t x = static_cast<int16_t>(bounds.x + (bounds.w - cv::kSide) / 2);
-        const int16_t y = static_cast<int16_t>(bounds.y + (bounds.h - cv::kSide) / 2);
-        c.draw_image(x, y, src_->px, cv::kSide, cv::kSide);
-        return;
+        px = lyr ? src_->blur : src_->px;
+        sw = sh = core::media::cover::kSide;
+    } else if (cover_) {
+        // shortcut: a baked cover is only darkened under lyrics, not blurred;
+        // blur it too if one is ever on screen with lyrics often.
+        px = cover_->pixels;
+        sw = cover_->w;
+        sh = cover_->h;
+        dark = lyr;
     }
+    int16_t side = bounds.w < bounds.h ? bounds.w : bounds.h;
+    if (side > kArtMax) side = kArtMax;
+    const int16_t x = static_cast<int16_t>(bounds.x + (bounds.w - side) / 2);
+    const int16_t y = static_cast<int16_t>(bounds.y + (bounds.h - side) / 2);
+    if (!px || side != bounds.w || side != bounds.h) c.fill_rect(bounds, color::kBg);
+    if (px && sw == side && sh == side && !dark) {
+        c.draw_image(x, y, px, sw, sh);
+    } else if (px && sw > 1 && sh > 1 && side > 1) {
+        // Bilinear, a row at a time: no buffer the size of the picture.
+        uint16_t row[kArtMax];
+        for (int16_t dy = 0; dy < side; ++dy) {
+            const int fy = dy * (sh - 1) * 256 / (side - 1);
+            const int y0 = fy >> 8, y1 = y0 + 1 < sh ? y0 + 1 : y0, ty = fy & 0xFF;
+            for (int16_t dx = 0; dx < side; ++dx) {
+                const int fx = dx * (sw - 1) * 256 / (side - 1);
+                const int x0 = fx >> 8, x1 = x0 + 1 < sw ? x0 + 1 : x0, tx = fx & 0xFF;
+                const uint16_t top = lerp565(px[y0 * sw + x0], px[y0 * sw + x1], tx);
+                const uint16_t bot = lerp565(px[y1 * sw + x0], px[y1 * sw + x1], tx);
+                const uint16_t v = lerp565(top, bot, ty);
+                row[dx] = dark ? dark565(v) : v;
+            }
+            c.draw_image(x, static_cast<int16_t>(y + dy), row, side, 1);
+        }
+    }
+    if (lyr) draw_lyrics(c, x, y, side);
+}
+
+void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
+    constexpr uint8_t kScale = 2;
+    constexpr int16_t kLineH = MediaRow::kWrapLineH * kScale;
+    // A 59-byte line wraps to five at most in MEDIA's 210 px; never cut.
+    constexpr int kMaxLines = 8;
+    const Font& f = font_5x7();
+    const size_t n = static_cast<size_t>(((side - 16) / kScale + (f.advance - f.width)) / f.advance);
+    if (n == 0) return;
+
+    const ClipGuard clip(c, Rect{x, y, side, side});
+    c.set_smooth_small(true);
+    // The current line's top a little below the middle; the older ones
+    // stacked upward from it, a gap between each.
+    int16_t top = static_cast<int16_t>(y + side * 11 / 20);
+    for (int i = 0; i < 3; ++i) {
+        const char* t = lyr_[i].s;
+        size_t len = std::strlen(t);
+        char lines[kMaxLines][sizeof lyr_[0].s];
+        int k = 0;
+        while (len > 0 && k < kMaxLines) {
+            const size_t cut = wrap_at(t, len, n);
+            std::memcpy(lines[k], t, cut);
+            lines[k][cut] = '\0';
+            ++k;
+            t += cut;
+            len -= cut;
+            while (*t == ' ') { ++t; --len; }
+        }
+        if (i == 0) {
+            // The current line whole on the cover, however many rows it takes.
+            const int16_t last = static_cast<int16_t>(y + side - 4 - k * kLineH);
+            if (top > last) top = last;
+        } else {
+            top = static_cast<int16_t>(top - k * kLineH - 6);
+        }
+        const Color col = i == 0 ? color::kText : theme::secondary;
+        for (int j = 0; j < k; ++j) {
+            c.draw_text(static_cast<int16_t>(x + side / 2), static_cast<int16_t>(top + j * kLineH),
+                        lines[j], col, kScale, Align::Center);
+        }
+    }
+    c.set_smooth_small(false);
+}
+
+// --- MediaBar --------------------------------------------------------------
+
+void MediaBar::set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid) {
+    int16_t px = -1;
+    if (valid && duration_ms > 0) {
+        const uint64_t e = elapsed_ms < duration_ms ? elapsed_ms : duration_ms;
+        px = static_cast<int16_t>(e * static_cast<uint64_t>(bounds.w) / duration_ms);
+    }
+    if (assign_t(fill_px_, px)) touch();
+}
+
+void MediaBar::render(Canvas& c) {
     c.fill_rect(bounds, color::kBg);
-    if (!cover_) return;
-    // Centred rather than stretched: the source is baked at a fixed size
-    // (`tools/make_album_art.py`), and there is no scaling primitive to
-    // fit an arbitrary tile — see Canvas::draw_image.
-    const int16_t x = static_cast<int16_t>(bounds.x + (bounds.w - cover_->w) / 2);
-    const int16_t y = static_cast<int16_t>(bounds.y + (bounds.h - cover_->h) / 2);
-    c.draw_image(x, y, cover_->pixels, cover_->w, cover_->h);
+    if (fill_px_ < 0) return;
+    const Rect track{bounds.x, static_cast<int16_t>(bounds.y + 1), bounds.w,
+                     static_cast<int16_t>(bounds.h - 2)};
+    c.fill_rect(track, color::kGrid);
+    if (fill_px_ > 0) {
+        c.fill_rect(Rect{bounds.x, bounds.y, fill_px_, bounds.h}, color::kAccent);
+    }
 }
 
 // --- MediaProgress --------------------------------------------------------

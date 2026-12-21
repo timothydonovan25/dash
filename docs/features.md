@@ -365,9 +365,28 @@ The main riding screen. It has no title bar, to leave every pixel for data.
   sent to the phone over BLE's Ctrl characteristic.
 
 ### 6.2 MEDIA
-A dedicated now-playing screen. Title, artist and album are large enough to
-read, and there is a big progress ring and album art. Speed stays on screen
-in a small size so the screen is still useful while moving.
+A dedicated now-playing screen (laid out again in 2.35). Top left the speed
+and, under it, the road's limit as on SPEED (`limit_block`, amber when
+over). Under those the song, album and artist at scale 2, scrolling when
+longer than sixteen characters. The right half is the cover, 210 px square
+(the phone's 120 px scaled up, bilinear), with a thin progress bar under it
+(`ui::MediaBar`). Code: `MediaScreen` in `screens_cruise.cpp`.
+
+**Lyrics over the cover (2.35).** While the phone streams lyric lines
+(Feed `Y`), the cover goes blurred and dark (`core::media::cover::blur`,
+made once per cover by `take()`) and the last three lines are drawn on it:
+the current one lowest and white, the two before it above in grey, so the
+lyric scrolls up as lines arrive. A long line wraps onto as many rows as it
+needs and is never cut; the older ones are pushed up, off the top if need
+be. Once the song has played 15 s past the last line the lyrics go and the
+cover is sharp again (`Media::lyric_pos_ms`, `kLyricShowMs`); song time, so
+a pause keeps them up. Every `Y` is a new line, so a chorus line sung twice
+shows twice: the phone sends one each time the .lrc moves to a new line,
+same words or not (backpack `Feed.updateLyric`). The dash keeps those two itself
+(`Media::lyric_prev`, set by `apply_line`); a new song clears them. A blank
+`Y` (a gap in the song) shows blank and is not kept. Upcoming lines would
+need the phone to send them: it sends only the line playing. A cover baked
+into flash is only darkened, not blurred.
 
 **Album covers (2.32).** The art is the cover the phone sends over BLE's
 Cover characteristic (radio §11.1.2): 120×120 raw RGB565, about 1 to 2 s

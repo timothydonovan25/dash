@@ -481,63 +481,71 @@ const char* SpeedScreen::widget_name(size_t i) const {
 
 // --- MediaScreen ----------------------------------------------------------
 //
-// Everything SpeedScreen's own media block already computes (the play
-// state gate, the elapsed-time extrapolation), just laid out for reading
-// rather than glancing — see media_elapsed_ms() above, shared by both.
+// 2.35: the speed and the road's limit top left, the song, album and artist
+// under them, and the cover as big as the right half holds, a thin progress
+// bar under it. While the phone streams lyrics the cover goes blurred and
+// dark and the last three lines sit on it, the newest lowest
+// (AlbumArt::set_lyrics). The elapsed time is the same extrapolation
+// SpeedScreen's media block uses: media_elapsed_ms() above.
 namespace {
 constexpr Rect kMediaSpeed  { 20,  40, 130,  90};
-// Between the speed tile and the ring, filling what would otherwise be the
-// one patch of this screen with nothing in it. Only ever holds one of the
-// handful of albums baked into `ui/album_art.hpp` — everything else in a
-// library leaves this blank.
-constexpr Rect kMediaArt    {170,  30, 120, 120};
-constexpr Rect kMediaRing   {300,  30, 150, 150};
-constexpr Rect kMediaSong   { 20, 188, 440,  28};
-constexpr Rect kMediaAlbum  { 20, 222, 440,  28};
-constexpr Rect kMediaArtist { 20, 256, 440,  28};
-// The line streamed live from the phone's .lrc reader (§11.1 tag `Y`) — the
-// one row here that changes on its own clock, not on a track change.
-// Two lines at scale 2, so a 59-character line fits whole without scrolling.
-constexpr Rect kMediaLyric  { 20, 286, 440,  33};
+// The posted limit, as on SPEED: the number, LIMIT under it, amber when over.
+constexpr Rect kMediaLim    { 43, 140,  84,  32};
+constexpr Rect kMediaLimCap { 43, 172,  84,  10};
+// Scale 2 in a 216 px column: sixteen characters, the rest scrolls.
+constexpr Rect kMediaSong   { 12, 196, 216,  22};
+constexpr Rect kMediaAlbum  { 12, 226, 216,  22};
+constexpr Rect kMediaArtist { 12, 256, 216,  22};
+// The phone's 120 px cover, scaled up.
+constexpr Rect kMediaArt    {252,  40, 210, 210};
+constexpr Rect kMediaBar    {252, 260, 210,   6};
+// How far the song plays past the last lyric line before the lyrics go and
+// the cover is sharp again, until the next line. Song time, so a pause
+// keeps them up.
+constexpr uint32_t kLyricShowMs = 15000;
 }  // namespace
 
 void MediaScreen::enter(Canvas&) {
     speed_.set_bounds(kMediaSpeed.inset(4));
     speed_.configure("", 0, 5);
+    lim_.set_bounds(kMediaLim);
+    lim_.configure("", color::kText, 4, Align::Center);
+    lim_cap_.set_bounds(kMediaLimCap);
+    lim_cap_.configure("", theme::secondary, 1, Align::Center);
 
     art_.set_bounds(kMediaArt);
-
-    progress_.set_bounds(kMediaRing);
+    bar_.set_bounds(kMediaBar);
 
     song_.set_bounds(kMediaSong);
-    song_.configure(MediaRow::Kind::Song, color::kText, 3);
+    song_.configure(MediaRow::Kind::Song, color::kText, 2);
     album_.set_bounds(kMediaAlbum);
-    album_.configure(MediaRow::Kind::Album, color::kDim, 3);
+    album_.configure(MediaRow::Kind::Album, color::kDim, 2);
     artist_.set_bounds(kMediaArtist);
-    artist_.configure(MediaRow::Kind::Artist, color::kDim, 3);
-    lyric_.set_bounds(kMediaLyric);
-    // The elapsed time's size, 34 characters a line, wrapped onto a second
-    // line rather than scrolled.
-    lyric_.configure(MediaRow::Kind::Lyric, color::kAccent, 2, true);
+    artist_.configure(MediaRow::Kind::Artist, color::kDim, 2);
 
-    list_[0] = &speed_;  list_[1] = &art_;    list_[2] = &song_;
-    list_[3] = &album_;  list_[4] = &artist_; list_[5] = &lyric_;
-    list_[6] = &progress_;
+    list_[0] = &speed_;  list_[1] = &lim_;    list_[2] = &lim_cap_;
+    list_[3] = &art_;    list_[4] = &song_;   list_[5] = &album_;
+    list_[6] = &artist_; list_[7] = &bar_;
 }
 
 void MediaScreen::update(const Frame& f) {
     const bool speed_ok = f.health.working(Dev::Gnss) || f.motion.front_mph > 0.0f ||
                           f.motion.rear_mph > 0.0f;
     speed_.set(u::speed_for_display(f.motion.best_mph, units(), nullptr), speed_ok);
+    limit_block(lim_, lim_cap_, f, f.motion.best_mph, speed_ok);
 
     const bool playing = f.media.updated_ms != 0;
     art_.set(f.media.album, playing);
+    const uint32_t played = media_elapsed_ms(f.media, f.t_ms);
+    // Before the line's own place (a seek back) still counts as fresh.
+    const bool fresh = (f.media.lyric[0] != '\0' || f.media.lyric_prev[0][0] != '\0') &&
+                       (played < f.media.lyric_pos_ms || played - f.media.lyric_pos_ms < kLyricShowMs);
+    if (playing && fresh) art_.set_lyrics(f.media.lyric, f.media.lyric_prev[0], f.media.lyric_prev[1]);
+    else art_.set_lyrics("", "", "");
     song_.set(f.media.title, playing, f.t_ms);
     album_.set(f.media.album, playing, f.t_ms);
     artist_.set(f.media.artist, playing, f.t_ms);
-    lyric_.set(f.media.lyric, playing, f.t_ms);
-    progress_.set(media_elapsed_ms(f.media, f.t_ms), f.media.duration_ms,
-                 f.media.state, playing);
+    bar_.set(media_elapsed_ms(f.media, f.t_ms), f.media.duration_ms, playing);
 }
 
 bool MediaScreen::handle(const core::nav::InputEvent& e) {
@@ -562,7 +570,7 @@ void MediaScreen::draw_background(Canvas& c) {
                 color::kDim, 1, Align::Right);
 }
 
-WidgetList MediaScreen::widgets() { return WidgetList{list_, 7}; }
+WidgetList MediaScreen::widgets() { return WidgetList{list_, 8}; }
 
 // --- MinimalScreen ------------------------------------------------------
 //

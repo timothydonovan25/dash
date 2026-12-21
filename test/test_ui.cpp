@@ -1231,22 +1231,57 @@ int main() {
         fx.app.render(s.canvas, true);
         CHECK(s.ink() > 0);
 
-        // "Terra Incognita" is one of the baked-in Gojira covers, so the art
-        // tile between the speed digits and the ring must actually have
-        // drawn something, not just left its background fill.
-        bool art_ink = false;
-        for (int16_t y = 30; y < 150; ++y)
-            for (int16_t x = 170; x < 290; ++x)
-                if (s.canvas.pixel(x, y) != color::kBg) art_ink = true;
-        CHECK(art_ink);
+        // "Terra Incognita" is one of the baked-in Gojira covers: the big
+        // tile on the right must have drawn it, scaled to fill it.
+        auto ink_in = [&](int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+            for (int16_t y = y0; y < y1; ++y)
+                for (int16_t x = x0; x < x1; ++x)
+                    if (s.canvas.pixel(x, y) != color::kBg) return true;
+            return false;
+        };
+        CHECK(ink_in(252, 40, 280, 70));     // top left corner of the 210 px tile
+        CHECK(ink_in(434, 222, 462, 250));   // and bottom right
+        CHECK(ink_in(12, 196, 228, 278));    // song, album, artist
 
-        // The lyric row (icon + scrolling text, same as song/album/artist)
-        // must have drawn too.
-        bool lyric_ink = false;
-        for (int16_t y = 290; y < 318; ++y)
-            for (int16_t x = 20; x < 460; ++x)
-                if (s.canvas.pixel(x, y) != color::kBg) lyric_ink = true;
-        CHECK(lyric_ink);
+        // The progress bar under it: a quarter through, so ink on the left only.
+        f.media.state = 2;   // paused: the elapsed time is the anchor
+        f.media.position_ms = 56250;
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        CHECK(ink_in(252, 260, 300, 266));
+        CHECK(s.canvas.pixel(440, 263) != s.canvas.pixel(254, 263));   // filled left, not right
+
+        // The lyric is drawn over the (now dimmed) cover for 10 s after it
+        // arrived, then the cover is sharp again.
+        auto tile = [&] {
+            std::vector<Color> v;
+            for (int16_t y = 40; y < 250; ++y)
+                for (int16_t x = 252; x < 462; ++x) v.push_back(s.canvas.pixel(x, y));
+            return v;
+        };
+        auto differ = [](const std::vector<Color>& a, const std::vector<Color>& b) {
+            size_t n = 0;
+            for (size_t i = 0; i < a.size(); ++i) n += a[i] != b[i];
+            return n;
+        };
+        f.media.lyric_pos_ms = 56250 - 2000;   // two seconds of song ago
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        const auto with = tile();
+        f.media.lyric_pos_ms = 56250 - 16000;  // sixteen: sharp again
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        const auto stale = tile();
+        CHECK(differ(with, stale) > 10000);    // the whole cover went dark, not just the text
+        f.media.lyric[0] = '\0';
+        f.media.lyric_pos_ms = 0;
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        CHECK(differ(stale, tile()) == 0);     // sharp is sharp, line or not
     }
 
     CASE("the config screen posts every edit upward, and never writes Settings");

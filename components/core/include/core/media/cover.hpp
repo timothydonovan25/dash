@@ -73,6 +73,9 @@ private:
 // The reader's own copy: render's, drawn by ui::AlbumArt.
 struct Copy {
     uint16_t px[kPixels];
+    // The same cover blurred and darkened, made by take(): MEDIA's backdrop
+    // for the lyrics (2.35), white text readable on any cover.
+    uint16_t blur[kPixels];
     uint32_t key = 0;   // 0: nothing copied yet
     uint32_t gen = 0;   // counts copies, so a widget can tell a new one
     uint32_t want = 0;        // the album key last looked for
@@ -84,5 +87,9 @@ struct Copy {
 // for `want`, or when the cache changed mid-copy (the next call tries again).
 // Any task; a 28.8 kB memcpy, so only on a change.
 bool take(const Store& s, uint32_t want, Copy& out);
+
+// `src` (kSide x kSide RGB565) blurred, two box passes of radius 6 each way,
+// then darkened to 40 %, into `dst`. They may not be the same buffer.
+void blur(const uint16_t* src, uint16_t* dst);
 
 }  // namespace core::media::cover

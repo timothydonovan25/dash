@@ -575,6 +575,9 @@ const FieldDef kFields[] = {
     {535, "phone.charging", "CHARGING", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.phone.charging); }},
     {536, "phone.signal_bars", "SIGNAL BARS", "", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.signal_bars)); }},
     {537, "phone.updated_ms", "UPDATED", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.phone.updated_ms)); }},
+    {538, "media.lyric_prev[0]", "0 LYRIC PREV", "", "", Type::Str, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return str(f.media.lyric_prev[0]); }},
+    {539, "media.lyric_prev[1]", "1 LYRIC PREV", "", "", Type::Str, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return str(f.media.lyric_prev[1]); }},
+    {540, "media.lyric_pos_ms", "LYRIC POS", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.lyric_pos_ms)); }},
 };
 }  // namespace
 

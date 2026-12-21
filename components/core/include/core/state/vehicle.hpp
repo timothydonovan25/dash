@@ -429,6 +429,14 @@ struct Media {
     // never written to flash on this end. The phone owns the file and the
     // timing; the dash only ever holds the one line it was last told.
     char     lyric[60]  = {};
+    // The two lines before it, newest first, kept here as each new `Y`
+    // arrives so MEDIA can show the lyric scrolling (2.35). A new title
+    // clears them with the lyric.
+    char     lyric_prev[2][60] = {};
+    // Where in the song the last `Y` arrived, ms (elapsed_ms() then): MEDIA
+    // shows the lyrics over a blurred cover until the song has played 15 s
+    // past it, so a pause keeps them up (2.35).
+    uint32_t lyric_pos_ms = 0;
     uint8_t  state      = 0;
     uint8_t  src        = 0;
     // Zero means nothing has ever arrived, and every screen treats that as

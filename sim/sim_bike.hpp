@@ -168,6 +168,8 @@ private:
 
     uint32_t media_position_ms_ = 0;
     char     media_title_prev_[60] = {};
+    // The lyric history, kept by the firmware's own parser as `ble` keeps it.
+    core::state::Media lyrics_;
 };
 
 }  // namespace sim

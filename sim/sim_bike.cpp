@@ -1,8 +1,10 @@
 #include "sim_bike.hpp"
 #include "core/geo/geo.hpp"
 #include "core/shift/shift.hpp"
+#include "core/media/feed.hpp"
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace sim {
 namespace {
@@ -355,6 +357,18 @@ void Bike::step(core::state::Slots& slots, const Controls& c, uint32_t now_ms,
         copy_into(md.album,  c.media_album);
         copy_into(md.artist, c.media_artist);
         copy_into(md.lyric,  c.media_lyric);
+        // T then Y through apply_line, so the history scrolls as on the bike.
+        for (const auto& [tag, text] : {std::pair<char, const char*>{'T', c.media_title},
+                                        std::pair<char, const char*>{'Y', c.media_lyric}}) {
+            uint8_t line[64];
+            line[0] = static_cast<uint8_t>(tag);
+            line[1] = ' ';
+            const size_t n = std::strlen(text) < 60 ? std::strlen(text) : 60;
+            std::memcpy(line + 2, text, n);
+            core::media::apply_line(lyrics_, line, n + 2, now_ms);
+        }
+        std::memcpy(md.lyric_prev, lyrics_.lyric_prev, sizeof md.lyric_prev);
+        md.lyric_pos_ms = lyrics_.lyric_pos_ms;
         md.state = c.media_state;
         md.updated_ms = now_ms;
         md.duration_ms = c.media_duration_ms;

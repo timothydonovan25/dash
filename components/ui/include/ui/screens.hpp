@@ -116,13 +116,14 @@ public:
 
 private:
     BigNumber     speed_;
+    Label         lim_;
+    Label         lim_cap_;
     AlbumArt      art_;
     MediaRow      song_;
     MediaRow      album_;
     MediaRow      artist_;
-    MediaRow      lyric_;
-    MediaProgress progress_;
-    Widget*       list_[7] = {};
+    MediaBar      bar_;
+    Widget*       list_[8] = {};
 };
 
 // Speed and the time, and nothing else. For a long road section where the
