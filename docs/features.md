@@ -402,7 +402,7 @@ once baked into flash were removed in 2.37.1. Code: `core/media/cover.hpp`, `ble
 in, its blank tile shows a 96×4 px bar in the centre, filled in accent as
 the bytes arrive (grey track, as `MediaBar`). Since 2.37.4 it shows, empty,
 from the album change on: about two thirds of a skip's wait is the dash's
-settle (0.2 s since 2.37.4, 0.7 s before) and the ask, before any byte comes (`Media::cover_wait`, from
+settle (none since 2.37.5; 0.2 s in 2.37.4, 0.7 s before) and the ask, before any byte comes (`Media::cover_wait`, from
 `core::ble::CoverAsk::waiting`). It goes when the cover is whole, or once
 the last ask's 4 s has run out with nothing (a phone with no art). A cover
 lost to a gap drops back to the empty bar while the dash asks again. The Assembler publishes

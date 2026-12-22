@@ -143,12 +143,12 @@ int main() {
         CHECK(version_line(b, sizeof b, kProtocolJpeg) == 3 && std::strncmp(b, "V 3", 3) == 0);
     }
 
-    CASE("cover ask: nothing until the album settles, then once");
+    CASE("cover ask: nothing on the album change's own pass or before it settles, then once");
     {
         Ask k;
         CHECK(k.at(0xABC, 0, 0).empty());          // the link's first pass
         constexpr uint32_t S = kCoverSettleMs;
-        CHECK(k.at(0xABC, 0, S - 1).empty());
+        if (S > 0) CHECK(k.at(0xABC, 0, S - 1).empty());
         CHECK(k.at(0xABC, 0, S) == "A 00000abc");
         CHECK(k.at(0xABC, 0, S + 100).empty());      // not again
         // It came: nothing more is said.
@@ -164,7 +164,7 @@ int main() {
         CHECK(k.at(2, 0, 1100) == "A 00000000");    // skipped: cancel now
         CHECK(k.at(3, 0, 1300).empty());              // still skipping
         CHECK(k.at(4, 0, 1500).empty());
-        CHECK(k.at(4, 0, 1500 + kCoverSettleMs - 1).empty());   // not settled yet
+        if (kCoverSettleMs > 0) CHECK(k.at(4, 0, 1500 + kCoverSettleMs - 1).empty());   // not settled yet
         CHECK(k.at(4, 0, 1500 + kCoverSettleMs) == "A 00000004");
     }
 
