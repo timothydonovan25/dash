@@ -474,6 +474,10 @@ struct Media {
     // `ble`'s: core::state::snapshot() fills it in each Frame from the anchor
     // above, so it moves every frame. 0 while the duration is unknown.
     float    progress_pct   = 0.0f;
+    // `ble` is waiting for this album's cover (core::ble::CoverAsk::waiting):
+    // from the album change, through the settle and the ask, until it comes
+    // or the asks run out. MEDIA's loading bar shows from here (2.37.4).
+    bool     cover_wait     = false;
 };
 
 // §11's reserved "Ctrl" characteristic: what the rider last asked for, one

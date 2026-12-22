@@ -598,7 +598,9 @@ public:
     // The loading bar, centred in the tile while a cover comes in (2.37.3).
     static constexpr int16_t kLoadBarW = 96;
     static constexpr int16_t kLoadBarH = 4;
-    void set(const char* album, bool valid);
+    // `waiting`: the dash is waiting for this album's cover (Media::cover_wait),
+    // so the loading bar shows, empty, before the first byte arrives.
+    void set(const char* album, bool valid, bool waiting = false);
     // MEDIA's lyric mode (2.35): while any line is set the cover goes
     // blurred and dark, and the lines are drawn over it, `prev1` at the top,
     // `cur` lowest and brightest, so the lyric scrolls up as lines arrive.

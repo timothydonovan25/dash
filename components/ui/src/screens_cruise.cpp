@@ -535,7 +535,7 @@ void MediaScreen::update(const Frame& f) {
     limit_block(lim_, lim_cap_, f, f.motion.best_mph, speed_ok);
 
     const bool playing = f.media.updated_ms != 0;
-    art_.set(f.media.album, playing);
+    art_.set(f.media.album, playing, f.media.cover_wait);
     const uint32_t played = media_elapsed_ms(f.media, f.t_ms);
     // Before the line's own place (a seek back) still counts as fresh.
     const bool fresh = (f.media.lyric[0] != '\0' || f.media.lyric_prev[0][0] != '\0') &&

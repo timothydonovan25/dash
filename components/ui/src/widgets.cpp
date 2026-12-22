@@ -1637,7 +1637,7 @@ bool AlbumArt::received() const {
     return valid_ && src_ && key_ != 0 && src_->key == key_;
 }
 
-void AlbumArt::set(const char* album, bool valid) {
+void AlbumArt::set(const char* album, bool valid, bool waiting) {
     const bool a = album_.set(album ? album : "");
     const bool b = assign_t(valid_, valid);
     if (a || b) {
@@ -1646,10 +1646,15 @@ void AlbumArt::set(const char* album, bool valid) {
     }
     // The phone's cover for this album arrived, or a newer one replaced it.
     if (received() && src_->gen != drawn_gen_) touch();
-    // Not here yet but coming in: the loading bar, redrawn a pixel at a time.
+    // Not here yet but coming in, or asked for: the loading bar, redrawn a
+    // pixel at a time; empty until the first byte.
     int16_t px = -1;
-    if (!received() && valid_ && key_ != 0 && src_ && src_->loading.key == key_) {
-        px = static_cast<int16_t>(kLoadBarW * src_->loading.permille / 1000);
+    if (!received() && valid_ && key_ != 0) {
+        if (src_ && src_->loading.key == key_) {
+            px = static_cast<int16_t>(kLoadBarW * src_->loading.permille / 1000);
+        } else if (waiting) {
+            px = 0;
+        }
     }
     if (assign_t(load_px_, px)) touch();
 }

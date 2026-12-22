@@ -819,6 +819,10 @@ int main() {
         s.wipe();
         art.render(s.canvas);
         CHECK(s.canvas.pixel(bx + 10, by) == color::kBg);
+        art.set("Hybrid Theory", true, true);  // asked for, no byte yet: empty bar
+        s.wipe();
+        art.render(s.canvas);
+        CHECK(s.canvas.pixel(bx + 10, by) == color::kGrid);
         for (auto& p : cv.px) p = 0x1234;      // whole: the cover, no bar
         cv.key = k;
         cv.gen = 1;

@@ -99,7 +99,7 @@ The key is the same FNV-1a 32 of the album exactly as sent in `L`
 **The dash** (`core::ble::CoverAsk`):
 - sends `A 00000000` **the moment the album changes** while it has asked
   for a cover;
-- sends `A <key>` once the album has stayed **700 ms**, and only if it does
+- sends `A <key>` once the album has stayed **200 ms** (700 before 2.37.4), and only if it does
   not already hold that cover. Skipping through tracks asks for nothing;
 - if the cover has not arrived 4 s after asking, asks once more, then
   stops;
@@ -233,7 +233,7 @@ With the above, on a 30–50 ms link with DLE:
 |---|---|
 | Pod press on the phone (`B`) to the dash | under 100 ms |
 | Track skip to the new title on the dash, even mid-cover | under 150 ms |
-| Cover after the rider stops skipping | about 0.7 s + 0.5–1 s to send |
+| Cover after the rider stops skipping | about 0.2 s + 0.5 s to send (a 208 px JPEG) |
 
 ## 10. Checklist for the phone app
 

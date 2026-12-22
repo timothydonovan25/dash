@@ -2461,6 +2461,12 @@ void ble_task(void* arg) {
                     outbox.push(core::ble::Prio::State, line, n);
                 }
             }
+            // MEDIA's loading bar, from the album change on (2.37.4).
+            const bool cover_wait = link && cover_ask.waiting(now);
+            if (cover_wait != media.cover_wait) {
+                media.cover_wait = cover_wait;
+                d.slots->media.publish(media);
+            }
 
             // Out to the phone, most urgent first. A notify that cannot go
             // (no buffer while the phone floods the link) stays queued for

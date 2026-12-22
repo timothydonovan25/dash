@@ -96,7 +96,9 @@ size_t version_line(char* out, size_t cap, uint8_t version = kProtocolVersion);
 //   * if the cover has not come kCoverRetryMs after asking, ask again, at
 //     most kCoverTries times in all;
 //   * the same line is never sent twice in a row except as a retry.
-inline constexpr uint32_t kCoverSettleMs = 700;
+// 200 ms since 2.37.4 (was 700): a skip mid-cover drops the old cover cleanly,
+// and a rider holding skip moves on faster than this, so those start none.
+inline constexpr uint32_t kCoverSettleMs = 200;
 inline constexpr uint32_t kCoverRetryMs  = 4000;
 inline constexpr uint8_t  kCoverTries    = 2;
 
@@ -109,10 +111,15 @@ public:
                 char* out, size_t cap, size_t& n);
     // A new link: the phone has been told nothing.
     void reset();
+    // Whether a cover for the album is still to come: from the album change
+    // (the settle included) until it is held, or the last ask's kCoverRetryMs
+    // has run out. As of the last update().
+    bool waiting(uint32_t now_ms) const;
 
 private:
     bool     started_ = false;
     uint32_t album_ = 0;
+    uint32_t held_ = 0;          // held_key at the last update
     uint32_t since_ms_ = 0;      // the album has been this since
     uint32_t asked_ = 0;         // last key sent in an `A`, 0 for `A 0`
     bool     said_ = false;      // anything sent this link

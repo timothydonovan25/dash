@@ -35,6 +35,28 @@ int main() {
         CHECK(kDataLenOctets == 251);
     }
 
+    CASE("cover ask: waiting from the album change until held, or the asks run out");
+    {
+        Ask k;
+        CHECK(!k.a.waiting(0));                        // nothing yet
+        k.at(0x11, 0, 1000);                           // first pass of a link
+        CHECK(k.a.waiting(1000));                      // settling: no ask yet, but waiting
+        CHECK(k.at(0x11, 0, 1000 + kCoverSettleMs) == "A 00000011");
+        CHECK(k.a.waiting(1000 + kCoverSettleMs + 100));
+        k.at(0x11, 0x11, 2000);                        // it came
+        CHECK(!k.a.waiting(2000));
+        k.at(0x22, 0, 3000);                           // another album, never sent
+        uint32_t t = 3000 + kCoverSettleMs;
+        CHECK(k.at(0x22, 0, t) == "A 00000022");
+        t += kCoverRetryMs;
+        CHECK(k.at(0x22, 0, t) == "A 00000022");       // the last try
+        CHECK(k.a.waiting(t + kCoverRetryMs - 1));
+        k.at(0x22, 0, t + kCoverRetryMs);
+        CHECK(!k.a.waiting(t + kCoverRetryMs));        // gave up: no bar forever
+        k.at(0, 0, t + kCoverRetryMs + 10);            // no album
+        CHECK(!k.a.waiting(t + kCoverRetryMs + 10));
+    }
+
     CASE("outbox: urgent first, then state, then bulk; in order within each");
     {
         Outbox o;
@@ -125,11 +147,12 @@ int main() {
     {
         Ask k;
         CHECK(k.at(0xABC, 0, 0).empty());          // the link's first pass
-        CHECK(k.at(0xABC, 0, 500).empty());
-        CHECK(k.at(0xABC, 0, 700) == "A 00000abc");
-        CHECK(k.at(0xABC, 0, 800).empty());          // not again
+        constexpr uint32_t S = kCoverSettleMs;
+        CHECK(k.at(0xABC, 0, S - 1).empty());
+        CHECK(k.at(0xABC, 0, S) == "A 00000abc");
+        CHECK(k.at(0xABC, 0, S + 100).empty());      // not again
         // It came: nothing more is said.
-        CHECK(k.at(0xABC, 0xABC, 900).empty());
+        CHECK(k.at(0xABC, 0xABC, S + 200).empty());
         CHECK(k.at(0xABC, 0xABC, 9000).empty());
     }
 
@@ -141,8 +164,8 @@ int main() {
         CHECK(k.at(2, 0, 1100) == "A 00000000");    // skipped: cancel now
         CHECK(k.at(3, 0, 1300).empty());              // still skipping
         CHECK(k.at(4, 0, 1500).empty());
-        CHECK(k.at(4, 0, 2100).empty());              // 600 ms: not yet
-        CHECK(k.at(4, 0, 2200) == "A 00000004");
+        CHECK(k.at(4, 0, 1500 + kCoverSettleMs - 1).empty());   // not settled yet
+        CHECK(k.at(4, 0, 1500 + kCoverSettleMs) == "A 00000004");
     }
 
     CASE("cover ask: an album the dash holds is never asked for");
@@ -158,9 +181,9 @@ int main() {
     {
         Ask k;
         k.at(7, 0, 0);
-        CHECK(k.at(7, 0, 700) == "A 00000007");
-        CHECK(k.at(7, 0, 4600).empty());
-        CHECK(k.at(7, 0, 4700) == "A 00000007");
+        CHECK(k.at(7, 0, kCoverSettleMs) == "A 00000007");
+        CHECK(k.at(7, 0, kCoverSettleMs + kCoverRetryMs - 100).empty());
+        CHECK(k.at(7, 0, kCoverSettleMs + kCoverRetryMs) == "A 00000007");
         CHECK(k.at(7, 0, 9000).empty());
         CHECK(k.at(7, 0, 60000).empty());
     }
@@ -169,10 +192,10 @@ int main() {
     {
         Ask k;
         k.at(8, 0, 0);
-        CHECK(k.at(8, 0, 700) == "A 00000008");
+        CHECK(k.at(8, 0, kCoverSettleMs) == "A 00000008");
         k.a.reset();
         CHECK(k.at(8, 0, 800).empty());
-        CHECK(k.at(8, 0, 1500) == "A 00000008");
+        CHECK(k.at(8, 0, 800 + kCoverSettleMs) == "A 00000008");
     }
 
     CASE("watch search: two at once, then backing off to a minute");

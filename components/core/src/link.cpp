@@ -91,9 +91,16 @@ void CoverAsk::reset() {
     tries_ = 0;
 }
 
+bool CoverAsk::waiting(uint32_t now_ms) const {
+    if (!started_ || album_ == 0 || album_ == held_) return false;
+    if (asked_ != album_) return true;   // settling: the ask is still to go
+    return tries_ < kCoverTries || now_ms - asked_ms_ < kCoverRetryMs;
+}
+
 bool CoverAsk::update(uint32_t album_key, uint32_t held_key, uint32_t now_ms,
                       char* out, size_t cap, size_t& n) {
     n = 0;
+    held_ = held_key;
     if (!started_ || album_key != album_) {
         const bool first = !started_;
         started_ = true;
