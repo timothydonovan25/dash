@@ -398,6 +398,14 @@ one (an iPhone, or a player with no artwork) the tile is blank; the covers
 once baked into flash were removed in 2.37.1. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 `ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
 
+**Cover loading bar (2.37.3).** While a cover for the album on screen comes
+in, its blank tile shows a 96×4 px bar in the centre, filled in accent as
+the bytes arrive (grey track, as `MediaBar`). It goes when the cover is
+whole, lost to a gap, or the album changes. The Assembler publishes
+`cover::Loading` (key, per mille) in the Store; `take()` copies it to
+render's `Copy` each frame; `AlbumArt` redraws only when the fill moves a
+pixel. A JPEG cover is in under 1 s, so the bar mostly shows for raw ones.
+
 **Cover cache (2.34.7).** The dash keeps the last 62 covers in PSRAM
 (5.4 MB), so an album played again shows its cover at once. Before each
 cover the phone reads which ones the dash holds and skips those. The oldest

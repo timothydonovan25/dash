@@ -595,6 +595,9 @@ private:
 // the bounds hold (MEDIA's is 208).
 class AlbumArt : public Widget {
 public:
+    // The loading bar, centred in the tile while a cover comes in (2.37.3).
+    static constexpr int16_t kLoadBarW = 96;
+    static constexpr int16_t kLoadBarH = 4;
     void set(const char* album, bool valid);
     // MEDIA's lyric mode (2.35): while any line is set the cover goes
     // blurred and dark, and the lines are drawn over it, `prev1` at the top,
@@ -614,6 +617,7 @@ private:
     bool                      valid_ = false;
     uint32_t                  key_   = 0;
     uint32_t                  drawn_gen_ = 0;   // src_->gen last drawn
+    int16_t                   load_px_ = -1;    // loading bar's fill; -1: no bar
     const core::media::cover::Copy* src_ = nullptr;
 };
 

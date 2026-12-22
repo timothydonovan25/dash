@@ -81,9 +81,16 @@ static_assert(sizeof(Index) <= 255 - 3, "the Cover read must fit one ATT respons
 // Assembler: the NimBLE host task, which runs the Cover write callback. It
 // publishes a slot's key as 0 before it writes there, so a reader that sees
 // the index change during its copy knows the copy may be torn (take()).
+// The cover coming in now (2.37.3): MEDIA's loading bar. key 0: none.
+struct Loading {
+    uint32_t key = 0;
+    uint16_t permille = 0;   // of the cover's bytes, in order so far
+};
+
 struct Store {
     uint16_t px[kSlots][kPixels];
     Published<Index> index;
+    Published<Loading> loading;
 };
 
 // Turns one whole JPEG file into a kSide x kSide RGB565 picture (the same
@@ -125,7 +132,10 @@ public:
     uint32_t bad() const { return bad_; }
 
 private:
+    bool add_chunk(const uint8_t* data, size_t len);
     bool add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n);
+    void publish_loading();   // the cover in flight, only when it moved
+    Loading shown_{};
     int  claim(uint32_t k);   // the slot a cover for k goes in, out of the index
     bool commit();            // the cover in slot_ whole: into the index
 
@@ -154,6 +164,7 @@ struct Copy {
     uint32_t gen = 0;   // counts copies, so a widget can tell a new one
     uint32_t want = 0;        // the album key last looked for
     uint32_t index_gen = 0;   // Store::index's generation at that look
+    Loading  loading{};       // Store::loading, copied by every take()
 };
 
 // Copies the cached cover for album key `want` into `out` if it is not the

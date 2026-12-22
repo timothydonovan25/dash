@@ -1646,6 +1646,12 @@ void AlbumArt::set(const char* album, bool valid) {
     }
     // The phone's cover for this album arrived, or a newer one replaced it.
     if (received() && src_->gen != drawn_gen_) touch();
+    // Not here yet but coming in: the loading bar, redrawn a pixel at a time.
+    int16_t px = -1;
+    if (!received() && valid_ && key_ != 0 && src_ && src_->loading.key == key_) {
+        px = static_cast<int16_t>(kLoadBarW * src_->loading.permille / 1000);
+    }
+    if (assign_t(load_px_, px)) touch();
 }
 
 void AlbumArt::set_lyrics(const char* cur, const char* prev0, const char* prev1) {
@@ -1698,6 +1704,14 @@ void AlbumArt::render(Canvas& c) {
             }
             c.draw_image(x, static_cast<int16_t>(y + dy), row, side, 1);
         }
+    }
+    if (!px && load_px_ >= 0) {
+        // MediaBar's colours: the grey track, the filled part in accent.
+        const Rect bar{static_cast<int16_t>(x + (side - kLoadBarW) / 2),
+                       static_cast<int16_t>(y + (side - kLoadBarH) / 2), kLoadBarW, kLoadBarH};
+        c.fill_rect(Rect{bar.x, static_cast<int16_t>(bar.y + 1), bar.w,
+                         static_cast<int16_t>(bar.h - 2)}, color::kGrid);
+        if (load_px_ > 0) c.fill_rect(Rect{bar.x, bar.y, load_px_, bar.h}, color::kAccent);
     }
     if (lyr) draw_lyrics(c, x, y, side);
 }

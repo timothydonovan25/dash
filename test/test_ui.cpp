@@ -792,6 +792,43 @@ int main() {
         CHECK(s.canvas.pixel(110, 110) == color::kBg);
     }
 
+    CASE("a cover coming in shows a loading bar in the blank tile, gone once it is whole");
+    {
+        Screen320x480 s;
+        AlbumArt art;
+        const Rect box{50, 50, 208, 208};
+        art.set_bounds(box);
+        static core::media::cover::Copy cv;   // not on the stack
+        cv = core::media::cover::Copy{};
+        art.set_source(&cv);
+        const uint32_t k = core::media::cover::key("Hybrid Theory");
+        const int16_t bx = box.x + (box.w - AlbumArt::kLoadBarW) / 2;
+        const int16_t by = box.y + box.h / 2;
+        cv.loading = {k, 500};
+        art.set("Hybrid Theory", true);
+        s.wipe();
+        art.render(s.canvas);
+        art.clear_dirty();
+        CHECK(s.canvas.pixel(bx + 10, by) == color::kAccent);                       // half filled
+        CHECK(s.canvas.pixel(bx + AlbumArt::kLoadBarW - 10, by) == color::kGrid);   // half to go
+        cv.loading = {k, 505};                 // under a pixel more: no redraw
+        art.set("Hybrid Theory", true);
+        CHECK(!art.dirty);
+        cv.loading = {k ^ 1, 900};             // another album's cover: no bar
+        art.set("Hybrid Theory", true);
+        s.wipe();
+        art.render(s.canvas);
+        CHECK(s.canvas.pixel(bx + 10, by) == color::kBg);
+        for (auto& p : cv.px) p = 0x1234;      // whole: the cover, no bar
+        cv.key = k;
+        cv.gen = 1;
+        cv.loading = {};
+        art.set("Hybrid Theory", true);
+        s.wipe();
+        art.render(s.canvas);
+        CHECK(s.canvas.pixel(bx + 10, by) == 0x1234);
+    }
+
     CASE("the media block and its icons come and go together");
     {
         Fixture fx;

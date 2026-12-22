@@ -268,6 +268,40 @@ int main() {
         CHECK(take(st, 41, cp) && cp.key == 41);
     }
 
+    CASE("loading: how far the cover in flight is, cleared when whole or lost");
+    {
+        auto stp = std::make_unique<Store>();
+        Store& st = *stp;
+        Assembler b(st);
+        CHECK(st.loading.get().key == 0);
+        size_t off = 0;
+        for (; off < kBytes / 2; off += 240) {
+            auto c = chunk(70, off, 240, 1);
+            b.add(c.data(), c.size());
+        }
+        Loading l = st.loading.get();
+        CHECK(l.key == 70 && l.permille >= 495 && l.permille <= 505);
+        for (; off < kBytes; off += 240) {
+            auto c = chunk(70, off, std::min<size_t>(240, kBytes - off), 1);
+            b.add(c.data(), c.size());
+        }
+        CHECK(st.loading.get().key == 0);             // whole: no bar
+        auto c0 = chunk(71, 0, 240, 1);
+        auto gap = chunk(71, 960, 240, 1);
+        b.add(c0.data(), c0.size());
+        CHECK(st.loading.get().key == 71 && st.loading.get().permille == 240 * 1000 / kBytes);
+        b.add(gap.data(), gap.size());
+        CHECK(st.loading.get().key == 0);             // lost: no bar
+        b.add(c0.data(), c0.size());
+        b.want(72);                                   // skipped past
+        CHECK(st.loading.get().key == 0);
+        auto cp = std::make_unique<Copy>();
+        b.want(0);
+        b.add(c0.data(), c0.size());
+        take(st, 71, *cp);
+        CHECK(cp->loading.key == 71);                 // take() hands it to render
+    }
+
     CASE("junk is refused");
     {
         auto odd = chunk(14, 0, 240, 0);

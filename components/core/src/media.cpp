@@ -234,6 +234,7 @@ void Assembler::want(uint32_t k) {
         key_ = 0;
         got_ = 0;
         total_ = 0;
+        publish_loading();
     }
 }
 
@@ -277,6 +278,24 @@ bool Assembler::commit() {
 }
 
 bool Assembler::add(const uint8_t* data, size_t len) {
+    const bool done = add_chunk(data, len);
+    publish_loading();
+    return done;
+}
+
+void Assembler::publish_loading() {
+    Loading l;
+    const size_t total = total_ ? total_ : kBytes;
+    if (key_ != 0 && got_ > 0) {
+        l.key = key_;
+        l.permille = static_cast<uint16_t>(got_ * 1000 / total);
+    }
+    if (l.key == shown_.key && l.permille == shown_.permille) return;
+    shown_ = l;
+    s_.loading.publish(l);
+}
+
+bool Assembler::add_chunk(const uint8_t* data, size_t len) {
     if (!data || len <= kHeader) return false;
     const uint32_t k = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
                        (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
@@ -363,6 +382,7 @@ bool Assembler::add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p,
 }
 
 bool take(const Store& s, uint32_t want, Copy& out) {
+    out.loading = s.loading.get();
     if (want == 0) return false;
     const uint32_t gen = s.index.generation();
     if (gen == out.index_gen && want == out.want) return false;   // nothing new
