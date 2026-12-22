@@ -1358,7 +1358,16 @@ int main() {
         // Another track's sheet: not shown under this title, and the
         // streamed `Y` (empty here) is what counts.
         sheet.sheet.key ^= 1;
-        CHECK(shot(12000) == before);
+        const auto plain = shot(12000);
+        CHECK(plain != first);
+        CHECK(shot(5000) == plain);       // no sheet: no countdown either
+        CHECK(before != plain);           // the 10 s intro: its countdown box (2.38.2)
+        // The box sits at the bottom of the sharp cover, the lyrics stay off.
+        size_t box = 0, rest = 0;
+        for (int16_t y = 0; y < 208; ++y)
+            for (int16_t x = 0; x < 208; ++x)
+                if (before[y * 208 + x] != plain[y * 208 + x]) ++(y >= 170 ? box : rest);
+        CHECK(box > 200 && rest == 0);   // no cover here: the note and "0:05" are the ink
     }
 
     CASE("the config screen posts every edit upward, and never writes Settings");

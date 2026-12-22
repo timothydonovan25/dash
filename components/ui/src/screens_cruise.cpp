@@ -543,9 +543,11 @@ void MediaScreen::update(const Frame& f) {
     if (lyrics_ && sheet_key != 0 && lyrics_->sheet.key == sheet_key) {
         // The track's whole sheet (2.38): the line due at the song's own
         // position, so a pause holds it and a seek moves it.
-        const ly::View v = ly::at(lyrics_->sheet, played, kLyricShowMs);
-        if (playing && v.show) art_.set_lyrics(v.cur, v.prev0, v.prev1);
+        // Held 5 s after the last line sung ends (2.38.1), not 15 s after it began.
+        const ly::View v = ly::at(lyrics_->sheet, played);
+        if (playing && v.show) art_.set_lyrics(v.cur, v.prev0, v.prev1, v.next);
         else art_.set_lyrics("", "", "");
+        art_.set_wait(playing ? v.wait_ms : 0);
     } else {
         // An older phone: the one line it streams (`Y`). Before the line's
         // own place (a seek back) still counts as fresh.
@@ -553,6 +555,7 @@ void MediaScreen::update(const Frame& f) {
                            (played < f.media.lyric_pos_ms || played - f.media.lyric_pos_ms < kLyricShowMs);
         if (playing && fresh) art_.set_lyrics(f.media.lyric, f.media.lyric_prev[0], f.media.lyric_prev[1]);
         else art_.set_lyrics("", "", "");
+        art_.set_wait(0);
     }
     song_.set(f.media.title, playing, f.t_ms);
     album_.set(f.media.album, playing, f.t_ms);

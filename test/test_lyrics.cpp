@@ -54,19 +54,69 @@ int main() {
         CHECK(f.sheets() == 1);
     }
 
-    CASE("at: the line due at the song's position, the two before it, the 15 s rule");
+    CASE("at: the last line sung and the two before it, held 5 s after it ends");
     {
         const Sheet& s = cp->sheet;
-        CHECK(!at(s, 999, 15000).show);                   // before the first line
-        View v = at(s, 1000, 15000);
+        CHECK(!at(s, 999).show);                          // before the first line
+        View v = at(s, 1000);
         CHECK(v.show && std::strcmp(v.cur, "Freezin'") == 0 && v.prev0[0] == '\0');
-        v = at(s, 6000, 15000);                           // the gap: blank, Freezin' above
-        CHECK(v.show && v.cur[0] == '\0' && std::strcmp(v.prev0, "Freezin'") == 0);
-        v = at(s, 9500, 15000);                           // the gap is never kept
+        v = at(s, 6000);                                  // in the gap: still held, never blank
+        CHECK(v.show && std::strcmp(v.cur, "Freezin'") == 0);
+        v = at(s, 9500);                                  // the gap is never kept
+        CHECK(std::strcmp(v.cur, "rests his head on a pillow made of concrete") == 0);
         CHECK(std::strcmp(v.prev0, "Freezin'") == 0 && v.prev1[0] == '\0');
-        CHECK(at(s, 9000 + 14999, 15000).show);
-        CHECK(!at(s, 9000 + 15000, 15000).show);          // long past the last line
-        CHECK(at(s, 1000, 15000).show);                   // a seek back moves it back
+        // The last line: no marker after it, so it ends a typical line (4 s,
+        // too few lines to measure) after it starts, and holds 5 s more.
+        CHECK(s.line_ms == kLineDefaultMs);
+        CHECK(at(s, 9000 + 4000 + 4999).show);
+        CHECK(!at(s, 9000 + 4000 + 5000).show);
+        CHECK(at(s, 1000).show);                          // a seek back moves it back
+    }
+
+    CASE("at: a gap marker ends the line; without one the typical line does");
+    {
+        static Sheet s;
+        const uint32_t t[] = {0, 3000, 6000, 9000, 10000, 40000, 43000};
+        const char* x[] = {"a", "b", "c", "d", "", "e", "f"};
+        s.n = 7;
+        for (int i = 0; i < 7; ++i) { s.t_ms[i] = t[i]; std::strcpy(s.text[i], x[i]); }
+        s.line_ms = typical_line_ms(s);
+        CHECK(s.line_ms == 3000);                         // median of 3, 3, 3, 1, 3
+        CHECK(at(s, 14999).show && !at(s, 15000).show);   // "d" ended at its marker (10 s), +5 s
+        CHECK(std::strcmp(at(s, 14999).cur, "d") == 0);
+        CHECK(at(s, 40000).show);                         // singing again
+        CHECK(at(s, 43000 + 3000 + 4999).show && !at(s, 43000 + 3000 + 5000).show);
+        s.n = 4;                                          // no marker: "c" to "d" is one line
+        CHECK(at(s, 9000 + 3000 + 4999).show && !at(s, 9000 + 3000 + 5000).show);
+        s.t_ms[3] = 30000; std::strcpy(s.text[3], "d");   // a long gap with no marker
+        CHECK(at(s, 6000 + 3000 + 4999).show && !at(s, 6000 + 3000 + 5000).show);
+        CHECK(at(s, 30000).show);
+    }
+
+    CASE("at: the next line to preview, and a countdown through a long gap");
+    {
+        static Sheet s;
+        const uint32_t t[] = {12000, 15000, 18000, 19000, 45000, 48000};
+        const char* x[] = {"a", "b", "c", "", "d", "e"};
+        s.n = 6;
+        for (int i = 0; i < 6; ++i) { s.t_ms[i] = t[i]; std::strcpy(s.text[i], x[i]); }
+        s.line_ms = typical_line_ms(s);
+        View v = at(s, 2000);                             // the intro: 12 s to wait
+        CHECK(!v.show && v.wait_ms == 10000 && v.next[0] == '\0');
+        v = at(s, 12500);
+        CHECK(v.wait_ms == 0 && std::strcmp(v.next, "b") == 0);
+        v = at(s, 18500);                                 // "c" ends at 19 s, 26 s before "d"
+        CHECK(v.next[0] == '\0' && v.wait_ms == 0);       // no preview over a long gap
+        v = at(s, 30000);
+        CHECK(v.wait_ms == 15000 && !v.show);
+        CHECK(at(s, 19000).wait_ms == 26000 && at(s, 19000).show);   // held, and counting
+        v = at(s, 45000);
+        CHECK(v.wait_ms == 0 && std::strcmp(v.next, "e") == 0);
+        CHECK(at(s, 48000).next[0] == '\0');              // the last line: nothing after
+        const uint32_t t2[] = {3000, 8000};               // a short intro: no countdown
+        s.n = 2;
+        s.t_ms[0] = t2[0]; s.t_ms[1] = t2[1];
+        CHECK(at(s, 1000).wait_ms == 0);
     }
 
     CASE("a line out of order, or another track's, drops the sheet until the next R");

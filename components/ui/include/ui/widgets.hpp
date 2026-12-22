@@ -605,7 +605,12 @@ public:
     // MEDIA's lyric mode (2.35): while any line is set the cover goes
     // blurred and dark, and the lines are drawn over it, `prev1` at the top,
     // `cur` lowest and brightest, so the lyric scrolls up as lines arrive.
-    void set_lyrics(const char* cur, const char* prev0, const char* prev1);
+    // `next` (2.38.2): the line sung after `cur`, dim under it; never
+    // blurs the cover by itself.
+    void set_lyrics(const char* cur, const char* prev0, const char* prev1, const char* next = "");
+    // Seconds to the next line sung in a long silence (2.38.2): a small
+    // box at the bottom of the tile, a note and M:SS, blurred or not. 0: none.
+    void set_wait(uint32_t wait_ms);
     // render's copy of the phone's newest cover; null: always blank.
     void set_source(const core::media::cover::Copy* src) { src_ = src; }
     void render(Canvas& c) override;
@@ -613,9 +618,11 @@ public:
 private:
     bool received() const;
     bool lyrics() const { return !lyr_[0].empty() || !lyr_[1].empty() || !lyr_[2].empty(); }
-    void draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side);
+    void draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side, int16_t bottom);
+    void draw_wait(Canvas& c, int16_t x, int16_t y, int16_t side);
 
-    TextBuf<60>              lyr_[3];   // cur, prev0, prev1
+    TextBuf<60>              lyr_[4];   // cur, prev0, prev1, next
+    uint32_t                 wait_s_ = 0;
     TextBuf<60>              album_;
     bool                      valid_ = false;
     uint32_t                  key_   = 0;
@@ -626,21 +633,23 @@ private:
 
 // A thin bar of how far into the track: MEDIA's, under the cover (2.35).
 // Since 2.38 the play state on its left (a triangle playing, two bars
-// paused, as MediaProgress) and the track's length on its right. Repaints
-// only when the filled width moves a pixel, the state or the length changes.
+// paused, as MediaProgress); on its right the time left, "-M:SS" (2.38.2;
+// the track's length in 2.38). Repaints only when the filled width moves a
+// pixel, the state or the time left changes.
 class MediaBar : public Widget {
 public:
     // `state` is the §11.1 `S`: 0 stop, 1 play, 2 pause.
     void set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid, uint8_t state = 1);
     void render(Canvas& c) override;
     static constexpr int16_t kIconW = 14;   // the icon and its gap
-    static constexpr int16_t kTimeW = 34;   // "99:59" at scale 1 and its gap
+    static constexpr int16_t kTimeW = 40;   // "-99:59" at scale 1 and its gap
 
 private:
     int16_t  fill_px_ = -1;   // -1: no track to show
     bool     valid_ = false;
     uint8_t  state_ = 0;
-    uint32_t dur_s_ = 0;      // the length shown, whole seconds; 0 unknown
+    uint32_t left_s_ = 0;     // the time left shown, whole seconds
+    bool     timed_ = false;  // the track's length is known
 };
 
 // The one widget allowed to draw over whatever screen is up. A tyre losing

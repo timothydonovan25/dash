@@ -84,6 +84,7 @@ bool Filer::line(const uint8_t* data, size_t len) {
 
 void Filer::publish() {
     Sheet& b = s_.buf[filling_];
+    b.line_ms = typical_line_ms(b);
     b.key = key_;
     s_.shown.publish(Shown{key_, filling_});
     filling_ ^= 1u;
@@ -105,7 +106,23 @@ bool take(const Store& s, Copy& out) {
     return true;
 }
 
-View at(const Sheet& s, uint32_t played_ms, uint32_t show_ms) {
+uint32_t typical_line_ms(const Sheet& s) {
+    uint32_t gap[kMaxLines];
+    int k = 0;
+    for (int i = 0; i + 1 < s.n; ++i) {
+        if (s.text[i][0] == '\0' || s.t_ms[i + 1] <= s.t_ms[i]) continue;
+        // Insertion sort: at most 160, once per sheet.
+        const uint32_t g = s.t_ms[i + 1] - s.t_ms[i];
+        int j = k++;
+        while (j > 0 && gap[j - 1] > g) { gap[j] = gap[j - 1]; --j; }
+        gap[j] = g;
+    }
+    if (k < 3) return kLineDefaultMs;
+    const uint32_t m = gap[k / 2];
+    return m < kLineMinMs ? kLineMinMs : m > kLineMaxMs ? kLineMaxMs : m;
+}
+
+View at(const Sheet& s, uint32_t played_ms, uint32_t hold_ms) {
     View v;
     int lo = 0, hi = static_cast<int>(s.n) - 1, idx = -1;
     while (lo <= hi) {   // the last line begun by now
@@ -113,15 +130,37 @@ View at(const Sheet& s, uint32_t played_ms, uint32_t show_ms) {
         if (s.t_ms[mid] <= played_ms) { idx = mid; lo = mid + 1; }
         else hi = mid - 1;
     }
-    if (idx < 0) return v;
-    v.cur = s.text[idx];
+    int sung = idx;   // the last line with words: a blank one is a gap
+    while (sung >= 0 && s.text[sung][0] == '\0') --sung;
+    int nxt = idx + 1;   // the next line with words
+    while (nxt < s.n && s.text[nxt][0] == '\0') ++nxt;
+    if (sung < 0) {   // the intro
+        if (nxt < s.n && s.t_ms[nxt] >= kGapMs) v.wait_ms = s.t_ms[nxt] - played_ms;
+        return v;
+    }
+    uint32_t end;
+    if (sung != idx) {
+        end = s.t_ms[sung + 1];   // the gap marker after it: singing stopped
+    } else {
+        const uint32_t line = s.line_ms ? s.line_ms : kLineDefaultMs;
+        const uint32_t to_next = idx + 1 < s.n ? s.t_ms[idx + 1] - s.t_ms[idx] : line;
+        end = s.t_ms[idx] + (to_next < line ? to_next : line);
+    }
+    v.cur = s.text[sung];
     int found = 0;
-    for (int i = idx - 1; i >= 0 && found < 2; --i) {
-        if (s.text[i][0] == '\0') continue;   // a gap is shown blank, never kept
+    for (int i = sung - 1; i >= 0 && found < 2; --i) {
+        if (s.text[i][0] == '\0') continue;
         (found == 0 ? v.prev0 : v.prev1) = s.text[i];
         ++found;
     }
-    v.show = (v.cur[0] != '\0' || v.prev0[0] != '\0') && played_ms - s.t_ms[idx] < show_ms;
+    v.show = played_ms < end + hold_ms;
+    if (nxt < s.n) {
+        if (s.t_ms[nxt] - end >= kGapMs) {
+            if (played_ms >= end) v.wait_ms = s.t_ms[nxt] - played_ms;
+        } else {
+            v.next = s.text[nxt];
+        }
+    }
     return v;
 }
 

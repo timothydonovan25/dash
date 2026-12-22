@@ -1659,14 +1659,21 @@ void AlbumArt::set(const char* album, bool valid, bool waiting) {
     if (assign_t(load_px_, px)) touch();
 }
 
-void AlbumArt::set_lyrics(const char* cur, const char* prev0, const char* prev1) {
+void AlbumArt::set_lyrics(const char* cur, const char* prev0, const char* prev1, const char* next) {
     bool changed = lyr_[0].set(cur ? cur : "");
     changed = lyr_[1].set(prev0 ? prev0 : "") || changed;
     changed = lyr_[2].set(prev1 ? prev1 : "") || changed;
+    changed = lyr_[3].set(next ? next : "") || changed;
     if (changed) touch();
 }
 
+void AlbumArt::set_wait(uint32_t wait_ms) {
+    if (assign_t(wait_s_, (wait_ms + 999u) / 1000u)) touch();
+}
+
 namespace {
+void fmt_mmss(char* buf, size_t n, uint32_t ms);   // below, with MediaProgress
+constexpr int16_t kWaitH = 24;                      // AlbumArt's countdown box
 // RGB565 a..b at t/256, per channel.
 uint16_t lerp565(uint16_t a, uint16_t b, int t) {
     const int r = (a >> 11) + (((b >> 11) - (a >> 11)) * t >> 8);
@@ -1718,10 +1725,30 @@ void AlbumArt::render(Canvas& c) {
                          static_cast<int16_t>(bar.h - 2)}, color::kGrid);
         if (load_px_ > 0) c.fill_rect(Rect{bar.x, bar.y, load_px_, bar.h}, color::kAccent);
     }
-    if (lyr) draw_lyrics(c, x, y, side);
+    int16_t bottom = static_cast<int16_t>(y + side - 4);
+    if (wait_s_ > 0) {
+        draw_wait(c, x, y, side);
+        bottom = static_cast<int16_t>(bottom - kWaitH - 6);
+    }
+    if (lyr) draw_lyrics(c, x, y, side, bottom);
 }
 
-void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
+void AlbumArt::draw_wait(Canvas& c, int16_t x, int16_t y, int16_t side) {
+    char t[8];
+    fmt_mmss(t, sizeof t, wait_s_ * 1000u);
+    const icon::Bitmap& ic = icon::kAlbum;
+    const int16_t tw = static_cast<int16_t>(std::strlen(t) * font_5x7().advance * 2 - 2);
+    const int16_t w = static_cast<int16_t>(8 + ic.w + 6 + tw + 8);
+    const Rect box{static_cast<int16_t>(x + (side - w) / 2),
+                   static_cast<int16_t>(y + side - 8 - kWaitH), w, kWaitH};
+    c.fill_round_rect(box, 6, color::kBg);
+    c.draw_bitmap(static_cast<int16_t>(box.x + 8), static_cast<int16_t>(box.y + (kWaitH - ic.h) / 2),
+                  ic.bits, ic.w, ic.h, color::kText);
+    c.draw_text(static_cast<int16_t>(box.x + 8 + ic.w + 6), static_cast<int16_t>(box.y + (kWaitH - 14) / 2),
+                t, color::kText, 2, Align::Left);
+}
+
+void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side, int16_t bottom) {
     constexpr uint8_t kScale = 2;
     constexpr int16_t kLineH = MediaRow::kWrapLineH * kScale;
     // A 59-byte line wraps to five at most in MEDIA's 208 px; never cut.
@@ -1730,37 +1757,41 @@ void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
     const size_t n = static_cast<size_t>(((side - 16) / kScale + (f.advance - f.width)) / f.advance);
     if (n == 0) return;
 
-    const ClipGuard clip(c, Rect{x, y, side, side});
-    c.set_smooth_small(true);
-    // The current line's top a little below the middle; the older ones
-    // stacked upward from it, a gap between each.
-    int16_t top = static_cast<int16_t>(y + side * 11 / 20);
-    for (int i = 0; i < 3; ++i) {
+    static char lines[4][kMaxLines][sizeof lyr_[0].s];   // render's task only; 2 kB off the stack
+    int rows[4] = {};
+    for (int i = 0; i < 4; ++i) {
         const char* t = lyr_[i].s;
         size_t len = std::strlen(t);
-        char lines[kMaxLines][sizeof lyr_[0].s];
-        int k = 0;
-        while (len > 0 && k < kMaxLines) {
+        while (len > 0 && rows[i] < kMaxLines) {
             const size_t cut = wrap_at(t, len, n);
-            std::memcpy(lines[k], t, cut);
-            lines[k][cut] = '\0';
-            ++k;
+            std::memcpy(lines[i][rows[i]], t, cut);
+            lines[i][rows[i]][cut] = '\0';
+            ++rows[i];
             t += cut;
             len -= cut;
             while (*t == ' ') { ++t; --len; }
         }
-        if (i == 0) {
-            // The current line whole on the cover, however many rows it takes.
-            const int16_t last = static_cast<int16_t>(y + side - 4 - k * kLineH);
-            if (top > last) top = last;
-        } else {
-            top = static_cast<int16_t>(top - k * kLineH - 6);
-        }
-        const Color col = i == 0 ? color::kText : theme::secondary;
-        for (int j = 0; j < k; ++j) {
+    }
+
+    const ClipGuard clip(c, Rect{x, y, side, side});
+    c.set_smooth_small(true);
+    auto draw = [&](int i, int16_t top, Color col) {
+        for (int j = 0; j < rows[i]; ++j)
             c.draw_text(static_cast<int16_t>(x + side / 2), static_cast<int16_t>(top + j * kLineH),
-                        lines[j], col, kScale, Align::Center);
-        }
+                        lines[i][j], col, kScale, Align::Center);
+    };
+    // The current line's top a little below the middle, the next one under
+    // it, both whole above `bottom`; the older ones stacked upward, a gap
+    // between each.
+    int16_t top = static_cast<int16_t>(y + side * 11 / 20);
+    const int16_t below = static_cast<int16_t>(rows[3] ? 6 + rows[3] * kLineH : 0);
+    const int16_t last = static_cast<int16_t>(bottom - rows[0] * kLineH - below);
+    if (top > last) top = last;
+    draw(0, top, color::kText);
+    if (rows[3]) draw(3, static_cast<int16_t>(top + rows[0] * kLineH + 6), color::kDim);
+    for (int i = 1; i < 3; ++i) {
+        top = static_cast<int16_t>(top - rows[i] * kLineH - 6);
+        draw(i, top, theme::secondary);
     }
     c.set_smooth_small(false);
 }
@@ -1768,7 +1799,6 @@ void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
 // --- MediaBar --------------------------------------------------------------
 
 namespace {
-void fmt_mmss(char* buf, size_t n, uint32_t ms);   // below, with MediaProgress
 constexpr int16_t kBarH = 6;
 }  // namespace
 
@@ -1782,7 +1812,9 @@ void MediaBar::set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid, uint8_
     bool changed = assign_t(fill_px_, px);
     changed = assign_t(valid_, valid) || changed;
     changed = assign_t(state_, state) || changed;
-    changed = assign_t(dur_s_, valid ? duration_ms / 1000u : 0u) || changed;
+    const uint32_t e = elapsed_ms < duration_ms ? elapsed_ms : duration_ms;
+    changed = assign_t(timed_, valid && duration_ms > 0) || changed;
+    changed = assign_t(left_s_, timed_ ? (duration_ms - e + 999u) / 1000u : 0u) || changed;
     if (changed) touch();
 }
 
@@ -1801,9 +1833,10 @@ void MediaBar::render(Canvas& c) {
         c.fill_rect(Rect{bounds.x, iy, 3, ih}, color::kText);
         c.fill_rect(Rect{static_cast<int16_t>(bounds.x + 5), iy, 3, ih}, color::kText);
     }
-    if (dur_s_ > 0) {
+    if (timed_) {
         char t[8];
-        fmt_mmss(t, sizeof t, dur_s_ * 1000u);
+        t[0] = '-';
+        fmt_mmss(t + 1, sizeof t - 1, left_s_ * 1000u);
         c.draw_text(bounds.right(), static_cast<int16_t>(cy - 3), t, color::kDim, 1, Align::Right);
     }
     if (fill_px_ < 0) return;

@@ -394,15 +394,24 @@ lyrics once (Feed `R`/`E`, `docs/ble-protocol.md` §5.2), filed on the NimBLE
 host task into a two-buffer PSRAM store (`core/media/lyrics.hpp`, Filer)
 and copied by render when a new one is whole (`lyrics::take`). MEDIA picks
 the line due from the song position it already keeps (`elapsed_ms`), with
-`lyrics::at`: the same three lines and 15 s rule as above, but a pause holds
-the line and a seek or a skip moves it at once instead of showing what the
-phone last streamed. Shown only under the title and album the sheet was
+`lyrics::at`: the same three lines as above, but a pause holds the line and
+a seek or a skip moves it at once instead of showing what the phone last
+streamed. Since 2.38.1 the last line sung stays up through a gap and goes
+5 s after it ends (`kHoldMs`), not 15 s after it began. A .lrc times only
+line starts: a line ends at the blank timed line after it (942 of the
+rider's 1130 files mark gaps so), else one typical line after it starts —
+the sheet's median start-to-start time, 1.5–8 s (`typical_line_ms`).
+Since 2.38.2 the line sung next shows dim under the current one, and a
+silence of 10 s or more (`kGapMs`, the intro too) shows a box at the bottom
+of the cover, a note and the time to the next line sung (`View::wait_ms`,
+`AlbumArt::set_wait`); no preview across such a gap. Shown only under the title and album the sheet was
 keyed on (`lyrics::key`); without one (an older phone) MEDIA uses `Y`. A
 track with no lyrics gets an empty sheet. Sent by backpack's `LyricSheet`.
 
 **MEDIA's progress bar (2.38).** Left of the bar the play state (a triangle
 playing, two bars paused or stopped, as SPEED's ring), right of it the
-track's length (`M:SS`, dim; none while unknown). `ui::MediaBar`.
+track's time left (`-M:SS`, dim, since 2.38.2; the length in 2.38.0;
+none while the length is unknown). `ui::MediaBar`.
 
 **Album covers (2.32).** The art is the cover the phone sends over BLE's
 Cover characteristic (radio §11.1.2): 208×208 raw RGB565 since 2.37.2 (was
