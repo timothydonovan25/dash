@@ -42,6 +42,7 @@
 #include "core/delta/delta.hpp"
 #include "core/hr/hr.hpp"
 #include "core/media/cover.hpp"
+#include "core/media/lyrics.hpp"
 #include "core/flash/flash.hpp"
 #include "services/track_store.hpp"
 #include "services/route_store.hpp"
@@ -95,6 +96,9 @@ struct Deps {
     // assembles into, and render's own copy of the newest, which it alone writes.
     core::media::cover::Store* cover_store = nullptr;
     core::media::cover::Copy*  cover_copy  = nullptr;
+    // The phone's lyric sheets (2.38): filed by the NimBLE host task, copied by render.
+    core::media::lyrics::Store* lyrics_store = nullptr;
+    core::media::lyrics::Copy*  lyrics_copy  = nullptr;
 
     // The blackbox. Producers push and never wait; `logger` drains it to the
     // card. 512 records at 50 Hz is ten seconds of slack, which is longer

@@ -24,6 +24,7 @@ idf_component_register(
          "src/sun.cpp"
          "src/alert.cpp"
          "src/media.cpp"
+         "src/lyrics.cpp"
          "src/phone.cpp"
          "src/apple.cpp"
          "src/pairing.cpp"

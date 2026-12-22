@@ -12,6 +12,7 @@
 #include "core/units/units.hpp"
 #include "ui/widget.hpp"
 #include "core/media/cover.hpp"
+#include "core/media/lyrics.hpp"
 #include "core/state/vehicle.hpp"
 
 namespace ui {
@@ -624,14 +625,22 @@ private:
 };
 
 // A thin bar of how far into the track: MEDIA's, under the cover (2.35).
-// Repaints only when the filled width moves a pixel.
+// Since 2.38 the play state on its left (a triangle playing, two bars
+// paused, as MediaProgress) and the track's length on its right. Repaints
+// only when the filled width moves a pixel, the state or the length changes.
 class MediaBar : public Widget {
 public:
-    void set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid);
+    // `state` is the §11.1 `S`: 0 stop, 1 play, 2 pause.
+    void set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid, uint8_t state = 1);
     void render(Canvas& c) override;
+    static constexpr int16_t kIconW = 14;   // the icon and its gap
+    static constexpr int16_t kTimeW = 34;   // "99:59" at scale 1 and its gap
 
 private:
-    int16_t fill_px_ = -1;   // -1: nothing to show
+    int16_t  fill_px_ = -1;   // -1: no track to show
+    bool     valid_ = false;
+    uint8_t  state_ = 0;
+    uint32_t dur_s_ = 0;      // the length shown, whole seconds; 0 unknown
 };
 
 // The one widget allowed to draw over whatever screen is up. A tyre losing

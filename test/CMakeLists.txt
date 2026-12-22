@@ -39,6 +39,7 @@ add_library(core STATIC
     ${CORE}/src/sun.cpp
     ${CORE}/src/alert.cpp
     ${CORE}/src/media.cpp
+    ${CORE}/src/lyrics.cpp
     ${CORE}/src/phone.cpp
     ${CORE}/src/apple.cpp
     ${CORE}/src/pairing.cpp
@@ -104,7 +105,7 @@ add_library(hal STATIC ${HAL}/src/status.cpp)
 target_include_directories(hal PUBLIC ${HAL}/include)
 
 foreach(t nav shift geo published lap state units trip config health
-          attitude jump nmea input tach log detail delta gear gearcal c6 power media cover phone apple pairing ota sweep wifi sun alert battery slip waypoint flash wire ui shadow fixtime sectors track session perf stunt hr crash ecu qr tpms fuel telltale link
+          attitude jump nmea input tach log detail delta gear gearcal c6 power media cover lyrics phone apple pairing ota sweep wifi sun alert battery slip waypoint flash wire ui shadow fixtime sectors track session perf stunt hr crash ecu qr tpms fuel telltale link
           route_follow route_navigator route_dest route_pace layout)
     add_executable(test_${t} test_${t}.cpp)
     target_link_libraries(test_${t} PRIVATE core)

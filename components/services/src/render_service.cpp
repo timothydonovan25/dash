@@ -207,6 +207,7 @@ void render_task(void* arg) {
     app.bind_settings(d.settings);
     app.set_hr_history(d.hr_history);
     app.set_cover(d.cover_copy);
+    app.set_lyrics(d.lyrics_copy);
 
     TraceSource trip_src(d.trip_trace);
     TraceSource lap_src(d.lap_trace);
@@ -387,6 +388,8 @@ void render_task(void* arg) {
             core::media::cover::take(*d.cover_store, core::media::cover::key(frame.media.album),
                                      *d.cover_copy);
         }
+        // The newest lyric sheet: one 10 kB copy, only when another is filed.
+        if (d.lyrics_store && d.lyrics_copy) core::media::lyrics::take(*d.lyrics_store, *d.lyrics_copy);
         app.update(frame);
 
         hal::Status blit_status = hal::Status::Ok;

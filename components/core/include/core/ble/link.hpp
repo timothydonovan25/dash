@@ -83,6 +83,8 @@ private:
 // covers (§5.1), and is sent only when the dash's JPEG decoder started.
 inline constexpr uint8_t kProtocolVersion = 2;
 inline constexpr uint8_t kProtocolJpeg = 3;
+// 4 (2.38): 3, and the track's whole lyric sheet (core/media/lyrics.hpp).
+inline constexpr uint8_t kProtocolLyrics = 4;
 size_t version_line(char* out, size_t cap, uint8_t version = kProtocolVersion);
 
 // --- album covers, pulled ---------------------------------------------------

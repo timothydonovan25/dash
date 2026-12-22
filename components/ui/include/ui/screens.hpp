@@ -113,6 +113,7 @@ public:
     bool handle(const core::nav::InputEvent& e) override;
     WidgetList widgets() override;
     void set_cover(const core::media::cover::Copy* c) { art_.set_source(c); }
+    void set_lyrics(const core::media::lyrics::Copy* l) { lyrics_ = l; }
 
 private:
     BigNumber     speed_;
@@ -124,6 +125,7 @@ private:
     MediaRow      artist_;
     MediaBar      bar_;
     Widget*       list_[8] = {};
+    const core::media::lyrics::Copy* lyrics_ = nullptr;
 };
 
 // Speed and the time, and nothing else. For a long road section where the

@@ -498,7 +498,8 @@ constexpr Rect kMediaAlbum  { 12, 226, 216,  22};
 constexpr Rect kMediaArtist { 12, 256, 216,  22};
 // The phone's 208 px cover, drawn 1:1, centred where the 210 px box was.
 constexpr Rect kMediaArt    {253,  41, 208, 208};
-constexpr Rect kMediaBar    {253, 260, 208,   6};
+// The play state, the bar, the track's length (2.38).
+constexpr Rect kMediaBar    {253, 256, 208,  12};
 // How far the song plays past the last lyric line before the lyrics go and
 // the cover is sharp again, until the next line. Song time, so a pause
 // keeps them up.
@@ -537,15 +538,26 @@ void MediaScreen::update(const Frame& f) {
     const bool playing = f.media.updated_ms != 0;
     art_.set(f.media.album, playing, f.media.cover_wait);
     const uint32_t played = media_elapsed_ms(f.media, f.t_ms);
-    // Before the line's own place (a seek back) still counts as fresh.
-    const bool fresh = (f.media.lyric[0] != '\0' || f.media.lyric_prev[0][0] != '\0') &&
-                       (played < f.media.lyric_pos_ms || played - f.media.lyric_pos_ms < kLyricShowMs);
-    if (playing && fresh) art_.set_lyrics(f.media.lyric, f.media.lyric_prev[0], f.media.lyric_prev[1]);
-    else art_.set_lyrics("", "", "");
+    namespace ly = core::media::lyrics;
+    const uint32_t sheet_key = ly::key(f.media.title, f.media.album);
+    if (lyrics_ && sheet_key != 0 && lyrics_->sheet.key == sheet_key) {
+        // The track's whole sheet (2.38): the line due at the song's own
+        // position, so a pause holds it and a seek moves it.
+        const ly::View v = ly::at(lyrics_->sheet, played, kLyricShowMs);
+        if (playing && v.show) art_.set_lyrics(v.cur, v.prev0, v.prev1);
+        else art_.set_lyrics("", "", "");
+    } else {
+        // An older phone: the one line it streams (`Y`). Before the line's
+        // own place (a seek back) still counts as fresh.
+        const bool fresh = (f.media.lyric[0] != '\0' || f.media.lyric_prev[0][0] != '\0') &&
+                           (played < f.media.lyric_pos_ms || played - f.media.lyric_pos_ms < kLyricShowMs);
+        if (playing && fresh) art_.set_lyrics(f.media.lyric, f.media.lyric_prev[0], f.media.lyric_prev[1]);
+        else art_.set_lyrics("", "", "");
+    }
     song_.set(f.media.title, playing, f.t_ms);
     album_.set(f.media.album, playing, f.t_ms);
     artist_.set(f.media.artist, playing, f.t_ms);
-    bar_.set(media_elapsed_ms(f.media, f.t_ms), f.media.duration_ms, playing);
+    bar_.set(media_elapsed_ms(f.media, f.t_ms), f.media.duration_ms, playing, f.media.state);
 }
 
 bool MediaScreen::handle(const core::nav::InputEvent& e) {

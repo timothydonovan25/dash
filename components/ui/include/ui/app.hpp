@@ -154,6 +154,8 @@ public:
     void set_hr_history(core::hr::History* h) { hr_history_ = h; }
     // render's copy of the phone's album cover, kept current by render.
     void set_cover(const core::media::cover::Copy* c) { cover_ = c; }
+    // render's copy of the phone's newest lyric sheet (2.38), kept current by render.
+    void set_lyrics(const core::media::lyrics::Copy* l) { lyrics_ = l; }
     void set_trip_source(const IPointSource* s);
     // The planned route, for the trip map (core::route); null for none.
     void set_route_source(const IPointSource* s) { route_src_ = s; }
@@ -235,6 +237,7 @@ private:
     // must stay within 1 kB of its screen slot.
     core::hr::History*      hr_history_ = nullptr;
     const core::media::cover::Copy* cover_ = nullptr;
+    const core::media::lyrics::Copy* lyrics_ = nullptr;
     core::config::Settings* settings_ = nullptr;
     // CONFIG's submenu and cursor, kept while the gear calibration page has
     // its place, and given back when CONFIG is built again.

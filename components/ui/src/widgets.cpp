@@ -1767,24 +1767,51 @@ void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
 
 // --- MediaBar --------------------------------------------------------------
 
-void MediaBar::set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid) {
+namespace {
+void fmt_mmss(char* buf, size_t n, uint32_t ms);   // below, with MediaProgress
+constexpr int16_t kBarH = 6;
+}  // namespace
+
+void MediaBar::set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid, uint8_t state) {
+    const int16_t track_w = static_cast<int16_t>(bounds.w - kIconW - kTimeW);
     int16_t px = -1;
-    if (valid && duration_ms > 0) {
+    if (valid && duration_ms > 0 && track_w > 0) {
         const uint64_t e = elapsed_ms < duration_ms ? elapsed_ms : duration_ms;
-        px = static_cast<int16_t>(e * static_cast<uint64_t>(bounds.w) / duration_ms);
+        px = static_cast<int16_t>(e * static_cast<uint64_t>(track_w) / duration_ms);
     }
-    if (assign_t(fill_px_, px)) touch();
+    bool changed = assign_t(fill_px_, px);
+    changed = assign_t(valid_, valid) || changed;
+    changed = assign_t(state_, state) || changed;
+    changed = assign_t(dur_s_, valid ? duration_ms / 1000u : 0u) || changed;
+    if (changed) touch();
 }
 
 void MediaBar::render(Canvas& c) {
     c.fill_rect(bounds, color::kBg);
-    if (fill_px_ < 0) return;
-    const Rect track{bounds.x, static_cast<int16_t>(bounds.y + 1), bounds.w,
-                     static_cast<int16_t>(bounds.h - 2)};
-    c.fill_rect(track, color::kGrid);
-    if (fill_px_ > 0) {
-        c.fill_rect(Rect{bounds.x, bounds.y, fill_px_, bounds.h}, color::kAccent);
+    if (!valid_) return;
+    const int16_t cy = static_cast<int16_t>(bounds.y + bounds.h / 2);
+    // The state, not a button: there is no touch. Play a triangle, else two bars.
+    const int16_t ih = static_cast<int16_t>(bounds.h < 10 ? bounds.h : 10);
+    const int16_t iy = static_cast<int16_t>(cy - ih / 2);
+    if (state_ == 1) {
+        c.fill_triangle(bounds.x, iy, bounds.x, static_cast<int16_t>(iy + ih - 1),
+                        static_cast<int16_t>(bounds.x + 8), static_cast<int16_t>(iy + (ih - 1) / 2),
+                        color::kText);
+    } else {
+        c.fill_rect(Rect{bounds.x, iy, 3, ih}, color::kText);
+        c.fill_rect(Rect{static_cast<int16_t>(bounds.x + 5), iy, 3, ih}, color::kText);
     }
+    if (dur_s_ > 0) {
+        char t[8];
+        fmt_mmss(t, sizeof t, dur_s_ * 1000u);
+        c.draw_text(bounds.right(), static_cast<int16_t>(cy - 3), t, color::kDim, 1, Align::Right);
+    }
+    if (fill_px_ < 0) return;
+    const int16_t tx = static_cast<int16_t>(bounds.x + kIconW);
+    const int16_t tw = static_cast<int16_t>(bounds.w - kIconW - kTimeW);
+    const int16_t ty = static_cast<int16_t>(cy - kBarH / 2);
+    c.fill_rect(Rect{tx, static_cast<int16_t>(ty + 1), tw, static_cast<int16_t>(kBarH - 2)}, color::kGrid);
+    if (fill_px_ > 0) c.fill_rect(Rect{tx, ty, fill_px_, kBarH}, color::kAccent);
 }
 
 // --- MediaProgress --------------------------------------------------------

@@ -45,6 +45,7 @@
 #include "core/crash/crash.hpp"
 #include "core/media/feed.hpp"
 #include "core/media/cover.hpp"
+#include "core/media/lyrics.hpp"
 #include "core/ble/link.hpp"
 #include "core/phone/phone.hpp"
 #include "core/tpms/tpms.hpp"
@@ -247,6 +248,9 @@ struct Ctx {
     core::media::cover::Assembler* cover = nullptr;
     const core::media::cover::Store* cover_store = nullptr;   // for a read of the key
     const CoverJpeg* cover_jpeg = nullptr;                    // for the log
+    // The lyric sheet (§5.2), filed on the host task like a cover: a hundred
+    // `E` lines in a burst would swamp the queue. Host task only.
+    core::media::lyrics::Filer* lyrics = nullptr;
     uint8_t cover_chunk[256] = {};
     // Phone links up, counted on the host task by the phone's GAP callback
     // as they connect and drop. The `ble` task's own `conn` lags the host by
@@ -333,6 +337,8 @@ int feed_access(uint16_t conn, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
         return BLE_ATT_ERR_UNLIKELY;
     }
     e.len = static_cast<uint8_t>(len);
+    // A lyric sheet's line: filed here and never queued.
+    if (g_ctx.lyrics && g_ctx.lyrics->line(e.data, e.len)) return 0;
     if (tracing()) {
         ESP_LOGI(kTag, "trace feed %.*s (queue %u)", static_cast<int>(len),
                  reinterpret_cast<const char*>(e.data),
@@ -1995,6 +2001,10 @@ __attribute__((noinline)) void setup_cover(Deps& d) {
     g_ctx.cover = &cover;
     g_ctx.cover_store = d.cover_store;
     g_ctx.cover_jpeg = &jpeg;
+    if (d.lyrics_store) {
+        static core::media::lyrics::Filer lyrics(*d.lyrics_store);
+        g_ctx.lyrics = &lyrics;
+    }
 }
 
 void ble_task(void* arg) {
@@ -2435,10 +2445,12 @@ void ble_task(void* arg) {
                 cover_ask.reset();
                 if (link) {
                     char v[8];
-                    // 3 only when JPEG covers can be decoded (§5.1).
-                    const uint8_t ver = (g_ctx.cover && g_ctx.cover->jpeg())
-                                            ? core::ble::kProtocolJpeg
-                                            : core::ble::kProtocolVersion;
+                    // 3 and up only when JPEG covers can be decoded (§5.1);
+                    // 4 when lyric sheets are filed too (§5.2).
+                    const uint8_t ver = !(g_ctx.cover && g_ctx.cover->jpeg())
+                                            ? core::ble::kProtocolVersion
+                                        : g_ctx.lyrics ? core::ble::kProtocolLyrics
+                                                       : core::ble::kProtocolJpeg;
                     outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v, ver));
                 } else {
                     outbox.clear();

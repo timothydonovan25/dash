@@ -165,6 +165,7 @@ void App::build(ScreenId id) {
         case ScreenId::Media: {
             auto* t = make<MediaScreen>(slot_);
             t->set_cover(cover_);
+            t->set_lyrics(lyrics_);
             s = t;
             break;
         }

@@ -174,6 +174,32 @@ Then a picture that the decoder refuses still arrives.
 | JPEG, 208×208 (measured 2026-12-21) | about 10,000 | about 42 |
 | JPEG at the 16 KB limit | 16,384 | 68 |
 
+### 5.2 Lyric sheets (protocol 4, dash 2.38)
+
+A dash that says `V 4` also takes the track's whole timed lyrics, so it picks
+the line due from its own song position: a pause holds the line, a seek or
+skip moves it at the next `P`. Two Feed lines (`core/media/lyrics.hpp`):
+
+```
+R <key> <count>            a sheet of <count> lines follows; 0: this track has none
+E <key> <i> <ms> <text>    line i (0, 1, ... in order), at <ms> of song time
+```
+
+- `key`: 8 hex digits, FNV-1a 32 of the title, a 0x1F byte, then the album,
+  each exactly as `T` and `L` carry them (cut to 59 bytes, trimmed). The dash
+  shows a sheet only under the title and album it was keyed on.
+- `ms` decimal, the phone's lyric offset already applied; `text` a field as
+  any other (59 bytes at most), absent for an instrumental gap.
+- At most 160 lines; the phone cuts there.
+- Sent after the Feed lines and any cover, a line a write, like a cover's
+  chunks (backpack `LinkQueue`). A new track's sheet replaces one not yet
+  sent; each new link sends the current one again (the dash may have
+  restarted). A line out of order drops that sheet until the next `R`.
+- The dash files both lines on the NimBLE host task, never through `ble`'s
+  16-line queue, so a burst loses nothing.
+- Keep sending `Y`: a dash before 2.38 shows only that, and 2.38 falls back
+  to it for a track with no sheet.
+
 ## 6. Send only what changed
 
 Per link, the phone **must** remember the last value it sent for each of

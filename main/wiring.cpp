@@ -42,6 +42,8 @@ EXT_RAM_BSS_ATTR core::hr::History                                     g_hr_hist
 // The phone's album covers, 62 x 28.8 kB = 1.8 MB, and render's 28.8 kB copy.
 EXT_RAM_BSS_ATTR core::media::cover::Store                             g_cover_store;
 EXT_RAM_BSS_ATTR core::media::cover::Copy                              g_cover_copy;
+EXT_RAM_BSS_ATTR core::media::lyrics::Store                            g_lyrics_store;
+EXT_RAM_BSS_ATTR core::media::lyrics::Copy                             g_lyrics_copy;
 EXT_RAM_BSS_ATTR core::log::Ring<core::log::Record, 512>                 g_blackbox;
 // The detail log's rings (core/log/detail.hpp), ~230 kB together.
 EXT_RAM_BSS_ATTR core::log::ImuRing                                      g_imu_log;
@@ -178,6 +180,8 @@ services::Deps& build() {
     g_deps.hr_history = &g_hr_history;
     g_deps.cover_store = &g_cover_store;
     g_deps.cover_copy  = &g_cover_copy;
+    g_deps.lyrics_store = &g_lyrics_store;
+    g_deps.lyrics_copy  = &g_lyrics_copy;
     g_deps.blackbox   = &g_blackbox;
     g_deps.imu_log    = &g_imu_log;
     g_deps.tach_log   = &g_tach_log;

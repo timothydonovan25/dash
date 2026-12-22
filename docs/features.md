@@ -387,8 +387,22 @@ a pause keeps them up. Every `Y` is a new line, so a chorus line sung twice
 shows twice: the phone sends one each time the .lrc moves to a new line,
 same words or not (backpack `Feed.updateLyric`). The dash keeps those two itself
 (`Media::lyric_prev`, set by `apply_line`); a new song clears them. A blank
-`Y` (a gap in the song) shows blank and is not kept. Upcoming lines would
-need the phone to send them: it sends only the line playing.
+`Y` (a gap in the song) shows blank and is not kept.
+
+**Lyric sheets (2.38).** A protocol 4 phone sends the track's whole timed
+lyrics once (Feed `R`/`E`, `docs/ble-protocol.md` §5.2), filed on the NimBLE
+host task into a two-buffer PSRAM store (`core/media/lyrics.hpp`, Filer)
+and copied by render when a new one is whole (`lyrics::take`). MEDIA picks
+the line due from the song position it already keeps (`elapsed_ms`), with
+`lyrics::at`: the same three lines and 15 s rule as above, but a pause holds
+the line and a seek or a skip moves it at once instead of showing what the
+phone last streamed. Shown only under the title and album the sheet was
+keyed on (`lyrics::key`); without one (an older phone) MEDIA uses `Y`. A
+track with no lyrics gets an empty sheet. Sent by backpack's `LyricSheet`.
+
+**MEDIA's progress bar (2.38).** Left of the bar the play state (a triangle
+playing, two bars paused or stopped, as SPEED's ring), right of it the
+track's length (`M:SS`, dim; none while unknown). `ui::MediaBar`.
 
 **Album covers (2.32).** The art is the cover the phone sends over BLE's
 Cover characteristic (radio §11.1.2): 208×208 raw RGB565 since 2.37.2 (was

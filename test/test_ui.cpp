@@ -1275,8 +1275,11 @@ int main() {
         fx.app.update(f);
         s.wipe();
         fx.app.render(s.canvas, true);
-        CHECK(ink_in(252, 260, 300, 266));
-        CHECK(s.canvas.pixel(440, 263) != s.canvas.pixel(254, 263));   // filled left, not right
+        CHECK(ink_in(267, 259, 300, 265));                                 // the track
+        CHECK(s.canvas.pixel(280, 262) == color::kAccent);                 // a quarter filled
+        CHECK(s.canvas.pixel(400, 262) == color::kGrid);                   // the rest to go
+        CHECK(ink_in(253, 257, 262, 267));                                 // the pause icon
+        CHECK(ink_in(430, 258, 462, 266));                                 // the length, 3:45
 
         // The lyric is drawn over the (now dimmed) cover for 10 s after it
         // arrived, then the cover is sharp again.
@@ -1308,6 +1311,54 @@ int main() {
         s.wipe();
         fx.app.render(s.canvas, true);
         CHECK(differ(stale, tile()) == 0);     // sharp is sharp, line or not
+    }
+
+    CASE("MEDIA lyrics from the phone's sheet follow the song position, paused or not");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        namespace ly = core::media::lyrics;
+        static ly::Copy sheet;   // not on the stack
+        sheet = ly::Copy{};
+        sheet.sheet.key = ly::key("In the Forest", "Terra Incognita");
+        sheet.sheet.n = 2;
+        sheet.sheet.t_ms[0] = 10000;
+        std::strcpy(sheet.sheet.text[0], "Standing here, alive");
+        sheet.sheet.t_ms[1] = 20000;
+        std::strcpy(sheet.sheet.text[1], "Under the old trees");
+        fx.app.set_lyrics(&sheet);
+        go_to(fx.app, s.canvas, Mode::Cruise, 1);   // MEDIA
+
+        Frame f = busy_frame();
+        std::strcpy(f.media.title, "In the Forest");
+        std::strcpy(f.media.album, "Terra Incognita");
+        f.media.updated_ms = 90000;
+        f.media.duration_ms = 225000;
+        f.media.state = 2;                // paused: the position is the anchor
+        auto tile = [&] {
+            std::vector<Color> v;
+            for (int16_t y = 41; y < 249; ++y)
+                for (int16_t x = 253; x < 461; ++x) v.push_back(s.canvas.pixel(x, y));
+            return v;
+        };
+        auto shot = [&](uint32_t pos) {
+            f.media.position_ms = pos;
+            fx.app.update(f);
+            s.wipe();
+            fx.app.render(s.canvas, true);
+            return tile();
+        };
+        const auto before = shot(5000);   // before the first line: no lyrics
+        const auto first = shot(12000);
+        const auto second = shot(21000);
+        CHECK(first != before);
+        CHECK(second != first);
+        CHECK(shot(12000) == first);      // a seek back: the first line again
+        // Another track's sheet: not shown under this title, and the
+        // streamed `Y` (empty here) is what counts.
+        sheet.sheet.key ^= 1;
+        CHECK(shot(12000) == before);
     }
 
     CASE("the config screen posts every edit upward, and never writes Settings");
