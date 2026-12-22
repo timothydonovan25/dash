@@ -58,11 +58,14 @@ bool Filer::line(const uint8_t* data, size_t len) {
             ++dropped_;
             return true;
         }
+        uint32_t flags = 0;   // absent from a phone before 2.38.4
+        if (!num(p, end, flags, 10)) flags = 0;
         key_ = k;
         want_ = static_cast<uint16_t>(count < static_cast<uint32_t>(kMaxLines) ? count : kMaxLines);
         Sheet& b = s_.buf[filling_];
         b.key = 0;
         b.n = 0;
+        b.marked = (flags & 1u) != 0;
         if (want_ == 0) publish();   // a track with no lyrics: an empty sheet
         return true;
     }
@@ -154,6 +157,7 @@ View at(const Sheet& s, uint32_t played_ms, uint32_t hold_ms) {
         ++found;
     }
     v.show = played_ms < end + hold_ms;
+    if (s.marked && sung != idx) v.show = false;   // the file's own silence: clear at once
     if (nxt < s.n) {
         if (s.t_ms[nxt] - end >= kGapMs) {
             if (played_ms >= end) v.wait_ms = s.t_ms[nxt] - played_ms;

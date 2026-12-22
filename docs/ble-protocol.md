@@ -181,7 +181,8 @@ the line due from its own song position: a pause holds the line, a seek or
 skip moves it at the next `P`. Two Feed lines (`core/media/lyrics.hpp`):
 
 ```
-R <key> <count>            a sheet of <count> lines follows; 0: this track has none
+R <key> <count> [1]        a sheet of <count> lines follows; 0: this track has none;
+                           1: the .lrc marks its own silences (2.38.4)
 E <key> <i> <ms> <text>    line i (0, 1, ... in order), at <ms> of song time
 ```
 
@@ -191,6 +192,10 @@ E <key> <i> <ms> <text>    line i (0, 1, ... in order), at <ms> of song time
 - `ms` decimal, the phone's lyric offset already applied; `text` a field as
   any other (59 bytes at most), absent for an instrumental gap.
 - At most 160 lines; the phone cuts there.
+- Blank lines: with flag 1 they are the file's own, and the dash clears the
+  lyrics at one at once. Without it the phone estimated them (backpack
+  `LyricSheet.withGapMarkers`, only for a file with none), and the dash
+  holds the last line sung 5 s past one.
 - Sent after the Feed lines and any cover, a line a write, like a cover's
   chunks (backpack `LinkQueue`). A new track's sheet replaces one not yet
   sent; each new link sends the current one again (the dash may have
@@ -199,6 +204,20 @@ E <key> <i> <ms> <text>    line i (0, 1, ... in order), at <ms> of song time
   16-line queue, so a burst loses nothing.
 - Keep sending `Y`: a dash before 2.38 shows only that, and 2.38 falls back
   to it for a track with no sheet.
+
+### 5.3 Cover previews (protocol 5, dash 2.38.6)
+
+A dash that says `V 5` takes a preview of the cover first: the same picture
+at 16×16 as raw RGB565, 512 bytes, 3 writes. Its chunks have a JPEG chunk's
+header (§5.1) with bit 14 of `off` set as well (`0xC000 | byte offset`) and
+`len` 512. Raw, not JPEG: the P4's decoder timed out (0x107) on a 32 px
+JPEG from the phone, while a 208 px one decodes in 3 ms. The phone sends
+them straight before the full JPEG, as one cover (backpack
+`CoverSet.previewed`), only when the full one goes as JPEG.
+
+The dash gathers it apart from the cover into its own two-buffer slot, not
+the cache. MEDIA draws it scaled up to 208 px, the loading bar over it,
+until the full cover replaces it.
 
 ## 6. Send only what changed
 

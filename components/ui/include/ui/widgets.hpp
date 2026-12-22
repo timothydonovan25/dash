@@ -611,37 +611,51 @@ public:
     // Seconds to the next line sung in a long silence (2.38.2): a small
     // box at the bottom of the tile, a note and M:SS, blurred or not. 0: none.
     void set_wait(uint32_t wait_ms);
+    // A new song (2.38.3): `title` large and `artist` under it over the
+    // blurred cover, in place of the lyrics. "" for none.
+    void set_card(const char* title, const char* artist);
+    // The phone's volume just changed (2.38.3): a bar in the bottom box, in
+    // place of the countdown. -1 for none.
+    void set_volume(int16_t pct);
     // render's copy of the phone's newest cover; null: always blank.
     void set_source(const core::media::cover::Copy* src) { src_ = src; }
     void render(Canvas& c) override;
 
 private:
     bool received() const;
+    bool previewed() const;   // not here yet, but its preview is (2.38.6)
     bool lyrics() const { return !lyr_[0].empty() || !lyr_[1].empty() || !lyr_[2].empty(); }
-    void draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side, int16_t bottom);
+    // `px`: the blurred cover drawn 1:1, for the band behind the current line; null for none.
+    void draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side, int16_t bottom, const uint16_t* px);
     void draw_wait(Canvas& c, int16_t x, int16_t y, int16_t side);
+    void draw_volume(Canvas& c, int16_t x, int16_t y, int16_t side);
+    void draw_card(Canvas& c, int16_t x, int16_t y, int16_t side);
+    bool card() const { return !card_[0].empty(); }
 
     TextBuf<60>              lyr_[4];   // cur, prev0, prev1, next
     uint32_t                 wait_s_ = 0;
+    TextBuf<60>              card_[2];  // title, artist
+    int16_t                  vol_pct_ = -1;
     TextBuf<60>              album_;
     bool                      valid_ = false;
     uint32_t                  key_   = 0;
     uint32_t                  drawn_gen_ = 0;   // src_->gen last drawn
+    uint32_t                  drawn_pre_ = 0;   // src_->pre_gen last drawn
     int16_t                   load_px_ = -1;    // loading bar's fill; -1: no bar
     const core::media::cover::Copy* src_ = nullptr;
 };
 
 // A thin bar of how far into the track: MEDIA's, under the cover (2.35).
 // Since 2.38 the play state on its left (a triangle playing, two bars
-// paused, as MediaProgress); on its right the time left, "-M:SS" (2.38.2;
-// the track's length in 2.38). Repaints only when the filled width moves a
-// pixel, the state or the time left changes.
+// paused, as MediaProgress); on its right the time left, "-M:SS" (2.38.2),
+// with the track's length under it (2.38.5). Repaints only when the filled
+// width moves a pixel, the state or the time left changes.
 class MediaBar : public Widget {
 public:
     // `state` is the §11.1 `S`: 0 stop, 1 play, 2 pause.
     void set(uint32_t elapsed_ms, uint32_t duration_ms, bool valid, uint8_t state = 1);
     void render(Canvas& c) override;
-    static constexpr int16_t kIconW = 14;   // the icon and its gap
+    static constexpr int16_t kIconW = 18;   // the icon and its gap
     static constexpr int16_t kTimeW = 40;   // "-99:59" at scale 1 and its gap
 
 private:
@@ -650,6 +664,7 @@ private:
     uint8_t  state_ = 0;
     uint32_t left_s_ = 0;     // the time left shown, whole seconds
     bool     timed_ = false;  // the track's length is known
+    uint32_t dur_s_ = 0;      // the length shown under it, whole seconds
 };
 
 // The one widget allowed to draw over whatever screen is up. A tyre losing

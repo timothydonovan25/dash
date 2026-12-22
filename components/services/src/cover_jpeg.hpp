@@ -26,7 +26,7 @@ public:
     // What the Assembler needs; all null unless start() succeeded.
     core::media::cover::Jpeg jpeg();
 
-    bool decode(const uint8_t* jpg, size_t len, uint16_t* out) override;
+    bool decode(const uint8_t* jpg, size_t len, uint16_t* out, int side) override;
 
     // For the log: decode time of the last cover, and the order learnt.
     uint32_t last_us() const { return last_us_; }
@@ -39,6 +39,9 @@ private:
     size_t run(const uint8_t* jpg, size_t len, uint32_t side);
 
     jpeg_decoder_handle_t eng_ = nullptr;
+    // Why the last run() failed, for the log.
+    const char* fail_ = "";
+    uint32_t fail_w_ = 0, fail_h_ = 0, fail_err_ = 0, fail_got_ = 0;
     jpeg_decode_cfg_t cfg_{};
     uint8_t*  in_ = nullptr;
     size_t    in_cap_ = 0;

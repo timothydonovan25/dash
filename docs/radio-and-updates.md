@@ -82,6 +82,7 @@ S 1
 | `Q` | Q fix | `Q <unix_ms> <lat> <lon> <alt_m> <speed_mps> <course_deg> <acc_m>`: the phone's GPS, 1 Hz, only while asked (2.33) |
 | `H` | pHone | `H <battery_pct> <charging 0\|1> <signal 0..4>`: at each link and on a change (2.33) |
 | `W` | Wi-Fi | `W 1` asks for the hotspot (keeps it alive), `W 0` stops it (2.34) |
+| `O` | volume | `O <0..100>`: the phone's media volume, sent on a change and on connect; the dash shows a bar for 2 s after a change (2.38.3) |
 | `R` `E` | lyric sheet | `R <key> <count>`, then `E <key> <i> <ms> <text>` per line: the track's whole timed lyrics, to a protocol 4 dash (2.38) — `docs/ble-protocol.md` §5.2 |
 
 **The phone as clock and GPS (2.33, `core/phone`).** `ble` publishes `U`

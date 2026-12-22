@@ -478,6 +478,14 @@ struct Media {
     // from the album change, through the settle and the ask, until it comes
     // or the asks run out. MEDIA's loading bar shows from here (2.37.4).
     bool     cover_wait     = false;
+    // Dash clock when the title last changed (`T`), 0 never: MEDIA shows
+    // the new song large over the cover for a few seconds (2.38.3).
+    uint32_t title_at_ms    = 0;
+    // §11.1 tag `O` (2.38.3): the phone's media volume, 0..100; 0xFF unknown.
+    // `volume_at_ms` is when it last changed, 0 never: the first value heard
+    // is no change, so a link coming up shows no bar.
+    uint8_t  volume_pct     = 0xFF;
+    uint32_t volume_at_ms   = 0;
 };
 
 // §11's reserved "Ctrl" characteristic: what the rider last asked for, one

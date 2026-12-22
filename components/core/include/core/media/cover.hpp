@@ -31,6 +31,14 @@
 // JPEG that does not decode is dropped like a cover with a gap. With no
 // Decoder, JPEG chunks are refused and the dash advertises protocol 2.
 //
+// Previews (protocol 5, 2.38.6, docs/ble-protocol.md §5.3). Bits 15 and 14
+// of `off` both set mark a chunk of the same cover at kPreviewSide x
+// kPreviewSide, raw RGB565 (512 bytes, 3 writes), sent first so MEDIA shows
+// the album's colours long before the full picture. Same fields as a JPEG
+// chunk (`off` a byte offset, `len` 512). Raw, not JPEG: the P4's decoder
+// timed out on a 32 px file. Gathered straight into its own two-buffer
+// slot, not the cache.
+//
 // The wanted key (Assembler::want). Each Feed `L` line says which album the
 // dash is on, and the NimBLE host task tells the Assembler before the line
 // even reaches `ble`: Feed and Cover writes arrive on that one task in the
@@ -55,6 +63,10 @@ inline constexpr size_t kHeader = 6;
 inline constexpr size_t kJpegHeader = 8;
 inline constexpr uint16_t kJpegFlag = 0x8000;
 inline constexpr size_t kJpegMax = 16384;              // the phone's limit
+inline constexpr uint16_t kPreviewFlag = 0x4000;       // with kJpegFlag
+inline constexpr int    kPreviewSide = 16;
+inline constexpr size_t kPreviewPixels = static_cast<size_t>(kPreviewSide) * kPreviewSide;
+inline constexpr size_t kPreviewBytes = kPreviewPixels * 2;   // 512
 
 // FNV-1a over the album's bytes as `Media::album` holds them. 0 is "no
 // cover" and is what an empty album gets; a hash of 0 becomes 1.
@@ -87,18 +99,28 @@ struct Loading {
     uint16_t permille = 0;   // of the cover's bytes, in order so far
 };
 
+// Which preview buffer is whole, for which album (key 0: none yet).
+struct PreviewShown {
+    uint32_t key = 0;
+    uint8_t  buf = 0;
+};
+
 struct Store {
     uint16_t px[kSlots][kPixels];
     Published<Index> index;
     Published<Loading> loading;
+    // The preview (2.38.6): two pictures, one shown while the other fills.
+    uint16_t pre_px[2][kPreviewPixels];
+    Published<PreviewShown> preview;
 };
 
-// Turns one whole JPEG file into a kSide x kSide RGB565 picture (the same
-// little-endian pixels a raw cover carries). False if it cannot: wrong size,
-// a format the decoder refuses, a timeout.
+// Turns one whole JPEG file into a `side` x `side` RGB565 picture (the same
+// little-endian pixels a raw cover carries): kSide, or kPreviewSide for a
+// preview. False if it cannot: wrong size, a format the decoder refuses, a
+// timeout.
 class Decoder {
 public:
-    virtual bool decode(const uint8_t* jpg, size_t len, uint16_t* out) = 0;
+    virtual bool decode(const uint8_t* jpg, size_t len, uint16_t* out, int side) = 0;
 protected:
     ~Decoder() = default;
 };
@@ -130,8 +152,11 @@ public:
     // the decoder failed), since boot.
     uint32_t decoded() const { return decoded_; }
     uint32_t bad() const { return bad_; }
+    // Previews shown, since boot.
+    uint32_t previews() const { return previews_; }
 
 private:
+    bool add_preview(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n);
     bool add_chunk(const uint8_t* data, size_t len);
     bool add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n);
     void publish_loading();   // the cover in flight, only when it moved
@@ -152,6 +177,10 @@ private:
     uint32_t stale_ = 0;
     uint32_t decoded_ = 0;
     uint32_t bad_ = 0;
+    uint32_t pkey_ = 0;      // the preview being gathered; 0 none
+    size_t   pgot_ = 0;
+    uint8_t  pfill_ = 1;     // its buffer: never the shown one
+    uint32_t previews_ = 0;
 };
 
 // The reader's own copy: render's, drawn by ui::AlbumArt.
@@ -165,6 +194,10 @@ struct Copy {
     uint32_t want = 0;        // the album key last looked for
     uint32_t index_gen = 0;   // Store::index's generation at that look
     Loading  loading{};       // Store::loading, copied by every take()
+    // The newest preview (2.38.6), whatever album: AlbumArt checks the key.
+    uint16_t pre[kPreviewPixels];
+    uint32_t pre_key = 0;
+    uint32_t pre_gen = 0;     // Store::preview's generation copied
 };
 
 // Copies the cached cover for album key `want` into `out` if it is not the

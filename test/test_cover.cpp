@@ -38,6 +38,13 @@ std::vector<uint8_t> jchunk(uint32_t k, size_t off, const std::vector<uint8_t>& 
     return c;
 }
 
+// A preview chunk (2.38.6): a JPEG chunk with bit 14 set too.
+std::vector<uint8_t> pchunk(uint32_t k, size_t off, const std::vector<uint8_t>& file, size_t n) {
+    auto c = jchunk(k, off, file, n);
+    c[5] = uint8_t(c[5] | (kPreviewFlag >> 8));
+    return c;
+}
+
 // The whole file in 244-byte chunks; true if the last chunk completed a cover.
 bool send_jpeg(Assembler& a, uint32_t k, const std::vector<uint8_t>& file) {
     bool done = false;
@@ -55,12 +62,14 @@ struct FakeDecoder final : Decoder {
     int calls = 0;
     bool fail = false;
     size_t last_len = 0;
-    bool decode(const uint8_t* jpg, size_t len, uint16_t* out) override {
+    int last_side = 0;
+    bool decode(const uint8_t* jpg, size_t len, uint16_t* out, int side) override {
         ++calls;
         last_len = len;
+        last_side = side;
         if (fail || len < 3 || jpg[len - 1] != 0xD9) return false;
         const uint16_t v = uint16_t(jpg[0] | (jpg[1] << 8));
-        for (size_t i = 0; i < kPixels; ++i) out[i] = v;
+        for (size_t i = 0; i < size_t(side) * size_t(side); ++i) out[i] = v;
         return true;
     }
 };
@@ -406,5 +415,50 @@ int main() {
         CHECK(!b.add(past.data(), past.size()));
         CHECK(b.bad() == 2);
     }
+    CASE("preview: 16 px raw into its own slot, never the cache, then the full one");
+    {
+        auto stp = std::make_unique<Store>();
+        auto cpp = std::make_unique<Copy>();
+        Store& st = *stp;
+        Copy& cp = *cpp;
+        FakeDecoder dec;
+        std::vector<uint8_t> buf(kJpegMax);
+        Assembler b(st, Jpeg{&dec, buf.data(), buf.size()});
+        b.want(70);
+        std::vector<uint8_t> pf(kPreviewBytes);
+        for (size_t i = 0; i < pf.size(); i += 2) { pf[i] = 0x1F; pf[i + 1] = 0x00; }   // blue
+        auto c0 = pchunk(70, 0, pf, 244), c1 = pchunk(70, 244, pf, 244), c2 = pchunk(70, 488, pf, 24);
+        CHECK(!b.add(c0.data(), c0.size()) && !b.add(c1.data(), c1.size()));
+        CHECK(!b.add(c2.data(), c2.size()));          // whole, but not a cover in the cache
+        CHECK(dec.calls == 0 && b.previews() == 1);
+        CHECK(!holds(st.index.get(), 70));
+        CHECK(!take(st, 70, cp));                     // no cover yet...
+        CHECK(cp.pre_key == 70 && cp.pre[0] == 0x001F && cp.pre[kPreviewPixels - 1] == 0x001F);
+        CHECK(send_jpeg(b, 70, file_of(4000, 0xF800)));   // ...then the full one
+        CHECK(take(st, 70, cp) && cp.px[0] == 0xF800);
+
+        // A preview between a full JPEG's chunks leaves the full one whole.
+        b.want(71);
+        auto ff = file_of(1000, 0x07E0);
+        auto j0 = jchunk(71, 0, ff, 244);
+        CHECK(!b.add(j0.data(), j0.size()));
+        for (size_t off = 0; off < kPreviewBytes; off += 244) {
+            auto c = pchunk(71, off, pf, std::min<size_t>(244, kPreviewBytes - off));
+            b.add(c.data(), c.size());
+        }
+        CHECK(b.previews() == 2);
+        for (size_t off = 244; off < 1000; off += 244) {
+            auto c = jchunk(71, off, ff, std::min<size_t>(244, 1000 - off));
+            b.add(c.data(), c.size());
+        }
+        CHECK(holds(st.index.get(), 71));
+        // Another album's preview is dropped like its chunks; a wrong size too.
+        auto p1 = pchunk(99, 0, pf, 244);
+        CHECK(!b.add(p1.data(), p1.size()));
+        std::vector<uint8_t> small(100, 0);
+        auto p2 = pchunk(71, 0, small, 100);
+        CHECK(!b.add(p2.data(), p2.size()) && b.previews() == 2);
+    }
+
     return check::report("cover");
 }

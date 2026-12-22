@@ -396,8 +396,9 @@ int cover_access(uint16_t, uint16_t, ble_gatt_access_ctxt* ctxt, void*) {
     if (g_ctx.cover->add(g_ctx.cover_chunk, len)) {
         if (g_ctx.cover->decoded() != jpegs && g_ctx.cover_jpeg) {
             ESP_LOGI(kTag, "album cover received, JPEG decoded in %" PRIu32 " us (%" PRIu32
-                           " stale chunks, %" PRIu32 " bad JPEGs since boot)",
-                     g_ctx.cover_jpeg->last_us(), g_ctx.cover->stale(), g_ctx.cover->bad());
+                           " stale chunks, %" PRIu32 " bad JPEGs, %" PRIu32 " previews since boot)",
+                     g_ctx.cover_jpeg->last_us(), g_ctx.cover->stale(), g_ctx.cover->bad(),
+                     g_ctx.cover->previews());
         } else {
             ESP_LOGI(kTag, "album cover received, raw (%" PRIu32 " stale chunks dropped since boot)",
                      g_ctx.cover->stale());
@@ -2069,6 +2070,10 @@ void ble_task(void* arg) {
     static core::ble::Outbox outbox;
     static core::ble::CoverAsk cover_ask;
     bool link_was = false;
+    // A phone app restarted on a link that stayed up (Android keeps it)
+    // starts again with `T` and waits for the version: send it again on
+    // every `T` (2.38.4).
+    bool version_due = false;
     tpms.publish_initial();
 
     d.slots->media.publish(media);
@@ -2145,6 +2150,7 @@ void ble_task(void* arg) {
                         break;
                     }
                     if (const char tag = core::media::apply_line(media, e.data, e.len, now)) {
+                        if (tag == 'T') version_due = true;
                         diag.last_tag = tag;
                         media_dirty = diag_dirty = true;
                         d.health->report_ok(Dev::Phone, now);
@@ -2443,18 +2449,20 @@ void ble_task(void* arg) {
             if (link != link_was) {
                 link_was = link;
                 cover_ask.reset();
-                if (link) {
-                    char v[8];
-                    // 3 and up only when JPEG covers can be decoded (§5.1);
-                    // 4 when lyric sheets are filed too (§5.2).
-                    const uint8_t ver = !(g_ctx.cover && g_ctx.cover->jpeg())
-                                            ? core::ble::kProtocolVersion
-                                        : g_ctx.lyrics ? core::ble::kProtocolLyrics
-                                                       : core::ble::kProtocolJpeg;
-                    outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v, ver));
-                } else {
-                    outbox.clear();
-                }
+                version_due = link;
+                if (!link) outbox.clear();
+            }
+            if (link && version_due) {
+                version_due = false;
+                char v[8];
+                // 3 and up only when JPEG covers can be decoded (§5.1);
+                // 4 when lyric sheets are filed too (§5.2); 5 with previews,
+                // which the same JPEG decoder makes (§5.3).
+                const uint8_t ver = !(g_ctx.cover && g_ctx.cover->jpeg())
+                                        ? core::ble::kProtocolVersion
+                                    : g_ctx.lyrics ? core::ble::kProtocolPreview
+                                                   : core::ble::kProtocolJpeg;
+                outbox.push(core::ble::Prio::State, v, core::ble::version_line(v, sizeof v, ver));
             }
 
             // The cover the dash wants (docs/ble-protocol.md §5): cancelled

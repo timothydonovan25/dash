@@ -77,14 +77,21 @@ core::media::cover::Jpeg CoverJpeg::jpeg() {
 
 size_t CoverJpeg::run(const uint8_t* jpg, size_t len, uint32_t side) {
     jpeg_decode_picture_info_t info{};
+    fail_ = "header";
     if (jpeg_decoder_get_info(jpg, len, &info) != ESP_OK) return 0;
+    fail_w_ = info.width;
+    fail_h_ = info.height;
+    fail_ = "size";
     if (info.width != side || info.height != side) return 0;
     uint32_t got = 0;
-    if (jpeg_decoder_process(eng_, &cfg_, jpg, static_cast<uint32_t>(len),
-                             reinterpret_cast<uint8_t*>(out_), static_cast<uint32_t>(out_cap_),
-                             &got) != ESP_OK) {
-        return 0;
-    }
+    const esp_err_t e = jpeg_decoder_process(eng_, &cfg_, jpg, static_cast<uint32_t>(len),
+                                             reinterpret_cast<uint8_t*>(out_),
+                                             static_cast<uint32_t>(out_cap_), &got);
+    fail_err_ = e;
+    fail_got_ = got;
+    fail_ = "decode";
+    if (e != ESP_OK) return 0;
+    fail_ = "output short";
     // The stride. The IDF says the output is 16-aligned for 4:2:0 and
     // 4:2:2; for 4:4:4 and gray the MCU is 8, so a side that is a multiple of 8 comes out as is.
     // What was written decides where it can, the sampling where it cannot.
@@ -170,21 +177,24 @@ bool CoverJpeg::start() {
     return true;
 }
 
-bool CoverJpeg::decode(const uint8_t* jpg, size_t len, uint16_t* out) {
-    if (!ok_ || !jpg || !out) return false;
+bool CoverJpeg::decode(const uint8_t* jpg, size_t len, uint16_t* out, int side) {
+    if (!ok_ || !jpg || !out || side <= 0 || side > kSide) return false;
     const int64_t t0 = esp_timer_get_time();
-    const size_t stride = run(jpg, len, kSide);
+    const size_t stride = run(jpg, len, static_cast<uint32_t>(side));
     if (stride == 0) {
-        ESP_LOGW(kTag, "cover of %u bytes did not decode", static_cast<unsigned>(len));
+        ESP_LOGW(kTag, "cover of %u bytes did not decode: %s (%ux%u, err 0x%x, %u bytes out)",
+                 static_cast<unsigned>(len), fail_, static_cast<unsigned>(fail_w_),
+                 static_cast<unsigned>(fail_h_), static_cast<unsigned>(fail_err_),
+                 static_cast<unsigned>(fail_got_));
         return false;
     }
-    for (int y = 0; y < kSide; ++y) {
+    for (int y = 0; y < side; ++y) {
         const uint16_t* src = out_ + static_cast<size_t>(y) * stride;
-        uint16_t* dst = out + static_cast<size_t>(y) * kSide;
+        uint16_t* dst = out + static_cast<size_t>(y) * side;
         if (swap_bytes_) {
-            for (int x = 0; x < kSide; ++x) dst[x] = bswap(src[x]);
+            for (int x = 0; x < side; ++x) dst[x] = bswap(src[x]);
         } else {
-            std::memcpy(dst, src, size_t{kSide} * 2);
+            std::memcpy(dst, src, static_cast<size_t>(side) * 2);
         }
     }
     last_us_ = static_cast<uint32_t>(esp_timer_get_time() - t0);

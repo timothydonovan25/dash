@@ -498,12 +498,15 @@ constexpr Rect kMediaAlbum  { 12, 226, 216,  22};
 constexpr Rect kMediaArtist { 12, 256, 216,  22};
 // The phone's 208 px cover, drawn 1:1, centred where the 210 px box was.
 constexpr Rect kMediaArt    {253,  41, 208, 208};
-// The play state, the bar, the track's length (2.38).
-constexpr Rect kMediaBar    {253, 256, 208,  12};
+// The play state, the bar, the time left over the track's length (2.38.5).
+constexpr Rect kMediaBar    {253, 254, 208,  22};
 // How far the song plays past the last lyric line before the lyrics go and
 // the cover is sharp again, until the next line. Song time, so a pause
 // keeps them up.
 constexpr uint32_t kLyricShowMs = 15000;
+// A new song's card over the cover, and the volume bar after a change (2.38.3).
+constexpr uint32_t kCardMs   = 3000;
+constexpr uint32_t kVolumeMs = 2000;
 }  // namespace
 
 void MediaScreen::enter(Canvas&) {
@@ -557,6 +560,12 @@ void MediaScreen::update(const Frame& f) {
         else art_.set_lyrics("", "", "");
         art_.set_wait(0);
     }
+    const bool card = playing && f.media.title_at_ms != 0 && f.media.title[0] != '\0' &&
+                      f.t_ms - f.media.title_at_ms < kCardMs;
+    art_.set_card(card ? f.media.title : "", card ? f.media.artist : "");
+    const bool vol = playing && f.media.volume_at_ms != 0 && f.media.volume_pct <= 100 &&
+                     f.t_ms - f.media.volume_at_ms < kVolumeMs;
+    art_.set_volume(vol ? static_cast<int16_t>(f.media.volume_pct) : int16_t{-1});
     song_.set(f.media.title, playing, f.t_ms);
     album_.set(f.media.album, playing, f.t_ms);
     artist_.set(f.media.artist, playing, f.t_ms);

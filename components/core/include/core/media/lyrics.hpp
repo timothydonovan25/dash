@@ -52,6 +52,10 @@ struct Sheet {
     uint32_t key = 0;   // 0: none
     uint16_t n = 0;
     uint32_t line_ms = 0;   // its typical line, set when filed; 0 unknown
+    // The .lrc marks its own silences (`R`'s flag 1, 2.38.4): a blank line
+    // clears the lyrics at once. Otherwise its blanks are the phone's
+    // estimates, and the last line sung holds kHoldMs past them.
+    bool     marked = false;
     uint32_t t_ms[kMaxLines] = {};
     char     text[kMaxLines][kTextCap] = {};
 };
@@ -102,8 +106,8 @@ bool take(const Store& s, Copy& out);
 
 // What MEDIA shows at `played_ms` of the song: the last line sung and the
 // two before it (blank lines are gaps, never shown). `show` false before the
-// first line, and from `hold_ms` after the last line sung ended until the
-// next one starts: it ended at the blank line after it if there is one,
+// first line, at once on a blank line of a `marked` sheet, and from
+// `hold_ms` after the last line sung ended until the next one starts: it ended at the blank line after it if there is one,
 // else at its start plus the sheet's typical line (or the next start, if
 // sooner).
 // `next` is the line sung after `cur`, for a preview (2.38.2), "" in a long

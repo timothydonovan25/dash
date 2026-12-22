@@ -411,7 +411,31 @@ track with no lyrics gets an empty sheet. Sent by backpack's `LyricSheet`.
 **MEDIA's progress bar (2.38).** Left of the bar the play state (a triangle
 playing, two bars paused or stopped, as SPEED's ring), right of it the
 track's time left (`-M:SS`, dim, since 2.38.2; the length in 2.38.0;
-none while the length is unknown). `ui::MediaBar`.
+none while the length is unknown); since 2.38.5 the length under the time
+left, and the bar (10 px) and the icon (14 px) taller. `ui::MediaBar`.
+
+**Song card and volume bar (2.38.3).** For 3 s after the title changes
+(`Media::title_at_ms`) the cover blurs and shows the title large (scale 3,
+two rows) with the artist under it, in place of the lyrics. For 2 s after the
+phone's media volume changes (Feed `O`, `Media::volume_pct`/`volume_at_ms`)
+a box at the bottom of the cover shows VOL and a bar, in place of the gap
+countdown; the first value on a link is no change. `AlbumArt::set_card`,
+`set_volume`. Backpack also puts a blank timed line where a .lrc line ends
+well before the next (`LyricSheet.withGapMarkers`), so the 5 s hold and the
+countdown work for files with no silence markers.
+
+**Current lyric band; instant clear (2.38.4).** The rows behind the current
+line are redrawn from the blurred cover at half brightness (inset 6 px), so
+it stands out from the lines before and after. A sheet whose .lrc marks its
+own silences (`R` flag 1, `Sheet::marked`) clears the lyrics the moment a
+blank line is reached; the countdown still shows. Without the flag the last
+line holds 5 s as before.
+
+**Cover previews (2.38.6).** A protocol 5 phone sends the cover at 16 px,
+raw, ahead of the full one (`docs/ble-protocol.md` §5.3): 3 writes against
+about 42. MEDIA draws it scaled up (soft, the album's colours and
+shapes), with the loading bar over it, until the full cover arrives
+(`cover::Assembler::add_preview`, `Copy::pre`, `AlbumArt::previewed`).
 
 **Album covers (2.32).** The art is the cover the phone sends over BLE's
 Cover characteristic (radio §11.1.2): 208×208 raw RGB565 since 2.37.2 (was

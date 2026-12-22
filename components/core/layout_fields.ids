@@ -551,3 +551,6 @@
 548 trip.fuel_measuring
 549 trip.fuel_ecu_pct
 550 media.cover_wait
+551 media.title_at_ms
+552 media.volume_pct
+553 media.volume_at_ms

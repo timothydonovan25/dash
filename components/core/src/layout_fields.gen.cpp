@@ -588,6 +588,9 @@ const FieldDef kFields[] = {
     {548, "trip.fuel_measuring", "FUEL MEASURING", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.trip.fuel_measuring); }},
     {549, "trip.fuel_ecu_pct", "FUEL ECU", "%", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.trip.fuel_ecu_pct)); }},
     {550, "media.cover_wait", "COVER WAIT", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.media.cover_wait); }},
+    {551, "media.title_at_ms", "TITLE AT", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.title_at_ms)); }},
+    {552, "media.volume_pct", "VOLUME", "%", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.volume_pct)); }},
+    {553, "media.volume_at_ms", "VOLUME AT", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.volume_at_ms)); }},
 };
 }  // namespace
 

@@ -167,5 +167,23 @@ int main() {
         feed(f, "R " + hex(b) + " 0");
         CHECK(take(*st, *cp) && cp->sheet.key == b);
     }
+    CASE("a marked sheet clears at its blank line at once; the flag is filed from R");
+    {
+        CHECK(feed(f, "R 00000005 3 1"));
+        CHECK(feed(f, "E 00000005 0 1000 a"));
+        CHECK(feed(f, "E 00000005 1 3000"));
+        CHECK(feed(f, "E 00000005 2 20000 b"));
+        CHECK(take(*st, *cp) && cp->sheet.key == 5 && cp->sheet.marked);
+        CHECK(at(cp->sheet, 2999).show);
+        CHECK(!at(cp->sheet, 3000).show);                 // the blank: gone at once
+        CHECK(at(cp->sheet, 3000).wait_ms == 17000);      // the countdown still runs
+        CHECK(feed(f, "R 00000006 3"));                   // no flag: held as before
+        CHECK(feed(f, "E 00000006 0 1000 a"));
+        CHECK(feed(f, "E 00000006 1 3000"));
+        CHECK(feed(f, "E 00000006 2 20000 b"));
+        CHECK(take(*st, *cp) && !cp->sheet.marked);
+        CHECK(at(cp->sheet, 3000 + kHoldMs - 1).show && !at(cp->sheet, 3000 + kHoldMs).show);
+    }
+
     return check::report("lyrics");
 }

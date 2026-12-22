@@ -1279,7 +1279,8 @@ int main() {
         CHECK(s.canvas.pixel(280, 262) == color::kAccent);                 // a quarter filled
         CHECK(s.canvas.pixel(400, 262) == color::kGrid);                   // the rest to go
         CHECK(ink_in(253, 257, 262, 267));                                 // the pause icon
-        CHECK(ink_in(430, 258, 462, 266));                                 // the length, 3:45
+        CHECK(ink_in(430, 256, 462, 263));                                 // the time left, -2:49
+        CHECK(ink_in(430, 267, 462, 274));                                 // the length under it, 3:45
 
         // The lyric is drawn over the (now dimmed) cover for 10 s after it
         // arrived, then the cover is sharp again.
@@ -1299,6 +1300,14 @@ int main() {
         s.wipe();
         fx.app.render(s.canvas, true);
         const auto with = tile();
+        // The current line's band: the blurred cover at half brightness, in
+        // a column left of the text (2.38.4).
+        int band = 0;
+        for (int16_t y = 41; y < 249; ++y) {
+            const uint16_t b = cv.blur[(y - 41) * mc::kSide + 8];
+            if (s.canvas.pixel(253 + 8, y) == static_cast<uint16_t>((b >> 1) & 0x7BEF) && (b & 0x7BEF) != 0) ++band;
+        }
+        CHECK(band >= 16 && band <= 40);   // one line's rows and padding, not the tile
         f.media.lyric_pos_ms = 56250 - 16000;  // sixteen: sharp again
         fx.app.update(f);
         s.wipe();
@@ -1368,6 +1377,76 @@ int main() {
             for (int16_t x = 0; x < 208; ++x)
                 if (before[y * 208 + x] != plain[y * 208 + x]) ++(y >= 170 ? box : rest);
         CHECK(box > 200 && rest == 0);   // no cover here: the note and "0:05" are the ink
+    }
+
+    CASE("MEDIA: the cover's preview fills the tile, the loading bar over it, until the cover");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        namespace mc = core::media::cover;
+        static mc::Copy cv;   // not on the stack
+        cv = mc::Copy{};
+        for (size_t i = 0; i < mc::kPreviewPixels; ++i) cv.pre[i] = 0x001F;   // blue
+        cv.pre_key = mc::key("Terra Incognita");
+        cv.pre_gen = 1;
+        cv.loading = mc::Loading{cv.pre_key, 500};
+        fx.app.set_cover(&cv);
+        go_to(fx.app, s.canvas, Mode::Cruise, 1);   // MEDIA
+        Frame f = busy_frame();
+        std::strcpy(f.media.title, "In the Forest");
+        std::strcpy(f.media.album, "Terra Incognita");
+        f.media.updated_ms = 90000;
+        f.media.state = 2;
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        CHECK(s.canvas.pixel(260, 50) == 0x001F && s.canvas.pixel(455, 240) == 0x001F);
+        CHECK(s.canvas.pixel(357 - 40, 145) == color::kAccent);   // the bar, half filled, in the middle
+        std::strcpy(f.media.album, "Other");                     // another album: not its preview
+        fx.app.update(f);
+        s.wipe();
+        fx.app.render(s.canvas, true);
+        CHECK(s.canvas.pixel(260, 50) != 0x001F);
+    }
+
+    CASE("MEDIA: a new song's card for 3 s, the volume bar for 2 s after a change");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        go_to(fx.app, s.canvas, Mode::Cruise, 1);   // MEDIA
+        Frame f = busy_frame();
+        std::strcpy(f.media.title, "In the Forest");
+        std::strcpy(f.media.album, "Terra Incognita");
+        std::strcpy(f.media.artist, "Gojira");
+        f.media.updated_ms = 90000;
+        f.media.state = 2;
+        f.media.title_at_ms = f.t_ms - 1000;
+        f.media.volume_pct = 40;
+        auto ink_rows = [&](int16_t y0, int16_t y1) {
+            size_t n = 0;
+            for (int16_t y = y0; y < y1; ++y)
+                for (int16_t x = 253; x < 461; ++x) n += s.canvas.pixel(x, y) != color::kBg;
+            return n;
+        };
+        auto shot = [&] {
+            fx.app.update(f);
+            s.wipe();
+            fx.app.render(s.canvas, true);
+        };
+        shot();
+        CHECK(ink_rows(41, 130) > 300);          // the card's title and artist
+        CHECK(ink_rows(210, 249) == 0);          // no volume box
+        f.media.title_at_ms = f.t_ms - 3000;     // the card's time is up
+        shot();
+        CHECK(ink_rows(41, 249) == 0);           // no cover here: an empty tile
+        f.media.volume_at_ms = f.t_ms - 500;
+        shot();
+        CHECK(ink_rows(210, 249) > 300);         // VOL and its bar
+        f.media.volume_at_ms = f.t_ms - 2000;
+        shot();
+        CHECK(ink_rows(210, 249) == 0);
     }
 
     CASE("the config screen posts every edit upward, and never writes Settings");

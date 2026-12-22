@@ -88,6 +88,7 @@ char apply_line(state::Media& m, const uint8_t* data, size_t len,
                 m.lyric[0] = '\0';
                 m.lyric_prev[0][0] = '\0';
                 m.lyric_prev[1][0] = '\0';
+                m.title_at_ms = now_ms != 0 ? now_ms : 1;
             }
             std::memcpy(m.title, buf, sizeof(buf));
             break;
@@ -121,6 +122,14 @@ char apply_line(state::Media& m, const uint8_t* data, size_t len,
             break;
         }
         case 'D': m.duration_ms = parse_ms(v, vlen); break;
+        case 'O': {
+            if (vlen == 0 || v[0] < '0' || v[0] > '9') return 0;
+            uint32_t pct = parse_ms(v, vlen);
+            if (pct > 100) pct = 100;
+            if (m.volume_pct != 0xFF && m.volume_pct != pct) m.volume_at_ms = now_ms != 0 ? now_ms : 1;
+            m.volume_pct = static_cast<uint8_t>(pct);
+            break;
+        }
         case 'P':
             m.position_ms = parse_ms(v, vlen);
             m.position_at_ms = now_ms;
@@ -310,6 +319,10 @@ bool Assembler::add_chunk(const uint8_t* data, size_t len) {
     if (raw_off & kJpegFlag) {
         if (len <= kJpegHeader) return false;
         const size_t total = static_cast<size_t>(data[6]) | (static_cast<size_t>(data[7]) << 8);
+        if (raw_off & kPreviewFlag) {
+            return add_preview(k, raw_off & ~static_cast<size_t>(kJpegFlag | kPreviewFlag), total,
+                               data + kJpegHeader, len - kJpegHeader);
+        }
         return add_jpeg(k, raw_off & ~static_cast<size_t>(kJpegFlag), total, data + kJpegHeader,
                         len - kJpegHeader);
     }
@@ -370,7 +383,7 @@ bool Assembler::add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p,
     if (got_ < total_) return false;
     // Whole: only now does it take a cache slot, so a broken file costs none.
     slot_ = claim(key_);
-    if (!j_.dec->decode(j_.buf, total_, s_.px[slot_])) {
+    if (!j_.dec->decode(j_.buf, total_, s_.px[slot_], kSide)) {
         key_ = 0;
         got_ = 0;
         total_ = 0;
@@ -381,8 +394,42 @@ bool Assembler::add_jpeg(uint32_t k, size_t off, size_t total, const uint8_t* p,
     return commit();
 }
 
+bool Assembler::add_preview(uint32_t k, size_t off, size_t total, const uint8_t* p, size_t n) {
+    if (total != kPreviewBytes) return false;
+    if (off == 0) {
+        pkey_ = k;
+        pgot_ = 0;
+    } else if (k != pkey_ || off != pgot_) {
+        pkey_ = 0;   // another's, or a gap: no preview this time
+        return false;
+    }
+    if (pkey_ == 0 || off + n > kPreviewBytes) {
+        pkey_ = 0;
+        return false;
+    }
+    std::memcpy(reinterpret_cast<uint8_t*>(s_.pre_px[pfill_]) + off, p, n);
+    pgot_ += n;
+    if (pgot_ < kPreviewBytes) return false;
+    s_.preview.publish(PreviewShown{pkey_, pfill_});
+    pfill_ ^= 1u;
+    pkey_ = 0;
+    ++previews_;
+    return false;   // not a cover in the cache
+}
+
 bool take(const Store& s, uint32_t want, Copy& out) {
     out.loading = s.loading.get();
+    // The preview: copied whenever a new one is whole.
+    const uint32_t pg = s.preview.generation();
+    if (pg != out.pre_gen) {
+        const PreviewShown ps = s.preview.get();
+        std::memcpy(out.pre, s.pre_px[ps.buf & 1u], sizeof out.pre);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (s.preview.generation() == pg) {
+            out.pre_key = ps.key;
+            out.pre_gen = pg;
+        }
+    }
     if (want == 0) return false;
     const uint32_t gen = s.index.generation();
     if (gen == out.index_gen && want == out.want) return false;   // nothing new

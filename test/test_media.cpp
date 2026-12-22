@@ -31,6 +31,28 @@ int main() {
         CHECK(m.src == kSrcPhone);
     }
 
+    CASE("a new title stamps its time; the volume's first value is no change");
+    {
+        Media m;
+        feed(m, "T One", 500);
+        CHECK(m.title_at_ms == 500);
+        feed(m, "T One", 900);                 // the same title: no new stamp
+        CHECK(m.title_at_ms == 500);
+        feed(m, "T Two", 1200);
+        CHECK(m.title_at_ms == 1200);
+        CHECK(m.volume_pct == 0xFF);
+        CHECK(feed(m, "O 40", 1300) == 'O');
+        CHECK(m.volume_pct == 40 && m.volume_at_ms == 0);
+        feed(m, "O 40", 1400);
+        CHECK(m.volume_at_ms == 0);
+        feed(m, "O 47", 1500);
+        CHECK(m.volume_pct == 47 && m.volume_at_ms == 1500);
+        feed(m, "O 250", 1600);                // clamped
+        CHECK(m.volume_pct == 100);
+        CHECK(feed(m, "O", 1700) == 0 && feed(m, "O x", 1700) == 0);
+        CHECK(m.volume_pct == 100);
+    }
+
     CASE("the separator space is optional and CRLF is stripped");
     {
         Media m;
