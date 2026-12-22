@@ -13,9 +13,9 @@ constexpr const char* kTag = "cover_jpeg";
 using core::media::cover::kJpegMax;
 using core::media::cover::kSide;
 
-// The decoder writes whole MCUs: a 120-pixel side may come out 128 wide for
-// 4:2:0 and 4:2:2 (16-pixel MCUs); 4:4:4 and gray (8-pixel MCUs) fit 120.
-constexpr uint32_t kPadded = 128;
+// The decoder writes whole MCUs, rounded up to 16. kSide (208) is already a
+// multiple of 16; the decoder refuses a side that is not a multiple of 8.
+constexpr uint32_t kPadded = (kSide + 15u) & ~15u;
 constexpr size_t kOutBytes = size_t{kPadded} * kPadded * 2;
 
 // 16x16 pure red, baseline, 4:4:4, quality 95 (made with Pillow). Decoded,
@@ -86,14 +86,15 @@ size_t CoverJpeg::run(const uint8_t* jpg, size_t len, uint32_t side) {
         return 0;
     }
     // The stride. The IDF says the output is 16-aligned for 4:2:0 and
-    // 4:2:2; for 4:4:4 and gray the MCU is 8, so 120 may come out as is.
+    // 4:2:2; for 4:4:4 and gray the MCU is 8, so a side that is a multiple of 8 comes out as is.
     // What was written decides where it can, the sampling where it cannot.
     const uint32_t pad = (side + 15u) & ~15u;
     if (got >= size_t{pad} * pad * 2) return pad;
     const bool wide = info.sample_method == JPEG_DOWN_SAMPLING_YUV420 ||
                       info.sample_method == JPEG_DOWN_SAMPLING_YUV422;
     if (wide && got >= size_t{pad} * side * 2) return pad;
-    if (!wide && got >= size_t{side} * side * 2) return side;
+    const uint32_t pad8 = (side + 7u) & ~7u;
+    if (!wide && got >= size_t{pad8} * side * 2) return pad8;
     return 0;
 }
 

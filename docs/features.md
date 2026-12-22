@@ -370,12 +370,13 @@ The main riding screen. It has no title bar, to leave every pixel for data.
 A dedicated now-playing screen (laid out again in 2.35). Top left the speed
 and, under it, the road's limit as on SPEED (`limit_block`, amber when
 over). Under those the song, album and artist at scale 2, scrolling when
-longer than sixteen characters. The right half is the cover, 210 px square
-(the phone's 120 px scaled up, bilinear), with a thin progress bar under it
+longer than sixteen characters. The right half is the cover, 208 px square,
+drawn 1:1 (2.37.2; before, the phone's 120 px scaled up to 210), with a thin progress bar under it
 (`ui::MediaBar`). Code: `MediaScreen` in `screens_cruise.cpp`.
 
 **Lyrics over the cover (2.35).** While the phone streams lyric lines
-(Feed `Y`), the cover goes blurred and dark (`core::media::cover::blur`,
+(Feed `Y`), the cover goes blurred and dark (`core::media::cover::blur`: radius 2, 60 %
+brightness since 2.37.2, so the album stays recognisable;
 made once per cover by `take()`) and the last three lines are drawn on it:
 the current one lowest and white, the two before it above in grey, so the
 lyric scrolls up as lines arrive. A long line wraps onto as many rows as it
@@ -387,26 +388,28 @@ shows twice: the phone sends one each time the .lrc moves to a new line,
 same words or not (backpack `Feed.updateLyric`). The dash keeps those two itself
 (`Media::lyric_prev`, set by `apply_line`); a new song clears them. A blank
 `Y` (a gap in the song) shows blank and is not kept. Upcoming lines would
-need the phone to send them: it sends only the line playing. A cover baked
-into flash is only darkened, not blurred.
+need the phone to send them: it sends only the line playing.
 
 **Album covers (2.32).** The art is the cover the phone sends over BLE's
-Cover characteristic (radio §11.1.2): 120×120 raw RGB565, about 1 to 2 s
+Cover characteristic (radio §11.1.2): 208×208 raw RGB565 since 2.37.2 (was
+120×120, scaled up), drawn 1:1 in MEDIA's tile, about 1 to 2 s
 after a new album, shown only while the album on screen matches it. Without
-one (an iPhone, or a player with no artwork) a cover baked into flash, else
-blank. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
+one (an iPhone, or a player with no artwork) the tile is blank; the covers
+once baked into flash were removed in 2.37.1. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
 `ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
 
 **Cover cache (2.34.7).** The dash keeps the last 62 covers in PSRAM
-(1.8 MB), so an album played again shows its cover at once. Before each
+(5.4 MB), so an album played again shows its cover at once. Before each
 cover the phone reads which ones the dash holds and skips those. The oldest
 cover received is the one replaced. The cache empties at key-off. With
 protocol 2/3 (2.37) the dash asks for a cover only when no slot holds it
 (Ctrl `A <key>`), and a decoded JPEG cover is cached like a raw one.
 
-**JPEG covers (2.36).** The phone may send the cover as a 120×120 baseline
-JPEG instead (`docs/ble-protocol.md` §5.1): about 5 kB, 21 writes, not
-28,800 bytes and 120. The P4's hardware JPEG decoder turns it into the same
+**JPEG covers (2.36).** The phone may send the cover as a 208×208 baseline
+JPEG instead (`docs/ble-protocol.md` §5.1): about 10 kB, 42 writes, not
+86,528 bytes and 361; decoded in about 3 ms (bench, 2026-12-21). The side
+must be a multiple of 8: the decoder refused 210 ("Picture sizes not
+divisible by 8 are not supported") and every cover fell back to raw. The P4's hardware JPEG decoder turns it into the same
 RGB565 picture on the NimBLE host task when its last chunk arrives, so
 render and core 0 see no change. At start `ble` decodes a built-in 16×16
 red picture to learn the decoder's pixel order; if that fails, JPEG is off
@@ -1462,7 +1465,6 @@ python3 sim/dash_sim.py
 | **`tools/ridelog/ridelog.py`** | Reads a session off the card (blackbox plus detail log) and reports, one section per firmware assumption, what the ride measured, most suspect first, with verdicts. Optional numpy vibration spectrum and matplotlib plots |
 | **`tools/flash_dev.py`** | Writes the dev slot over USB |
 | **`tools/gen_font.py`** | Generates the anti-aliased font tables from Noto Sans Condensed Bold |
-| **`tools/make_album_art.py`** | Converts album art into a UI image |
 | **`tools/dash_media_peripheral.py`** | A laptop BLE peripheral speaking §11.1, so the phone app has a counterpart |
 | **`tools/replay/plot.py`** | Draws a `replay --out` CSV as an SVG (`docs/fusion.md`) |
 | **`mount/`** (CadQuery) | `pod.py`: the isolated mount — tray on four silicone damping balls in front of an H-frame clamp, three prints, tuned for fn ≈ 15–20 Hz; the frame holds the C6's RP-SMA antenna bulkhead and a zip-tie slot; the tray carries a sunshade visor over the screen (`docs/imu-vibration.md` §6). The third print is `bolt_bracket` (2026-11-09, `mount/mount-specs.txt`), not the bar clamp's cap: it bolts onto the frame's clamp half with the same four M5s, fills its half-bore, and runs an arm under the board to a plate trapped under the two handlebar-holder bolts (98.4 mm apart, raked 26.1°). That puts the panel's centre 1″ ahead of and 2″ above the bolt heads, facing 20° above horizontal. The holder bolts need 6 mm more length. `clamp()` still builds the bar cap. `mount.py`: the earlier rigid carrier. `cd mount && python pod.py` writes `mount/out/pod_*.stl`, `*.step` |

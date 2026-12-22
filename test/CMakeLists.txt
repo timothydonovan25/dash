@@ -84,8 +84,6 @@ add_library(ui STATIC
     ${UI}/src/font_aa.cpp
     ${UI}/src/framebuffer_canvas.cpp
     ${UI}/src/icons.cpp
-    ${UI}/src/album_art.cpp
-    ${UI}/src/album_art_gojira.cpp
     ${UI}/src/widgets.cpp
     ${UI}/src/screens_cruise.cpp
     ${UI}/src/screens_track.cpp

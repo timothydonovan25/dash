@@ -112,7 +112,7 @@ The key is the same FNV-1a 32 of the album exactly as sent in `L`
 2. On `A` with another key, or `A 00000000`: **remove every queued chunk**
    of any other key from its own queue at once. The chunk already in
    Android's hands goes; nothing after it.
-3. Send the asked cover from offset 0, 240 pixel bytes a write (120
+3. Send the asked cover from offset 0, 240 pixel bytes a write (361
    writes), in order, as P3. Never interleave two covers.
 4. Have sent `L` for that album **before** the first chunk. The dash keys
    the cover on it.
@@ -128,7 +128,7 @@ A dash that sends **`V 3`** decodes covers sent as JPEG, in the P4's
 hardware JPEG decoder. It still takes raw covers. A dash that sends `V 2`
 takes raw covers only: its decoder did not start, or it is older.
 
-Why: a raw cover is 28,800 bytes, 120 writes. A JPEG cover is about
+Why: a raw cover is 86,528 bytes, 361 writes. A JPEG cover is about
 4–8 KB, 17–33 writes. The BLE air time is what limits a cover, not the
 dash's link to its radio chip (SDIO, 4-bit at 40 MHz, about 20 MB/s).
 
@@ -157,8 +157,8 @@ data  ...      up to 244 bytes of the file
   253-byte payload of MTU 256.
 - Chunks go in order from offset 0, as for raw. The cover is whole when
   `off + data length == len`.
-- A raw chunk has bit 15 of `off` clear and no `len` field (raw offsets
-  never reach 0x8000).
+- A raw chunk has bit 15 of `off` clear and no `len` field. Its `off`
+  counts 4-byte units (2.37.1), so it never reaches 0x8000 (at most 21,600).
 - Never mix raw and JPEG chunks in one cover.
 
 **Fallback:** a JPEG the dash cannot decode is dropped, so the dash asks
@@ -170,8 +170,8 @@ Then a picture that the decoder refuses still arrives.
 
 | Cover | Bytes | Writes |
 |---|---|---|
-| raw RGB565 | 28,800 | 120 |
-| JPEG q80, 4:2:0 (typical) | about 5,000 | about 21 |
+| raw RGB565, 208×208 | 86,528 | 361 |
+| JPEG, 208×208 (measured 2026-12-21) | about 10,000 | about 42 |
 | JPEG at the 16 KB limit | 16,384 | 68 |
 
 ## 6. Send only what changed
@@ -245,7 +245,7 @@ With the above, on a 30–50 ms link with DLE:
 - [ ] Parse Ctrl `V` and `A`; ignore unknown Ctrl lines.
 - [ ] v2: covers only on `A <key>` matching the current album; purge other
       keys' chunks on any `A`.
-- [ ] v3: send covers as 120x120 baseline JPEG, at most 16 KB (§5.1); on a
+- [ ] v3: send covers as 208x208 baseline JPEG (a side the P4 decoder takes: a multiple of 8), at most 16 KB (§5.1); on a
       repeat `A` for a key already sent as JPEG, send it raw.
 - [ ] Optional: HIGH priority only for the length of one cover.
 - [ ] Empty the queue on disconnect; snapshot on the next link (§7).

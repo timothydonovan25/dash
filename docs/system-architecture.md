@@ -143,7 +143,7 @@ dash/
 │   │   ├── widgets.hpp/.cpp     # all 23 widgets in one pair
 │   │   ├── screens_{cruise,track,stat,perf,diag}.cpp  screen_{config,gearcal}.cpp
 │   │   ├── geometry.hpp theme.hpp chrome.hpp    # palette, meaning, furniture
-│   │   ├── font5x7.cpp font_aa.cpp icons.cpp album_art*.cpp
+│   │   ├── font5x7.cpp font_aa.cpp icons.cpp
 │   │   ├── shadow.cpp           # the copy of the glass (ui::Shadow)
 │   │   └── app.cpp              # mode/screen dispatch, one live screen
 │   ├── doom/  doomgeneric/      # Doom, parked only (features §31.1)

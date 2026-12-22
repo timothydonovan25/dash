@@ -496,9 +496,9 @@ constexpr Rect kMediaLimCap { 43, 172,  84,  10};
 constexpr Rect kMediaSong   { 12, 196, 216,  22};
 constexpr Rect kMediaAlbum  { 12, 226, 216,  22};
 constexpr Rect kMediaArtist { 12, 256, 216,  22};
-// The phone's 120 px cover, scaled up.
-constexpr Rect kMediaArt    {252,  40, 210, 210};
-constexpr Rect kMediaBar    {252, 260, 210,   6};
+// The phone's 208 px cover, drawn 1:1, centred where the 210 px box was.
+constexpr Rect kMediaArt    {253,  41, 208, 208};
+constexpr Rect kMediaBar    {253, 260, 208,   6};
 // How far the song plays past the last lyric line before the lyrics go and
 // the cover is sharp again, until the next line. Song time, so a pause
 // keeps them up.

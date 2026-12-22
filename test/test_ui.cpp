@@ -739,56 +739,34 @@ int main() {
         CHECK(s.canvas.pixel(mid_x, mid_y) != color::kText);
     }
 
-    CASE("album art matches a baked-in album by title and stays blank otherwise");
+    CASE("album art stays blank without the phone's cover, and with no media");
     {
         Screen320x480 s;
         AlbumArt art;
         const Rect box{50, 50, 120, 120};
         art.set_bounds(box);
-
-        // Not one of the handful baked into ui/album_art.hpp: blank tile,
-        // same "no BLE transfer, no match, no picture" story every screen
-        // gets for the other 99% of a real library.
-        art.set("Some Other Band's Album", true);
-        s.wipe();
-        art.render(s.canvas);
-        bool any_ink = false;
-        for (int16_t y = box.y; y < box.bottom(); ++y)
-            for (int16_t x = box.x; x < box.right(); ++x)
-                if (s.canvas.pixel(x, y) != color::kBg) any_ink = true;
-        CHECK(!any_ink);
-
-        // "Terra Incognita" is one of the Gojira covers baked in by
-        // tools/make_album_art.py — the exact tag ffprobe reports for that
-        // album, which is what the phone actually sends as `L`.
+        auto blank = [&] {
+            s.wipe();
+            art.render(s.canvas);
+            for (int16_t y = box.y; y < box.bottom(); ++y)
+                for (int16_t x = box.x; x < box.right(); ++x)
+                    if (s.canvas.pixel(x, y) != color::kBg) return false;
+            return true;
+        };
+        // No cover from the phone: blank, whatever the album.
         art.set("Terra Incognita", true);
-        s.wipe();
-        art.render(s.canvas);
-        any_ink = false;
-        for (int16_t y = box.y; y < box.bottom(); ++y)
-            for (int16_t x = box.x; x < box.right(); ++x)
-                if (s.canvas.pixel(x, y) != color::kBg) any_ink = true;
-        CHECK(any_ink);
-
-        // Invalid (no media at all) blanks it even for a title that would
-        // otherwise match — same gate MediaRow uses.
+        CHECK(blank());
         art.set("Terra Incognita", false);
-        s.wipe();
-        art.render(s.canvas);
-        any_ink = false;
-        for (int16_t y = box.y; y < box.bottom(); ++y)
-            for (int16_t x = box.x; x < box.right(); ++x)
-                if (s.canvas.pixel(x, y) != color::kBg) any_ink = true;
-        CHECK(!any_ink);
+        CHECK(blank());
     }
 
-    CASE("the phone's cover shows while its key matches the album, else the baked one");
+    CASE("the phone's cover shows while its key matches the album, else blank");
     {
         Screen320x480 s;
         AlbumArt art;
         const Rect box{50, 50, 120, 120};
         art.set_bounds(box);
-        static core::media::cover::Copy cv;   // 28.8 kB: not on the stack
+        static core::media::cover::Copy cv;   // 173 kB: not on the stack
         for (auto& p : cv.px) p = 0x1234;
         cv.key = core::media::cover::key("Some Other Band's Album");
         cv.gen = 1;
@@ -807,12 +785,11 @@ int main() {
         art.set("Some Other Band's Album", true);
         CHECK(art.dirty);
 
-        // Another album: the cover is not its own, so the baked-in one.
+        // Another album: the cover is not its own, so blank.
         art.set("Terra Incognita", true);
         s.wipe();
         art.render(s.canvas);
-        CHECK(s.canvas.pixel(110, 110) != 0x1234);
-        CHECK(s.canvas.pixel(110, 110) != color::kBg);
+        CHECK(s.canvas.pixel(110, 110) == color::kBg);
     }
 
     CASE("the media block and its icons come and go together");
@@ -1212,6 +1189,15 @@ int main() {
         Fixture fx;
         Screen320x480 s;
         fx.app.begin(s.canvas);
+        // The phone's cover for this album: a gradient, so the blur shows.
+        static core::media::cover::Copy cv;   // not on the stack
+        namespace mc = core::media::cover;
+        for (int i = 0; i < mc::kSide * mc::kSide; ++i)
+            cv.px[i] = static_cast<uint16_t>(((i % mc::kSide) * 31 / mc::kSide) << 11 | 0x07E0);
+        mc::blur(cv.px, cv.blur);
+        cv.key = mc::key("Terra Incognita");
+        cv.gen = 1;
+        fx.app.set_cover(&cv);   // before MEDIA is built: build() hands it over
         go_to(fx.app, s.canvas, Mode::Cruise, 1);   // MEDIA, right after SPEED
 
         fx.app.on_input(InputEvent{Button::D, Press::Short}, s.canvas);
@@ -1231,8 +1217,7 @@ int main() {
         fx.app.render(s.canvas, true);
         CHECK(s.ink() > 0);
 
-        // "Terra Incognita" is one of the baked-in Gojira covers: the big
-        // tile on the right must have drawn it, scaled to fill it.
+        // The phone's cover: the big tile on the right drew it, scaled to fill it.
         auto ink_in = [&](int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
             for (int16_t y = y0; y < y1; ++y)
                 for (int16_t x = x0; x < x1; ++x)

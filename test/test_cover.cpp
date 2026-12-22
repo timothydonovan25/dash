@@ -9,10 +9,12 @@
 using namespace core::media::cover;
 
 namespace {
-// One write: header, then `n` bytes of the picture from `off`, every pixel `v`.
+// One write: header, then `n` bytes of the picture from byte `off` (a
+// multiple of kRawUnit, sent in those units), every pixel `v`.
 std::vector<uint8_t> chunk(uint32_t k, size_t off, size_t n, uint16_t v) {
+    const size_t u = off / kRawUnit;
     std::vector<uint8_t> c = {uint8_t(k), uint8_t(k >> 8), uint8_t(k >> 16), uint8_t(k >> 24),
-                              uint8_t(off), uint8_t(off >> 8)};
+                              uint8_t(u), uint8_t(u >> 8)};
     for (size_t i = 0; i < n / 2; ++i) { c.push_back(uint8_t(v)); c.push_back(uint8_t(v >> 8)); }
     return c;
 }
@@ -21,7 +23,7 @@ std::vector<uint8_t> chunk(uint32_t k, size_t off, size_t n, uint16_t v) {
 bool send(Assembler& a, uint32_t k, uint16_t v) {
     bool done = false;
     for (size_t off = 0; off < kBytes; off += 240) {
-        auto c = chunk(k, off, 240, v);
+        auto c = chunk(k, off, std::min<size_t>(240, kBytes - off), v);
         done = a.add(c.data(), c.size());
     }
     return done;
@@ -123,7 +125,7 @@ int main() {
         CHECK(!a.add(c0.data(), c0.size()));
         CHECK(!a.add(c2.data(), c2.size()));
         for (size_t off = 720; off < kBytes; off += 240) {
-            auto c = chunk(11, off, 240, 1);
+            auto c = chunk(11, off, std::min<size_t>(240, kBytes - off), 1);
             CHECK(!a.add(c.data(), c.size()));
         }
         CHECK(!take(*store, 11, *copy));
@@ -185,12 +187,12 @@ int main() {
         for (size_t i = 0; i < kPixels; ++i) src[i] = 0xFFFF;
         blur(src.get(), dst.get());
         CHECK(dst[0] == dst[kPixels - 1] && dst[5000] == dst[0]);
-        CHECK((dst[0] >> 11) == 31 * 2 / 5);
+        CHECK((dst[0] >> 11) == 31 * 3 / 5);
         // Left half black, right half white: the middle is grey now.
         for (size_t i = 0; i < kPixels; ++i) src[i] = (i % kSide) < kSide / 2 ? 0 : 0xFFFF;
         blur(src.get(), dst.get());
         const int mid = dst[60 * kSide + kSide / 2] >> 11;
-        CHECK(mid > 0 && mid < 31 * 2 / 5);
+        CHECK(mid > 0 && mid < 31 * 3 / 5);
         CHECK(dst[60 * kSide] == 0);   // far from the edge, still black
         CHECK(take(*store, 150, *copy) || copy->key == 150);
         CHECK(copy->blur[0] != 0);     // take() made the backdrop too
@@ -207,11 +209,11 @@ int main() {
         // The phone is still mid-way through album 20's cover when the
         // rider skips: every one of its chunks is dropped on arrival.
         for (size_t off = 0; off < kBytes; off += 240) {
-            auto c = chunk(20, off, 240, 5);
+            auto c = chunk(20, off, std::min<size_t>(240, kBytes - off), 5);
             CHECK(!b.add(c.data(), c.size()));
         }
         CHECK(!take(st, 21, cp));
-        CHECK(b.stale() == kBytes / 240);
+        CHECK(b.stale() == (kBytes + 239) / 240);
         CHECK(send(b, 21, 6));
         CHECK(take(st, 21, cp) && cp.key == 21 && cp.px[0] == 6);
     }
@@ -233,7 +235,7 @@ int main() {
         CHECK(!b.add(late.data(), late.size()));
         bool done = false;
         for (size_t off = 0; off < kBytes; off += 240) {
-            auto c = chunk(31, off, 240, 2);
+            auto c = chunk(31, off, std::min<size_t>(240, kBytes - off), 2);
             done = b.add(c.data(), c.size());
             if (off == 2400) {                      // one more stale one, mid-way
                 auto s2 = chunk(30, 720, 240, 1);
@@ -259,7 +261,7 @@ int main() {
         CHECK(!b.add(other.data(), other.size()));   // not a gap in 41's
         bool done = false;
         for (size_t off = 240; off < kBytes; off += 240) {
-            auto c = chunk(41, off, 240, 3);
+            auto c = chunk(41, off, std::min<size_t>(240, kBytes - off), 3);
             done = b.add(c.data(), c.size());
         }
         CHECK(done);
@@ -268,9 +270,9 @@ int main() {
 
     CASE("junk is refused");
     {
-        auto odd = chunk(14, 1, 240, 0);
-        CHECK(!a.add(odd.data(), odd.size()));
-        auto over = chunk(14, kBytes - 2, 4, 0);
+        auto odd = chunk(14, 0, 240, 0);
+        CHECK(!a.add(odd.data(), odd.size() - 1));   // half a pixel
+        auto over = chunk(14, kBytes - 4, 8, 0);
         CHECK(!a.add(over.data(), over.size()));
         auto zero = chunk(0, 0, 240, 0);
         CHECK(!a.add(zero.data(), zero.size()));

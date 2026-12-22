@@ -245,13 +245,13 @@ phone, dedupe and coalescing, and covers pulled with Ctrl `V 2` and
 
 A fourth characteristic, **Cover** `6e5f0004-…`, write and write-no-response,
 encrypted like Feed. The phone sends the current album's cover as **raw
-RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
-28,800 bytes, one chunk per write.
+RGB565**, already cut to MEDIA's 208×208 tile (120×120 before 2.37.1), so
+the dash decodes nothing and draws it 1:1: 86,528 bytes, one chunk per write.
 
 | Bytes | Field |
 |---|---|
 | 0–3 | key, u32 little-endian: FNV-1a 32 of the album exactly as sent in `L` (after the phone's sanitize and 59-byte cut); 0 is never sent, a hash of 0 becomes 1 |
-| 4–5 | offset, u16 little-endian, even: where these bytes go in the picture |
+| 4–5 | offset, u16 little-endian, in 4-byte units (bytes before 2.37.1): where these bytes go in the picture. Units, so 86,528 bytes stay below bit 15, the JPEG flag |
 | 6– | pixels, RGB565 little-endian, row-major; an even count |
 
 - **In order.** Offset 0 starts a cover; each later chunk must start where
@@ -286,7 +286,7 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
   dash asks (Ctrl `A <key>`) only for a cover no slot holds (2.37).
 - **The phone sends** a cover once per album change and again on each new
   link unless the read says the dash has it, after Feed's first line is accepted, and only after Feed's queue is
-  empty: a title beats a picture. 240 pixel bytes a write (120 writes),
+  empty: a title beats a picture. 240 pixel bytes a write (361 writes),
   fewer if the MTU is smaller. No cover, or an empty album: nothing is sent.
 - **The link's speed** (backpack, 2026-12-20). The phone asks Android for
   CONNECTION_PRIORITY_HIGH while a cover goes and BALANCED 3 s after it.
@@ -298,9 +298,9 @@ RGB565**, already cut to MEDIA's 120×120 tile, so the dash decodes nothing:
   straight into a slot of a 62-cover PSRAM cache (the slot already holding
   that album, else the oldest) and publishes the cache's index. A slot
   leaves the index before it is rewritten. `render` copies the cover whose
-  key matches the album on screen (28.8 kB, once per change) for
+  key matches the album on screen (86.5 kB, once per change) for
   `AlbumArt`. Nothing is written to flash; the cache empties at key-off.
-  About 1.8 MB of PSRAM in all.
+  About 5.4 MB of PSRAM in all.
 - An iPhone sends no cover: AMS has no artwork.
 
 ### 11.2 TPMS
@@ -495,8 +495,7 @@ and `Absent` when no ID is bound.
   a fourth `MediaRow` for the current lyric line (tag `Y`), plus an
   `AlbumArt` widget between the speed tile and the progress ring. The
   cover is the one the phone sent over Cover (§11.1.2) when it matches the
-  album on screen; else one baked into flash (`ui/album_art.hpp`), matched
-  by album title; else blank.
+  album on screen; else blank.
 - **Stat → all data.** TPMS front and rear pressure and temperature.
 - **Diag → RADIO** (built). Connection state, bonded device, RSSI,
   last line accepted on the Feed characteristic, last TPMS advertisement

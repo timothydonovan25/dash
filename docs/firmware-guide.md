@@ -2590,7 +2590,6 @@ sources.
 | `tools/flash_dev.py` | writes the dev slot over USB without touching `otadata` |
 | `tools/c6_uart.py` | listen to, back up, inspect and flash the C6 over its UART |
 | `tools/gen_font.py` | regenerates `ui/src/font_aa.cpp` |
-| `tools/make_album_art.py` | bakes album art into `ui/album_art*.cpp` |
 | `tools/dash_media_peripheral.py` | a laptop BLE peripheral speaking the Feed protocol, for testing the phone app |
 
 ## 12.4 The detail log

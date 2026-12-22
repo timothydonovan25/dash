@@ -11,7 +11,6 @@
 #include "core/slip/slip.hpp"
 #include "core/units/units.hpp"
 #include "ui/widget.hpp"
-#include "ui/album_art.hpp"
 #include "core/media/cover.hpp"
 #include "core/state/vehicle.hpp"
 
@@ -592,9 +591,8 @@ private:
 };
 
 // The album's cover: the one the phone sent (core/media/cover.hpp) when
-// its key matches the album on screen, else one baked into flash
-// (`ui/album_art.hpp`), else blank. Scaled, smoothly, to the largest square
-// the bounds hold (MEDIA's is 210).
+// its key matches the album on screen, else blank. Scaled, smoothly, to the largest square
+// the bounds hold (MEDIA's is 208).
 class AlbumArt : public Widget {
 public:
     void set(const char* album, bool valid);
@@ -602,7 +600,7 @@ public:
     // blurred and dark, and the lines are drawn over it, `prev1` at the top,
     // `cur` lowest and brightest, so the lyric scrolls up as lines arrive.
     void set_lyrics(const char* cur, const char* prev0, const char* prev1);
-    // render's copy of the phone's newest cover; null: baked-in only.
+    // render's copy of the phone's newest cover; null: always blank.
     void set_source(const core::media::cover::Copy* src) { src_ = src; }
     void render(Canvas& c) override;
 
@@ -616,7 +614,6 @@ private:
     bool                      valid_ = false;
     uint32_t                  key_   = 0;
     uint32_t                  drawn_gen_ = 0;   // src_->gen last drawn
-    const album_art::Cover*  cover_ = nullptr;
     const core::media::cover::Copy* src_ = nullptr;
 };
 

@@ -1641,8 +1641,6 @@ void AlbumArt::set(const char* album, bool valid) {
     const bool a = album_.set(album ? album : "");
     const bool b = assign_t(valid_, valid);
     if (a || b) {
-        cover_ = (valid_ && !album_.empty()) ? album_art::find(album_.s)
-                                              : nullptr;
         key_ = core::media::cover::key(album_.s);
         touch();
     }
@@ -1666,11 +1664,6 @@ uint16_t lerp565(uint16_t a, uint16_t b, int t) {
     return static_cast<uint16_t>((r << 11) | (g << 5) | bl);
 }
 
-uint16_t dark565(uint16_t v) {
-    return static_cast<uint16_t>((((v >> 11) * 2 / 5) << 11) | ((((v >> 5) & 0x3F) * 2 / 5) << 5) |
-                                 ((v & 0x1F) * 2 / 5));
-}
-
 constexpr int16_t kArtMax = 320;   // the row buffer: no screen has a taller square
 }  // namespace
 
@@ -1678,25 +1671,17 @@ void AlbumArt::render(Canvas& c) {
     const bool lyr = lyrics();
     const uint16_t* px = nullptr;
     int16_t sw = 0, sh = 0;
-    bool dark = false;
     if (received()) {
         drawn_gen_ = src_->gen;
         px = lyr ? src_->blur : src_->px;
         sw = sh = core::media::cover::kSide;
-    } else if (cover_) {
-        // shortcut: a baked cover is only darkened under lyrics, not blurred;
-        // blur it too if one is ever on screen with lyrics often.
-        px = cover_->pixels;
-        sw = cover_->w;
-        sh = cover_->h;
-        dark = lyr;
     }
     int16_t side = bounds.w < bounds.h ? bounds.w : bounds.h;
     if (side > kArtMax) side = kArtMax;
     const int16_t x = static_cast<int16_t>(bounds.x + (bounds.w - side) / 2);
     const int16_t y = static_cast<int16_t>(bounds.y + (bounds.h - side) / 2);
     if (!px || side != bounds.w || side != bounds.h) c.fill_rect(bounds, color::kBg);
-    if (px && sw == side && sh == side && !dark) {
+    if (px && sw == side && sh == side) {
         c.draw_image(x, y, px, sw, sh);
     } else if (px && sw > 1 && sh > 1 && side > 1) {
         // Bilinear, a row at a time: no buffer the size of the picture.
@@ -1709,8 +1694,7 @@ void AlbumArt::render(Canvas& c) {
                 const int x0 = fx >> 8, x1 = x0 + 1 < sw ? x0 + 1 : x0, tx = fx & 0xFF;
                 const uint16_t top = lerp565(px[y0 * sw + x0], px[y0 * sw + x1], tx);
                 const uint16_t bot = lerp565(px[y1 * sw + x0], px[y1 * sw + x1], tx);
-                const uint16_t v = lerp565(top, bot, ty);
-                row[dx] = dark ? dark565(v) : v;
+                row[dx] = lerp565(top, bot, ty);
             }
             c.draw_image(x, static_cast<int16_t>(y + dy), row, side, 1);
         }
@@ -1721,7 +1705,7 @@ void AlbumArt::render(Canvas& c) {
 void AlbumArt::draw_lyrics(Canvas& c, int16_t x, int16_t y, int16_t side) {
     constexpr uint8_t kScale = 2;
     constexpr int16_t kLineH = MediaRow::kWrapLineH * kScale;
-    // A 59-byte line wraps to five at most in MEDIA's 210 px; never cut.
+    // A 59-byte line wraps to five at most in MEDIA's 208 px; never cut.
     constexpr int kMaxLines = 8;
     const Font& f = font_5x7();
     const size_t n = static_cast<size_t>(((side - 16) / kScale + (f.advance - f.width)) / f.advance);

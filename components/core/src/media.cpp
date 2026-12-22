@@ -294,9 +294,9 @@ bool Assembler::add(const uint8_t* data, size_t len) {
         return add_jpeg(k, raw_off & ~static_cast<size_t>(kJpegFlag), total, data + kJpegHeader,
                         len - kJpegHeader);
     }
-    const size_t off = raw_off;
+    const size_t off = raw_off * kRawUnit;
     const size_t n = len - kHeader;
-    if ((off | n) & 1u || off + n > kBytes) return false;
+    if (n & 1u || off + n > kBytes) return false;
     if (off == 0) {
         slot_ = claim(k);
         key_ = k;
@@ -389,7 +389,7 @@ bool take(const Store& s, uint32_t want, Copy& out) {
 }
 
 namespace {
-constexpr int kRadius = 3;
+constexpr int kRadius = 2;
 
 // One box pass along a line of kSide pixels `stride` apart, in place; the
 // edge pixel repeats past the ends.
@@ -421,7 +421,7 @@ void blur(const uint16_t* src, uint16_t* dst) {
     }
     for (size_t i = 0; i < kPixels; ++i) {
         const uint16_t v = dst[i];
-        const int r = (v >> 11) * 2 / 5, g = ((v >> 5) & 0x3F) * 2 / 5, b = (v & 0x1F) * 2 / 5;
+        const int r = (v >> 11) * 3 / 5, g = ((v >> 5) & 0x3F) * 3 / 5, b = (v & 0x1F) * 3 / 5;
         dst[i] = static_cast<uint16_t>((r << 11) | (g << 5) | b);
     }
 }

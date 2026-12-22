@@ -1,16 +1,17 @@
 // Album covers from the phone (§11.1.2, the Cover characteristic).
 //
 // The phone sends the current album's cover as raw RGB565 pixels, already
-// cut to the MEDIA screen's 120x120 tile, so the dash decodes nothing. Each
+// cut to the MEDIA screen's 208x208 tile, so the dash decodes nothing. Each
 // write is one chunk:
 //
 //     key  u32 LE   key() of the album the cover belongs to
-//     off  u16 LE   byte offset of these pixels in the picture, even
+//     off  u16 LE   offset of these pixels in the picture, in 4-byte units
+//                   (2.37.1: 86,528 bytes would not fit under bit 15)
 //     px   ...      RGB565 pixels, little-endian, row-major
 //
-// A cover is whole when its 28,800 bytes have arrived in order. One out of
+// A cover is whole when its 86,528 bytes have arrived in order. One out of
 // order (a write lost to a full buffer) drops that cover until the phone
-// starts another at offset 0; the album then shows its baked-in cover or none.
+// starts another at offset 0; the album then shows none.
 //
 // The key ties a picture to the album text the dash already holds (`L`), so
 // a cover still arriving for the last album is never shown under the new one.
@@ -45,9 +46,11 @@
 
 namespace core::media::cover {
 
-inline constexpr int    kSide   = 120;                 // MEDIA's art tile
+// A multiple of 8, or the P4's JPEG decoder refuses the picture (2.37.2).
+inline constexpr int    kSide   = 208;                 // MEDIA's art tile, drawn 1:1
 inline constexpr size_t kPixels = static_cast<size_t>(kSide) * kSide;
-inline constexpr size_t kBytes  = kPixels * 2;         // 28,800
+inline constexpr size_t kBytes  = kPixels * 2;         // 86,528
+inline constexpr size_t kRawUnit = 4;                  // raw `off` counts these
 inline constexpr size_t kHeader = 6;
 inline constexpr size_t kJpegHeader = 8;
 inline constexpr uint16_t kJpegFlag = 0x8000;
@@ -59,7 +62,7 @@ uint32_t key(const char* album);
 
 // Covers kept, so an album played again shows its cover at once and the
 // phone, told by a read of Cover which keys are here, does not send it again.
-// 62 x 28.8 kB = 1.8 MB of PSRAM. 62 keys and the newest make a 252-byte
+// 62 x 86.5 kB = 5.4 MB of PSRAM. 62 keys and the newest make a 252-byte
 // read, one ATT response at the 256 MTU (255 bytes): a 484-byte long read
 // took the phone 11 s, and its writes queued behind it.
 inline constexpr int kSlots = 62;
@@ -159,8 +162,8 @@ struct Copy {
 // Any task; a 28.8 kB memcpy, so only on a change.
 bool take(const Store& s, uint32_t want, Copy& out);
 
-// `src` (kSide x kSide RGB565) blurred, two box passes of radius 3 each way,
-// then darkened to 40 %, into `dst`. They may not be the same buffer.
+// `src` (kSide x kSide RGB565) blurred, two box passes of radius 2 each way,
+// then darkened to 60 % (2.37.2; radius 3 and 40 % before), into `dst`. They may not be the same buffer.
 void blur(const uint16_t* src, uint16_t* dst);
 
 }  // namespace core::media::cover
