@@ -944,7 +944,7 @@ void UpdateScreen::draw_background(Canvas& c) {
     c.draw_text(14, kUpdRunning.y, "Running", theme::secondary, 1, Align::Left);
     c.draw_text(14, kUpdOther.y, "Other slot", theme::secondary, 1, Align::Left);
     c.draw_text(14, kUpdC6.y, "C6", theme::secondary, 1, Align::Left);
-    c.draw_text(14, kUpdNoteY, "Parked only: not moving, engine off. Card file: update/dash.bin",
+    c.draw_text(14, kUpdNoteY, "Card file: update/dash.bin",
                 theme::secondary, 1, Align::Left);
     c.draw_text(14, static_cast<int16_t>(kUpdNoteY + 14),
                 "USB: idf.py flash = new stable, tools/flash_dev.py = dev slot",

@@ -329,7 +329,7 @@ ui/
   written the same way. A torn write leaves the old file, never half a new
   one.
 - **No flash is written**, so none of the `core::flash::still` rules apply
-  to saving a layout. The hotspot is only up while parked anyway.
+  to saving a layout.
 - Names: `[a-z0-9-]{1,16}.dui`, checked like `valid_game_name`.
 
 ### When the dash uses which

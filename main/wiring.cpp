@@ -78,7 +78,7 @@ services::EspNowEngine g_engine{g_clock};   // the K-line adapter, by radio (§1
 
 services::Deps         g_deps;
 services::CommandQueue g_commands;
-// DIAG -> Doom, parked only. Core 1 at priority 1, under every task there:
+// DIAG -> Doom. Core 1 at priority 1, under every task there:
 // Doom's renderer takes all the CPU it is given.
 DoomBoard              g_doom_board(g_deps);
 doom::Program          g_doom(g_card, g_doom_board, 1, 1);

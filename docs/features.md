@@ -683,8 +683,7 @@ Six screens: **ALL, ENGINE, IMU, PERF, STUNT, HEART.**
 **DIAG's screen 0 is a menu** (1.29). It lists the eight pages, each with a
 one-word reading of how it stands. C and D move the cursor, E opens a page,
 and B on a page returns to the menu with the cursor where it was. The menu
-flags a core dump left in flash. A ninth row starts Doom (§31): on the
-bike only while it is still, reading "parked only" otherwise.
+flags a core dump left in flash. A ninth row starts Doom (§31).
 
 | Page | Shows |
 |---|---|
@@ -1418,7 +1417,7 @@ have not run (bringup §9.1).
   is read off the bootloader's rollback state, never stored.
 - **A dev image never confirms itself**, so any reset returns to stable.
 - **Power-on always boots stable**, with no chooser.
-- **DIAG → Update** has three actions, all refused unless parked:
+- **DIAG → Update** has three actions, at any speed (2.40; parked only before):
   - **Install from SD** writes `update/dash.bin` into the dev slot.
   - **Boot dev once.**
   - **Promote to stable** works only from inside the running dev image, by
@@ -1456,9 +1455,10 @@ sets the level, as a percentage of CONFIG → Display → Brightness, and
   after), lwIP is pinned to core 1, and NimBLE uses FreeRTOS timers instead
   of `esp_timer` (a build error otherwise).
 - **No flash writes while moving.** A flash write freezes core 0 for up to
-  about 20 ms. `keeper` and the BLE bond store write only when
+  about 20 ms. `keeper` writes only when
   `core::flash::still` holds (every speed source below the line, engine at
-  most idling). OTA runs only while parked. `power` saves totals at key-off.
+  most idling). What the rider asks for does not wait
+  (2.40): an install or pairing in motion makes the lamps stutter. `power` saves totals at key-off.
 - **Stack discipline.** No stack frame over 1 kB, enforced by
   `-Wframe-larger-than=1024 -Werror` (`cmake/dash_stack.cmake`), with
   explicit `DASH_BIG_FRAME_BEGIN/END` exceptions.
@@ -1556,10 +1556,10 @@ and still can away from it.
   the demo's own bring-up story.
 
 ### 31.1 Doom (`components/doom`, both boards)
-1.32 on the demo; on the bike since 1.62, **parked only**. DIAG's menu has a
+1.32 on the demo; on the bike since 1.62, at any speed since 2.40. DIAG's menu has a
 ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
 (`components/doomgeneric`, GPL-2.0, vendored). Each board's main supplies a
-`doom::Board`: how a picture reaches its panel, held buttons, parked.
+`doom::Board`: how a picture reaches its panel, held buttons.
 - E starts it on render's task, and render draws nothing while `active()`.
   The bike shows 320×200 at 1.5×, 480×300; its Doom task is core 1,
   priority 1.
@@ -1678,7 +1678,7 @@ heading it sits under in its CONFIG section, §10).
 | Heart rate | Max HR | 120–230 | bpm |
 | Nav | Avoid dirt | On / Off (off by default; NAV's picker switches it too) | — |
 | SD card | Eject card | action | — |
-| SD card | USB drive | action: the card as a USB drive on a laptop, parked only (a toast says so when moving); Eject on the laptop gives it back and the dash restarts (2.6) | — |
+| SD card | USB drive | action: the card as a USB drive on a laptop; Eject on the laptop gives it back and the dash restarts (2.6) | — |
 | Wi-Fi | Wi-Fi on/off | action | — |
 | Battery | Trim | −1.0 to +1.5, step 0.05 | V |
 | Log | Rate | No log / 1 / 5 / 10 / 25 / 50 Hz | — |

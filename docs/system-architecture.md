@@ -45,7 +45,7 @@ Decisions already made:
 | IMU | Full fusion: lean, pitch, jump detection. |
 | Faults | Never stop. Mark the device dead and keep running. |
 | BLE | In. NimBLE host on the P4, controller on the C6. Phone media and notifications (Android app or an iPhone's AMS/ANCS), the rider's watch heart rate; TPMS later. |
-| Wi-Fi | Updates only, on demand. A hotspot the dash runs while parked, never a station; no stored passwords (§11.7.1). |
+| Wi-Fi | Updates only, on demand. A hotspot the dash runs, never a station; no stored passwords (§11.7.1). |
 
 ---
 
@@ -146,7 +146,7 @@ dash/
 │   │   ├── font5x7.cpp font_aa.cpp icons.cpp
 │   │   ├── shadow.cpp           # the copy of the glass (ui::Shadow)
 │   │   └── app.cpp              # mode/screen dispatch, one live screen
-│   ├── doom/  doomgeneric/      # Doom, parked only (features §31.1)
+│   ├── doom/  doomgeneric/      # Doom (features §31.1)
 ├── sim/  tools/  demo_p4/       # simulator, host tools, the demo board
 └── test/                        # host build: plain cmake + ctest
     ├── CMakeLists.txt           # plain cmake, does not use idf.py
@@ -357,9 +357,10 @@ it is on the other core and lower priority.
 
 **A flash write freezes core 0** for its whole length, up to ~20 ms when
 NVS erases a page: IDF suspends the other core's scheduler and the P4 has
-no flash auto-suspend (IDF v6.0). So nothing writes flash while the bike
-moves: `keeper` and NimBLE's bond store only when `core::flash::still`,
-OTA only parked, and `power` saves the totals at key-off.
+no flash auto-suspend (IDF v6.0). So the dash saves nothing by itself
+while the bike moves: `keeper` only when `core::flash::still`, and `power`
+at key-off. What the rider asks for (OTA, pairing) runs at any speed since
+2.40, at the price of stuttering lamps.
 
 ---
 

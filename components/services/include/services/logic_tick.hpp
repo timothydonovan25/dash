@@ -132,7 +132,6 @@ struct LogicState {
     core::route::SearchHit picked;        // the street a number is for
     char     digits[8] = {};
     bool     house_want = false;
-    uint16_t usb_refused_seq = 0;         // USB drive asked for while moving
     // A place found and gone to: to the card's recent list (route/recent.csv).
     core::route::Dest recent{};
     bool     recent_want = false;

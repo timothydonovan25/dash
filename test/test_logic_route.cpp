@@ -521,23 +521,12 @@ int main() {
         CHECK(r.nav().search == core::state::Nav::SearchOff);
     }
 
-    CASE("USB drive: parked only, and a refusal is counted for the screen");
+    CASE("USB drive: at any speed");
     {
         Ride u;
         u.at(kLatA, kLonA);
         u.run(2);
-        const uint32_t gen0 = u.slots.storage_request.generation();
-        // Parked, with a GPS whose drift reads 4 mph from a poor fix: not moving.
         core::state::Gnss g = u.slots.gnss.get();
-        g.speed_mph = 4.0f;
-        g.hdop = 6.0f;
-        u.slots.gnss.publish(g);
-        u.q.q.emplace_back(CommandId::StorageToHost);
-        u.run(1);
-        CHECK(u.slots.storage_request.generation() != gen0);
-        CHECK(u.slots.storage_request.get().op == core::state::StorageRequest::UsbDrive);
-        CHECK(u.nav().usb_refused_seq == 0);
-        // Riding at 20 mph, wheels and a good fix agreeing: refused, and counted.
         g.speed_mph = 20.0f;
         g.hdop = 0.9f;
         u.slots.gnss.publish(g);
@@ -548,8 +537,8 @@ int main() {
         const uint32_t gen1 = u.slots.storage_request.generation();
         u.q.q.emplace_back(CommandId::StorageToHost);
         u.run(1);
-        CHECK(u.slots.storage_request.generation() == gen1);
-        CHECK(u.nav().usb_refused_seq == 1);
+        CHECK(u.slots.storage_request.generation() != gen1);
+        CHECK(u.slots.storage_request.get().op == core::state::StorageRequest::UsbDrive);
     }
 
     return check::report("logic_route");

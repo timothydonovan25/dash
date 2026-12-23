@@ -36,19 +36,17 @@ int main() {
         CHECK(!keep_password(false, 0, -1));
     }
 
-    CASE("the hotspot goes off when idle, and at once when the bike moves");
+    CASE("the hotspot goes off when idle, and only then");
     {
         const uint32_t t0 = 1000;
-        CHECK(!should_stop(t0 + 1, t0, 0.0f));
-        CHECK(!should_stop(t0 + kIdleOffMs - 1, t0, 0.0f));
-        CHECK(should_stop(t0 + kIdleOffMs, t0, 0.0f));
-        CHECK(should_stop(t0 + 1, t0, 20.0f));
-        CHECK(!should_stop(t0 + 1, t0, kMovingMph));    // walking it about
+        CHECK(!should_stop(t0 + 1, t0));
+        CHECK(!should_stop(t0 + kIdleOffMs - 1, t0));
+        CHECK(should_stop(t0 + kIdleOffMs, t0));
         // A counter that wrapped since the last use is a short gap.
-        CHECK(!should_stop(5, 0xFFFFFF00u, 0.0f));
+        CHECK(!should_stop(5, 0xFFFFFF00u));
         // A page request on the other core stamped its use just after the
         // wifi task read the clock: in use, not 49 days idle.
-        CHECK(!should_stop(t0, t0 + 2, 0.0f));
+        CHECK(!should_stop(t0, t0 + 2));
     }
 
     CASE("the countdown rounds up and stops at zero");

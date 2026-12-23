@@ -16,7 +16,7 @@
 //
 // The page never writes flash itself. An upload's bytes go through
 // Deps::ota_stream to `ota`, which checks the header, writes the dev slot,
-// and refuses unless parked, exactly as for an install from the card.
+// exactly as for an install from the card.
 // Booting the new image stays a button on the dash: nothing on the network
 // can make the bike run code it has not been told to run.
 //
@@ -800,32 +800,14 @@ esp_err_t ui_file_delete(httpd_req_t* r) {
 esp_err_t fw_post(httpd_req_t* r) {
     g_web.touch();
     Deps& d = *g_web.d;
-    auto* sb = static_cast<StreamBufferHandle_t>(d.ota_stream);
-    if (!sb) return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "no stream");
     const size_t size = r->content_len;
-    if (size < core::ota::kHeaderBytes || size > 0x600000) {
-        return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "not a dash.bin");
+    uint32_t gen_before = 0;
+    if (const char* why = ota_feed_begin(d, static_cast<uint32_t>(size), gen_before)) {
+        char body[128];
+        std::snprintf(body, sizeof body, "{\"ok\":false,\"error\":\"%s\"}", why);
+        return send_status(r, "409 Conflict", body);
     }
-
-    // Not while an install is under way. One whose upload was cut off is
-    // still waiting on the stream (ota gives up after 10 s of silence), and
-    // xStreamBufferReset does nothing while a reader is blocked on it: a
-    // retry inside that window fed its bytes to the old install as the rest
-    // of the old image, both failed, and this request could be answered
-    // with the old one's verdict. The page says to try again shortly.
-    {
-        const core::ota::Install now = d.slots->ota.get().install;
-        if (now == core::ota::Install::Checking || now == core::ota::Install::Writing) {
-            return send_status(r, "409 Conflict",
-                               "{\"ok\":false,\"error\":\"an install is still running, "
-                               "try again in a few seconds\"}");
-        }
-    }
-
-    // Anything left from an upload that was cut off goes first.
-    xStreamBufferReset(sb);
-    const uint32_t gen_before = d.slots->ota.generation();
-    d.slots->ota_upload.publish(core::state::OtaUpload{static_cast<uint32_t>(size)});
+    struct End { Deps& d; ~End() { ota_feed_end(d); } } end{d};
 
     size_t sent = 0;
     int quiet = 0;     // receive timeouts in a row (10 s each): a phone gone
@@ -841,15 +823,9 @@ esp_err_t fw_post(httpd_req_t* r) {
                      static_cast<unsigned>(size));
             return ESP_FAIL;
         }
-        size_t queued = 0;
-        while (queued < static_cast<size_t>(n)) {
-            const size_t q = xStreamBufferSend(sb, g_buf + queued, n - queued,
-                                               pdMS_TO_TICKS(10000));
-            if (q == 0) {
-                return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR,
-                                           "the dash stopped taking the upload");
-            }
-            queued += q;
+        if (!ota_feed(d, reinterpret_cast<const uint8_t*>(g_buf), static_cast<size_t>(n))) {
+            return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                       "the dash stopped taking the upload");
         }
         sent += n;
         quiet = 0;
@@ -859,20 +835,11 @@ esp_err_t fw_post(httpd_req_t* r) {
     // Wait for `ota` to come to a verdict on this upload.
     const uint32_t t0 = d.clock->now_ms();
     for (;;) {
-        const core::state::Ota o = d.slots->ota.get();
-        const bool fresh = d.slots->ota.generation() != gen_before;
-        if (fresh && (o.install == core::ota::Install::Done ||
-                      o.install == core::ota::Install::Failed)) {
-            char body[160];
-            if (o.install == core::ota::Install::Done) {
-                std::snprintf(body, sizeof body, "{\"ok\":true,\"dev\":\"%s\"}", o.other_ver);
-            } else {
-                std::snprintf(body, sizeof body, "{\"ok\":false,\"error\":\"%s%s%s\"}",
-                              core::ota::install_error_name(o.error),
-                              o.error == core::ota::InstallError::BadImage ? ": " : "",
-                              o.error == core::ota::InstallError::BadImage
-                                  ? core::ota::image_error_name(o.image_error) : "");
-            }
+        char text[96], body[160];
+        const core::ota::Install v = ota_feed_verdict(d, gen_before, text, sizeof text);
+        if (v != core::ota::Install::Checking) {
+            std::snprintf(body, sizeof body, v == core::ota::Install::Done
+                              ? "{\"ok\":true,\"dev\":\"%s\"}" : "{\"ok\":false,\"error\":\"%s\"}", text);
             g_web.touch();
             return send_json(r, body);
         }
@@ -973,10 +940,9 @@ public:
             // Read the clock again: start() above stamps last_use later than
             // `now`, and an unsigned now - last would then read as days idle.
             now = d_.clock->now_ms();
-            const float mph = d_.slots->motion.get().best_mph;
             const uint32_t last = g_web.last_use_ms.load();
-            if (core::wifi::should_stop(now, last, mph)) {
-                stop(mph > core::wifi::kMovingMph ? "moving" : "idle");
+            if (core::wifi::should_stop(now, last)) {
+                stop("idle");
                 continue;
             }
             if (now - last_pub_ms >= 1000) {
@@ -993,8 +959,8 @@ private:
     void publish() { d_.slots->wifi.publish(w_); }
 
     // Today's password: the stored one while the local date is the day it
-    // was made (or unknown), else a new one, stored with its day. Written
-    // at most once a day and only stopped, since a flash write stalls core 0.
+    // was made (or unknown), else a new one, stored with its day: one flash
+    // write a day at most.
     void day_password(char* out) {
         struct Stored {
             char    pass[core::wifi::kPassLen + 1];
@@ -1017,7 +983,6 @@ private:
             return;
         }
         core::wifi::make_password(esp_random(), esp_random(), out);
-        if (d_.slots->motion.get().best_mph >= core::flash::kStillWheelMph) return;
         std::memcpy(st.pass, out, sizeof st.pass);
         st.day = today;
         if (nvs_open(kPassNs, NVS_READWRITE, &h) != ESP_OK) return;

@@ -34,8 +34,7 @@ bool keep_password(bool have_stored, int32_t stored_day, int32_t today) {
     return have_stored && (today < 0 || today == stored_day);
 }
 
-bool should_stop(uint32_t now_ms, uint32_t last_use_ms, float speed_mph) {
-    if (speed_mph > kMovingMph) return true;
+bool should_stop(uint32_t now_ms, uint32_t last_use_ms) {
     // Signed: a page request on the other core can stamp `last_use_ms` after
     // `now_ms` was read, and unsigned that read as 49 days idle and shut the
     // hotspot mid-upload. Signed still takes the counter's wrap.

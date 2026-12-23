@@ -556,7 +556,7 @@ struct Ota {
 // CONFIG's card eject, handed from `logic` to `storage` like BleRequest.
 struct StorageRequest {
     // UsbDrive: the card to the laptop as a USB drive, or back if it is
-    // there (drivers::UsbDrive). `logic` asks only while parked.
+    // there (drivers::UsbDrive).
     enum Op : uint8_t { None = 0, Eject, UsbDrive };
     uint8_t op = None;
 };
@@ -710,10 +710,6 @@ struct Nav {
     uint8_t  n_hits = 0;
     char     street[24] = {};      // SearchNumber: the street picked
     char     digits[8] = {};       // and the number so far
-
-    // CONFIG -> SD card -> USB drive refused because the bike was moving
-    // (logic's parked check): counts up, and the screen says why.
-    uint16_t usb_refused_seq = 0;
 };
 
 // The hotspot, for the Update screen. Written by `wifi`.
@@ -731,9 +727,9 @@ struct WifiRequest {
     uint8_t op = None;
 };
 
-// An upload from the page is on its way, from `wifi` to `ota`: this many
+// An upload is on its way, from `wifi` or the USB console to `ota`: this many
 // bytes are about to arrive through Deps::ota_stream. `ota` stays the one
-// writer of the dev slot; the web server only carries the bytes to it.
+// writer of the dev slot; the sender only carries the bytes to it.
 struct OtaUpload {
     uint32_t size = 0;
 };

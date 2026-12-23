@@ -100,7 +100,7 @@ blackbox's last column `GpsPhone` is 1 while the position is the phone's.
 hotspot (command `wifi.phone`); once it is up the dash answers on Ctrl
 `W <password>` once per request, and the phone joins it and pulls new
 `logs/*.csv` over `/api/logs`. `W 0` stops it; the hotspot's own rules
-(3 mph, 10 min idle) still apply. Every 30 s, while it changed, Ctrl
+(10 min idle) still apply. Every 30 s, while it changed, Ctrl
 carries `R <dist_mi> <moving_s> <engine_s> <top_mph> <avg_mph> <jumps>
 <best_air_ms> <lean_l_deg> <lean_r_deg>` (`ride_line`); the phone keeps
 the last one as the ride's summary.
@@ -576,11 +576,12 @@ red DEV tag in the top-right corner of every screen.
 |---|---|
 | SD card | `update/dash.bin` on the card → Install from SD. Header checked first (chip, project, size), then written a sector at a time, then the image's own hash checked by `esp_ota_end`. |
 | USB | `tools/flash_dev.py` reads otadata, works out stable as the bootloader would, and writes the other slot without touching otadata. (`idf.py flash` is the other USB path: it makes a new stable.) |
-| Wi-Fi | DIAG → Update → Wi-Fi, then upload `dash-*.bin` from the dash's page. Same header check, same writer, same parked rule as the card; see §11.7.1. |
+| Phone over USB | Backpack → Settings → Install dash firmware over USB (2.39): the console's `ota put` (console.md) feeds the same stream as a Wi-Fi upload. One sender at a time (`Deps::ota_feeding`). Not run on the board. |
+| Wi-Fi | DIAG → Update → Wi-Fi, then upload `dash-*.bin` from the dash's page. Same header check, same writer as the card; see §11.7.1. |
 
-Every write is refused unless parked (not moving, engine off): an erase
-stops the flash cache on both cores, long enough to break the 3 ms
-tach-to-lamp budget.
+Writes run at any speed since 2.40 (parked only before; the rider's
+decision). An erase stops the flash cache on both cores, up to ~20 ms a
+sector, so the shift lamps stutter while an install runs.
 
 **Versions and file names.** `firmware.txt` at the repo root holds the
 version and, in one to three words, what is new. `cmake/dash_version.cmake`
@@ -613,9 +614,9 @@ BLE-only one, so the version check cannot tell them apart: a C6 that answers
 |---|---|
 | On | DIAG → Update → Wi-Fi, or CONFIG → Wi-Fi. A toggle. |
 | Network | `CRF250F-Dash`, WPA2, channel 6, two clients. Channel 6 is `core::ecu::kChannel`: with CONFIG → ECU → Adapter on, Wi-Fi is already up as a station listening for the K-line adapter (features §35), and the hotspot comes up beside it and goes back down to it. |
-| Password | Eight digits from `esp_random`, one per local day (2.30): kept in NVS (`wifipw`) with the day it was made and reused until the GPS date, in CONFIG's zone, moves on; with no GPS date the last one is kept. Written only stopped. Shown on the Update screen and GO TO. |
+| Password | Eight digits from `esp_random`, one per local day (2.30): kept in NVS (`wifipw`) with the day it was made and reused until the GPS date, in CONFIG's zone, moves on; with no GPS date the last one is kept. Shown on the Update screen and GO TO. |
 | Address | `http://192.168.4.1` |
-| Off | The toggle; 10 minutes with no page request (`core::wifi::kIdleOffMs`); or moving faster than 3 mph. |
+| Off | The toggle; 10 minutes with no page request (`core::wifi::kIdleOffMs`). |
 
 **The page** (`services/src/wifi_page.cpp`, no external files) can:
 
@@ -635,7 +636,7 @@ BLE-only one, so the version check cannot tell them apart: a C6 that answers
 - **`ota` stays the one writer of the dev slot.** The upload's bytes go
   through a 16 kB stream buffer (`Deps::ota_stream`) to `ota`, which reads
   them exactly as it reads `update/dash.bin` from the card: header check,
-  board check, parked-only, a sector at a time, the image's own hash at
+  board check, a sector at a time, the image's own hash at
   `esp_ota_end`. A stalled upload (10 s) is abandoned and the slot left
   invalid.
 - **Nothing on the network can boot anything.** An upload only fills the

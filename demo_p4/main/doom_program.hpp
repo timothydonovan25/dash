@@ -24,9 +24,6 @@ public:
     void begin() override;
     void frame(const uint16_t* rgb565) override;
     uint8_t held() const override { return buttons_.mask.load(); }
-    // The demo's bike is a simulation that never stops, so always: here
-    // only the bike board keeps Doom to parked.
-    bool parked() const override { return true; }
 
 private:
     P4Panel&          panel_;

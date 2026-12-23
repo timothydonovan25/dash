@@ -110,13 +110,6 @@ int main() {
         CHECK(other_from(true, SlotState::Invalid) == Other::Invalid);
     }
 
-    CASE("only parked: not moving, engine off");
-    {
-        CHECK(may_write(0.0f, 0.0f));
-        CHECK(!may_write(3.0f, 0.0f));
-        CHECK(!may_write(0.0f, 1400.0f));
-    }
-
     CASE("percent is whole, bounded, and safe for an empty total");
     {
         CHECK(percent(0, 0) == 0);

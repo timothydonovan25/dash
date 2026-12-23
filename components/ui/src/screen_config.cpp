@@ -85,7 +85,7 @@ void action_state(const cfg::ConfigItem& it, const Frame& f, const SystemInfo* s
             copy(out, n, card_state(f, sys));
             break;
         case CommandId::StorageToHost:
-            copy(out, n, sys && sys->sd_usb ? "On laptop" : "Parked only");
+            copy(out, n, sys && sys->sd_usb ? "On laptop" : "");
             break;
         case CommandId::WifiToggle:
             if (f.wifi.state == core::wifi::State::On && f.wifi.clients)

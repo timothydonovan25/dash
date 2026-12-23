@@ -87,18 +87,17 @@ Verdict judge(bool known, size_t peers, bool window_open);
 // times would push the rider's own phone out of the store.
 bool may_evict(size_t peers, bool window_open);
 
-// May NimBLE's bond store write to (or delete from) flash now? Every write
-// to that store is an NVS write, which freezes core 0 (core/flash), and
-// NimBLE makes them on its own: a bond as pairing finishes, a subscription
-// on every reconnect. So:
-//   - nothing while the bike is not `still` (core::flash::still);
+// May NimBLE's bond store write this record? Every write to that store is
+// an NVS write, which freezes core 0 (core/flash), and NimBLE makes them on
+// its own: a bond as pairing finishes, a subscription on every reconnect.
+// At any speed since 2.40, or a phone could not pair in motion. But:
 //   - nothing about a phone that is not bonded unless a new phone is
 //     `welcome` (judge would Keep it). A stranger pairing outside the
 //     window used to be written and then deleted again: two flash writes,
 //     as often as anyone in the car park cared to try.
 // `unbonded_peer` is whether the record belongs to a peer the store holds
 // no bond for (false for records with no peer, like our own IRK).
-bool may_store(bool still, bool unbonded_peer, bool welcome);
+bool may_store(bool unbonded_peer, bool welcome);
 
 // Whether a new phone may bond now: the same rule `judge` applies to an
 // unknown peer once its link has encrypted.

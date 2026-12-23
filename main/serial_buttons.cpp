@@ -173,8 +173,61 @@ bool ui_put_line(const char* line, const services::Deps& d) {
     return true;
 }
 
-void handle(const char* line, ui::ICommandSink& commands, const services::Deps& deps) {
+// `ota put <bytes>`: a dash-*.bin into the dev slot over USB (the Backpack
+// app). The image follows raw, kOtaChunk bytes at a time, each sent only
+// after the line that asks for it: the USB driver drops what its ring buffer
+// cannot hold, and flash writes stall this side. `ota` checks and writes it,
+// like a Wi-Fi upload. Answers:
+//
+//   ota put: at <n>          <n> bytes taken, send the next piece (0 first)
+//   ota put: ok <version>    in the dev slot
+//   ota put: failed: <why>   over; send nothing more
+constexpr size_t kOtaChunk = 1024;
+EXT_RAM_BSS_ATTR uint8_t g_ota_chunk[kOtaChunk];
+
+const char* ota_put(services::Deps& d, uint32_t size, uint32_t gen, char* text, size_t cap) {
+    using core::ota::Install;
+    for (uint32_t done = 0; done < size;) {
+        std::printf("ota put: at %u\n", static_cast<unsigned>(done));
+        std::fflush(stdout);
+        const size_t want = size - done < kOtaChunk ? size - done : kOtaChunk;
+        for (size_t got = 0; got < want;) {
+            const int n = usb_serial_jtag_read_bytes(g_ota_chunk + got, want - got, pdMS_TO_TICKS(3000));
+            if (n <= 0) return "the phone stopped sending";
+            got += static_cast<size_t>(n);
+        }
+        if (!services::ota_feed(d, g_ota_chunk, want)) return "the dash stopped taking it";
+        done += want;
+        if (services::ota_feed_verdict(d, gen, text, cap) == Install::Failed) return text;
+    }
+    for (int i = 0; i < 300; ++i) {     // the last writes and the image's hash: up to 60 s
+        const Install v = services::ota_feed_verdict(d, gen, text, cap);
+        if (v == Install::Failed) return text;
+        if (v == Install::Done) return nullptr;
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    return "no answer from the installer";
+}
+
+bool ota_put_line(const char* line, services::Deps& d) {
+    if (std::strncmp(line, "ota put ", 8) != 0) return false;
+    const uint32_t size = static_cast<uint32_t>(std::strtoul(line + 8, nullptr, 10));
+    uint32_t gen = 0;
+    char text[96];
+    const char* why = services::ota_feed_begin(d, size, gen);
+    if (!why) {
+        why = ota_put(d, size, gen, text, sizeof text);
+        services::ota_feed_end(d);
+    }
+    if (why) std::printf("ota put: failed: %s\n", why);
+    else std::printf("ota put: ok %s\n", text);
+    std::fflush(stdout);
+    return true;
+}
+
+void handle(const char* line, ui::ICommandSink& commands, services::Deps& deps) {
     if (c6_line(line)) return;
+    if (ota_put_line(line, deps)) return;
     if (ui_put_line(line, deps)) return;
     // `gps tx toggle [s]`: GPIO3 (GPS TX, said to be U16-6) taken from UART1
     // and switched high/low once a second for s seconds (default 30), so a
@@ -257,11 +310,11 @@ void handle(const char* line, ui::ICommandSink& commands, const services::Deps& 
         send_screen(deps);
         return;
     }
-    // `usb drive`: the card to the laptop as a USB drive (parked; logic
-    // decides). The console goes quiet until it comes back: unplug, or
+    // `usb drive`: the card to the laptop as a USB drive (CONFIG's
+    // own command). The console goes quiet until it comes back: unplug, or
     // CONFIG -> SD card -> USB drive again (drivers::UsbDrive).
     if (std::strcmp(line, "usb drive") == 0) {
-        ESP_LOGI(kTag, "usb drive: asking (parked only)");
+        ESP_LOGI(kTag, "usb drive: asking");
         commands.post(core::state::Command(core::state::CommandId::StorageToHost));
         return;
     }
@@ -370,6 +423,7 @@ void serial_task(void* arg) {
 
 void start_serial_buttons(ui::ICommandSink& commands, services::Deps& deps) {
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    cfg.rx_buffer_size = 2 * kOtaChunk;   // a whole `ota put` piece, or bytes are dropped
     if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) {
         ESP_LOGW(kTag, "no USB serial driver; serial buttons off");
         return;

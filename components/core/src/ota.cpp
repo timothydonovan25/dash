@@ -196,7 +196,6 @@ Other other_from(bool has_valid_image, SlotState state) {
 const char* install_error_name(InstallError e) {
     switch (e) {
         case InstallError::None:         return "ok";
-        case InstallError::Moving:       return "park first";
         case InstallError::NotStable:    return "run stable first";
         case InstallError::NotDev:       return "run dev first";
         case InstallError::NoCard:       return "no card";
@@ -208,10 +207,6 @@ const char* install_error_name(InstallError e) {
         case InstallError::NoDev:        return "no dev image";
     }
     return "?";
-}
-
-bool may_write(float speed_mph, float rpm) {
-    return speed_mph < 0.5f && rpm < 1.0f;
 }
 
 uint8_t percent(size_t done, size_t total) {

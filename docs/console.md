@@ -154,10 +154,17 @@ the worst case.
   card with no drive mode (2.34.3). `tools/dash_ui_put.py my-layout.dui`
   sends it; the dash checks it with decode(), writes it through a .tmp,
   and shows it at once if it is the active one.
-- `usb drive`: the SD card as a USB drive on the laptop, parked only
+- `ota put <bytes>`: a `dash-*.bin` into the dev slot (2.39;
+  the Backpack app's *Install dash firmware over USB*). The dash asks for
+  each 1024 raw bytes with `ota put: at <n>` and ends with `ota put: ok
+  <version>` or `ota put: failed: <why>`. Send nothing it has not asked for:
+  the USB driver drops what its ring buffer cannot hold. Same checks and
+  writer as a Wi-Fi upload. Host-tested on the app's side only; not run on
+  the board.
+- `usb drive`: the SD card as a USB drive on the laptop
   (CONFIG → SD card → USB drive does the same). The console goes away
   while it is a drive. When the laptop ejects it (or it is unplugged, or
-  nobody claims it in a minute), the dash restarts, ~2 s, parked: the USB
+  nobody claims it in a minute), the dash restarts, ~2 s: the USB
   serial driver did not survive its pads going off and on, and a boot
   brings the console and the card's mount back clean. A power cycle always
   brings the console back too (drivers::UsbDrive).

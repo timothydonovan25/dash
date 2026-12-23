@@ -4,8 +4,7 @@
 // router and stores no passwords. The rider turns it on from DIAG -> Update
 // or CONFIG, joins "CRF250F-Dash" with the password the screen shows, and
 // opens the dash's page. It turns itself off when nobody has used it for a
-// while, and as soon as the bike moves -- a radio nobody is using is power
-// and attack surface for nothing.
+// while: a radio nobody is using is power and attack surface for nothing.
 //
 // This is the policy half; `services/wifi_service` does the radio and the
 // web server.
@@ -20,9 +19,6 @@ inline constexpr const char* kSsid = "CRF250F-Dash";
 // Long enough to fetch a day's logs on a slow phone, short enough that a
 // forgotten hotspot does not run the battery down overnight.
 inline constexpr uint32_t kIdleOffMs = 10u * 60u * 1000u;
-
-// Above this the bike is moving and the hotspot goes off.
-inline constexpr float kMovingMph = 3.0f;
 
 // WPA2 wants 8 to 63 characters. Eight digits, a new set every local day
 // (2.30): easy to type on a phone from the screen, the same all day so a
@@ -45,7 +41,7 @@ bool keep_password(bool have_stored, int32_t stored_day, int32_t today);
 
 // Whether a running hotspot should go off now. `last_use_ms` is when it
 // started or when the page was last asked for anything, whichever is later.
-bool should_stop(uint32_t now_ms, uint32_t last_use_ms, float speed_mph);
+bool should_stop(uint32_t now_ms, uint32_t last_use_ms);
 
 // Whole seconds until the idle timer turns it off; 0 once it is due.
 uint32_t off_in_s(uint32_t now_ms, uint32_t last_use_ms);

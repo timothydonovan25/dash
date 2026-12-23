@@ -122,7 +122,6 @@ enum class Install : uint8_t { Idle = 0, Checking, Writing, Done, Failed };
 
 enum class InstallError : uint8_t {
     None = 0,
-    Moving,        // refused: not parked
     NotStable,     // refused: only stable writes the dev slot
     NotDev,        // refused: promote is done from the dev image it keeps
     NoCard,
@@ -134,10 +133,6 @@ enum class InstallError : uint8_t {
     NoDev,         // boot/promote with nothing in the dev slot
 };
 const char* install_error_name(InstallError e);
-
-// Writing flash stops the cache on both cores for an erase, long enough to
-// blow the 3 ms tach-to-lamp budget. So only parked: not moving, engine off.
-bool may_write(float speed_mph, float rpm);
 
 // Whole percent, 0..100, safe for total 0.
 uint8_t percent(size_t done, size_t total);

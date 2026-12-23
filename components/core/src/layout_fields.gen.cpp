@@ -19,8 +19,8 @@ constexpr EnumName kEnum_core_ota_ImageError_items[] = {{0, "None"}, {1, "TooSho
 constexpr EnumNames kEnum_core_ota_ImageError = {kEnum_core_ota_ImageError_items, 8};
 constexpr EnumName kEnum_core_ota_Install_items[] = {{0, "Idle"}, {1, "Checking"}, {2, "Writing"}, {3, "Done"}, {4, "Failed"}};
 constexpr EnumNames kEnum_core_ota_Install = {kEnum_core_ota_Install_items, 5};
-constexpr EnumName kEnum_core_ota_InstallError_items[] = {{0, "None"}, {1, "Moving"}, {2, "NotStable"}, {3, "NotDev"}, {4, "NoCard"}, {5, "NoFile"}, {6, "BadImage"}, {7, "ReadFailed"}, {8, "FlashFailed"}, {9, "VerifyFailed"}, {10, "NoDev"}};
-constexpr EnumNames kEnum_core_ota_InstallError = {kEnum_core_ota_InstallError_items, 11};
+constexpr EnumName kEnum_core_ota_InstallError_items[] = {{0, "None"}, {1, "NotStable"}, {2, "NotDev"}, {3, "NoCard"}, {4, "NoFile"}, {5, "BadImage"}, {6, "ReadFailed"}, {7, "FlashFailed"}, {8, "VerifyFailed"}, {9, "NoDev"}};
+constexpr EnumNames kEnum_core_ota_InstallError = {kEnum_core_ota_InstallError_items, 10};
 constexpr EnumName kEnum_core_ota_Other_items[] = {{0, "Unknown"}, {1, "Empty"}, {2, "Ready"}, {3, "Invalid"}};
 constexpr EnumNames kEnum_core_ota_Other = {kEnum_core_ota_Other_items, 4};
 constexpr EnumName kEnum_core_ota_Role_items[] = {{0, "Stable"}, {1, "Dev"}};
@@ -407,7 +407,6 @@ const FieldDef kFields[] = {
     {366, "nav.n_hits", "N HITS", "", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.nav.n_hits)); }},
     {367, "nav.street", "STREET", "", "", Type::Str, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return str(f.nav.street); }},
     {368, "nav.digits", "DIGITS", "", "", Type::Str, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return str(f.nav.digits); }},
-    {369, "nav.usb_refused_seq", "USB REFUSED SEQ", "", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.nav.usb_refused_seq)); }},
     {370, "fused.speed_mph", "FUSED SPEED", "mph", "FusedMPH", Type::Num, Quantity::Speed, 0, static_cast<int8_t>(core::state::Dev::Imu), nullptr, [](const Frame& f) { return num(static_cast<double>(f.fused.speed_mph)); }},
     {371, "fused.speed_sigma_mph", "SPEED SIGMA", "mph", "FusedSigma", Type::Num, Quantity::Speed, 1, static_cast<int8_t>(core::state::Dev::Imu), nullptr, [](const Frame& f) { return num(static_cast<double>(f.fused.speed_sigma_mph)); }},
     {372, "fused.speed_valid", "SPEED VALID", "", "", Type::Bool, Quantity::Plain, 0, static_cast<int8_t>(core::state::Dev::Imu), nullptr, [](const Frame& f) { return bln(f.fused.speed_valid); }},

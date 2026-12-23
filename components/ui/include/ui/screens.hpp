@@ -627,8 +627,7 @@ private:
 
 // The two firmware slots and updating them (§11.7). Three actions, each a
 // focusable row; everything else is read-only. Promotion is only ever done
-// here, by hand, from the dev image being kept. Every action is refused by
-// `ota` unless parked, and the status line says so.
+// here, by hand, from the dev image being kept.
 class UpdateScreen final : public Screen {
 public:
     const char* name() const override { return "UPDATE"; }
