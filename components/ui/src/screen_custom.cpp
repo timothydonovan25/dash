@@ -94,6 +94,9 @@ void needle(Canvas& c, int16_t cx, int16_t cy, float deg, float len, float tail,
     c.fill_quad(tx, ty, rx, ry, bx, by, lx, ly, ink);
 }
 
+// Field ids (permanent, layout_fields.gen.cpp): motion.best_mph, fused.speed_mph.
+constexpr uint16_t kSpeedField = 23, kFusedSpeedField = 370;
+
 const char* const kPoints[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
 }  // namespace
 
@@ -103,6 +106,7 @@ void ReadoutWidget::configure(const lay::Readout* r, uint8_t* trace) {
     r_ = r;
     f_ = r ? lay::find_field(r->field) : nullptr;
     trace_ = trace;
+    speed_shown_ = -1;
     trace_n_ = 0;
     trace_head_ = 0;
     trace_next_ms_ = 0;
@@ -158,7 +162,17 @@ void ReadoutWidget::update(const core::state::Frame& fr, const lay::ShowCtx& c) 
         if (text_.set("?")) touch();
         return;
     }
-    const lay::Shown s = lay::show(*f_, fr, c, r_->decimals);
+    lay::Shown s = lay::show(*f_, fr, c, r_->decimals);
+    // The live speed as a whole number, held as the built-in screens hold it.
+    if (f_->id == kSpeedField || f_->id == kFusedSpeedField) {
+        if (!s.valid) {
+            speed_shown_ = -1;
+        } else if (!std::strchr(s.text, '.')) {
+            const float x = core::units::speed_for_display(static_cast<float>(s.number), c.units, nullptr);
+            speed_shown_ = static_cast<int16_t>(std::lround(core::units::steady_speed(speed_shown_, x)));
+            core::units::fmt_value(s.text, sizeof s.text, speed_shown_, 0, true);
+        }
+    }
     bool changed = text_.set(s.text);
     changed |= assign_t(unit_, s.unit);
     changed |= assign_t(valid_, s.valid);

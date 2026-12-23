@@ -348,7 +348,10 @@ Seven screens, cycled by B.
 ### 6.1 SPEED (screen 0)
 The main riding screen. It has no title bar, to leave every pixel for data.
 - Big speed. The source is set by CONFIG → Display → Speedo: Wheels or
-  Fused.
+  Fused. The number holds until the speed is more than 0.8 away from it
+  (2.38.7, `units::steady_speed`), so it does not flip between two numbers.
+  Every built-in speedo and the live speed on custom screens do the same;
+  the logs, the odometer and the limit block use the raw speed.
 - Big rpm, a tach bar (stem plus flare section) and an on-screen shift strip
   that mirrors the lamps.
 - Gear, from the neutral switch or the gear estimator.
@@ -529,7 +532,10 @@ its own under the distance, as large and in the same colour (2.34.6).
 - **Over the limit**: a whole mph or more over it (the speedo's speed), the
   whole limit block on SPEED turns amber and reads `+7` over `OVER`; under
   it again, it goes back to the limit. No hysteresis, and no lamps.
-- Off the route for 5 s, it reroutes. On a road over the speed limit, it
+- Off the route for 5 s, it reroutes. It knows the direction of travel above
+  8 mph and routes on ahead unless going back saves more than a minute; if
+  the route starts behind the bike, it shows a U-turn and "Turn around"
+  (2.38.7). On a road over the speed limit, it
   routes along it, and back under the limit once off it (2.6).
 - Short E switches to the **route view** and back (2.7): the whole route
   fitted to the screen, north up, blue with stretches over the limit amber, the

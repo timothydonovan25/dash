@@ -40,6 +40,18 @@ int main() {
 
     Buf b;
 
+    CASE("a speedo holds its number until the speed is 0.8 away, and always reaches 0");
+    {
+        const auto step = [](float shown, float v) { return std::round(steady_speed(shown, v)); };
+        CHECK(step(50, 50.7f) == 50);
+        CHECK(step(50, 50.9f) == 51);
+        CHECK(step(51, 50.3f) == 51);
+        CHECK(step(51, 50.1f) == 50);
+        CHECK(step(50, 72.4f) == 72);
+        CHECK(step(1, 0.4f) == 0);
+        CHECK(std::isnan(steady_speed(50, NAN)));
+    }
+
     CASE("fixed-point formatting rounds, and does not invent a minus zero");
     fmt_float(b.b, sizeof b.b, 12.345f, 2);   CHECK(eq(b.b, "12.35"));
     fmt_float(b.b, sizeof b.b, 12.344f, 2);   CHECK(eq(b.b, "12.34"));

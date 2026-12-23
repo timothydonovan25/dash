@@ -152,6 +152,18 @@ int main() {
         CHECK(!f.update(r, east(-30), true, 1000, 270.0f).wrong_way);
     }
 
+    CASE("a route starting behind the bike: turn back, through a stop, until it has");
+    {
+        Follower f;
+        Progress p = f.update(r, east(-10), true, 0, 270.0f);
+        CHECK(p.turn_back && p.to_cue_dm == 0);
+        CHECK(f.update(r, east(-20), true, 1000).turn_back);           // stopped: no course
+        p = f.update(r, east(-10), true, 2000, 90.0f);                 // turned round
+        CHECK(!p.turn_back && p.to_cue_dm > 0);
+        f.update(r, east(600), true, 3000, 90.0f);
+        CHECK(!f.update(r, east(590), true, 4000, 270.0f).turn_back);  // under way: wrong_way's job
+    }
+
     CASE("a road used both ways: the course picks the side being ridden");
     {
         RouteStorage<16, 2> m2;

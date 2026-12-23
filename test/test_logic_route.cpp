@@ -293,6 +293,25 @@ int main() {
         CHECK_NEAR(fast_ft, 2000 * 3.28084, 60);
     }
 
+    CASE("heading away from a route's start: a U-turn cue, until turned round");
+    {
+        const auto ride = [&](float course) {
+            r.at(kLatA, kLonA + 2 * kKmLon);
+            core::state::Gnss g = r.slots.gnss.get();
+            g.speed_mph = 30.0f;
+            g.course_deg = course;
+            r.slots.gnss.publish(g);
+            r.run(2);
+            return r.nav();
+        };
+        core::state::Nav n = ride(270.0f);
+        CHECK(n.cue_kind == uint8_t(core::route::CueKind::UTurn));
+        CHECK(n.to_cue_ft == 0.0f && std::string(n.cue_road) == "Turn around");
+        n = ride(90.0f);
+        CHECK(n.cue_kind != uint8_t(core::route::CueKind::UTurn));
+        CHECK(n.to_cue_ft > 0.0f);
+    }
+
     CASE("arriving");
     {
         r.at(kLatA + 0.01 * kKmLat, kLonA + 4 * kKmLon);

@@ -237,7 +237,7 @@ void SpeedScreen::update(const Frame& f) {
     const float shown = u::speed_for_display(mph, units(), &unit);
     const bool speed_ok = f.health.working(Dev::Gnss) || f.motion.front_mph > 0.0f ||
                           f.motion.rear_mph > 0.0f;
-    speed_.set(shown, speed_ok);
+    speed_.set_speed(shown, speed_ok);
 
     rpm_.set(u::rpm_for_display(f.engine.rpm), f.engine.rpm > 0.0f || f.engine.neutral);
     // The held lamp too, as the handlebar shows it (Engine::shift_hold).
@@ -535,7 +535,7 @@ void MediaScreen::enter(Canvas&) {
 void MediaScreen::update(const Frame& f) {
     const bool speed_ok = f.health.working(Dev::Gnss) || f.motion.front_mph > 0.0f ||
                           f.motion.rear_mph > 0.0f;
-    speed_.set(u::speed_for_display(f.motion.best_mph, units(), nullptr), speed_ok);
+    speed_.set_speed(u::speed_for_display(f.motion.best_mph, units(), nullptr), speed_ok);
     limit_block(lim_, lim_cap_, f, f.motion.best_mph, speed_ok);
 
     const bool playing = f.media.updated_ms != 0;
@@ -633,7 +633,7 @@ void MinimalScreen::update(const Frame& f) {
     speed_.configure(unit, 0, 22);
     const bool speed_ok = f.health.working(Dev::Gnss) || f.motion.front_mph > 0.0f ||
                           f.motion.rear_mph > 0.0f;
-    speed_.set(shown, speed_ok);
+    speed_.set_speed(shown, speed_ok);
 
     limit_block(lim_, lim_cap_, f, f.motion.best_mph, speed_ok);
 
@@ -1285,7 +1285,7 @@ void TripMapScreen::update(const Frame& f) {
     heading_.set(f.gnss.course_deg, moving);
 
     const char* sunit = "mph";
-    speed_.set(u::speed_for_display(f.motion.best_mph, units(), &sunit),
+    speed_.set_speed(u::speed_for_display(f.motion.best_mph, units(), &sunit),
                f.gnss.fix);
     speed_.set_unit(sunit);
 

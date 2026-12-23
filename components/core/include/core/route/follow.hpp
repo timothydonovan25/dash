@@ -34,6 +34,9 @@ struct Progress {
     bool     off_route = false;   // beyond off_route_dm right now
     bool     reroute   = false;   // true on the one update the off-route timer runs out
     bool     wrong_way = false;   // riding against the route (FollowConfig::wrong_way_dm)
+    // At the route's start and heading away from it: the next cue is a
+    // U-turn, here (to_cue_dm 0). Holds through a stop, until turned round.
+    bool     turn_back = false;
     bool     arrived   = false;   // latched until reset()
     uint32_t seg       = 0;       // the segment the bike is on
     uint32_t along_dm  = 0;       // from the route's start
@@ -79,6 +82,7 @@ private:
     uint32_t off_since_ms_ = 0;
     uint32_t max_along_dm_ = 0;   // the furthest along the route reached
     LimitHold mph_;               // Progress::mph, reset with each route
+    bool turn_back_ = false;
     bool off_ = false;
     bool asked_ = false;
     bool arrived_ = false;

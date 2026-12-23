@@ -928,6 +928,11 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
                 std::memcpy(n.cue_road, rd.cue_names[p.cue], sizeof n.cue_road);
                 n.cue_road[sizeof n.cue_road - 1] = '\0';
             }
+            if (p.turn_back) {
+                n.cue_kind = static_cast<uint8_t>(core::route::CueKind::UTurn);
+                n.cue_turn_deg = 180;
+                std::snprintf(n.cue_road, sizeof n.cue_road, "Turn around");
+            }
             n.to_cue_ft = p.to_cue_dm * 0.328084f;
             n.remain_mi = p.remain_dm / 16093.44f;
             n.remain_s = p.remain_ds / 10;

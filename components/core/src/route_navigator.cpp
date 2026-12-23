@@ -31,7 +31,7 @@ uint32_t Navigator::flags() const {
 }
 
 void Navigator::request_from(Point here) {
-    req_ = Request{here, dest_, flags()};
+    req_ = Request{here, dest_, flags(), course_deg_};
     pending_ = true;
     last_request_ms_ = now_ms_;
 }
@@ -118,6 +118,7 @@ Progress Navigator::tick(const Route* live, Point here, bool fix, uint32_t now_m
                          float course_deg) {
     now_ms_ = now_ms;
     if (fix) here_ = here;
+    course_deg_ = fix ? course_deg : -1.0f;
     if (phase_ == Phase::Arrived && now_ms - arrived_ms_ >= cfg_.arrived_hold_ms) cancel();
     if (!live || !following()) return Progress{};
     const Progress p = follower_.update(*live, here, fix, now_ms, course_deg);

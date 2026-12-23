@@ -791,6 +791,7 @@ private:
     // when this changes. -1: no reading. Turn: kind * 1000 + degrees + 500.
     int16_t      level_ = 0;
     Color        ink_ = 0;
+    int16_t      speed_shown_ = -1;   // the live speed's whole number on screen; -1 none
     uint8_t*     trace_ = nullptr;
     uint8_t      trace_n_ = 0;
     uint8_t      trace_head_ = 0;

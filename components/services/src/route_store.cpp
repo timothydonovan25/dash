@@ -42,7 +42,7 @@ void do_query(RouteMailbox& box, RouteEngine& eng) {
     RouteData& d = box.data[box.into & 1];
     box.stats = QueryStats{};
     box.status = query(eng.graph, box.req.variant_flags, box.req.from, box.req.to,
-                       eng.search.mem(), d.route, &box.stats);
+                       eng.search.mem(), d.route, &box.stats, box.req.course_deg);
     d.route.variant_flags = box.req.variant_flags;
     if (box.status != Status::Ok) return;
     // The names `logic` and the screen need, read here where the card is.

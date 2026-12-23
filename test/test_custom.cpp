@@ -128,6 +128,33 @@ int main() {
         CHECK(std::strcmp(fx.app.current().name(), "CRUISE") == 0);
     }
 
+    CASE("the speed holds its number until 0.8 away, on SPEED and on a custom screen");
+    {
+        static lay::Deck d;
+        lay::default_deck(d);
+        Fixture fx;
+        Glass g;
+        fx.app.set_deck(&d);
+        fx.app.begin(g.canvas);
+        for (int screen = 0; screen < 2; ++screen) {
+            const auto shot = [&](float mph) {
+                core::state::Frame f{};
+                f.gnss.fix = true;
+                f.motion.front_mph = f.motion.best_mph = mph;
+                fx.app.update(f);
+                fx.app.render(g.canvas, true);
+                return std::vector<uint16_t>(std::begin(g.px), std::end(g.px));
+            };
+            const auto fifty = shot(50.0f);
+            CHECK(shot(50.7f) == fifty);
+            const auto fifty_one = shot(50.9f);
+            CHECK(fifty_one != fifty);
+            CHECK(shot(50.3f) == fifty_one);
+            CHECK(shot(50.1f) == fifty);
+            press(fx.app, g.canvas, Button::B);
+        }
+    }
+
     CASE("a classic deck changes nothing from the compiled-in switch");
     {
         static lay::Deck d;

@@ -52,6 +52,11 @@ constexpr float gal_from_l(float l)       { return l / kLitrePerGal; }
 
 float speed_for_display(float mph, System s, const char** unit);
 
+// What a whole-number speedo should show for `value` when it reads `shown`:
+// `shown` until the value is more than 0.8 away, so a speed resting on a
+// rounding edge does not flip between two numbers. Always 0 at a standstill.
+float steady_speed(float shown, float value);
+
 // Revs as a number on screen: to the nearest 10. Nobody reads single rpm at
 // 60 Hz, and the last digit flickering with tach noise repainted the rpm
 // tile on every frame. The tach bar and the lamps use the raw value.

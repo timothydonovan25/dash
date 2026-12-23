@@ -66,6 +66,19 @@ int main() {
         CHECK_NEAR(p.remain_dm, 7000, 5);
     }
 
+    CASE("the direction of travel goes with the request, and is forgotten without a fix");
+    {
+        Navigator nav;
+        nav.set_map(true);
+        Request q;
+        nav.tick(nullptr, Point{}, true, 0, 90.0f);
+        CHECK(nav.start(Point{1, 1}, Point{}, true) && nav.take_request(q));
+        CHECK(q.course_deg == 90.0f);
+        nav.tick(nullptr, Point{}, false, 100, 90.0f);
+        CHECK(nav.start(Point{1, 1}, Point{}, true) && nav.take_request(q));
+        CHECK(q.course_deg < 0.0f);
+    }
+
     CASE("dirt avoided: the request says so");
     {
         Navigator n;

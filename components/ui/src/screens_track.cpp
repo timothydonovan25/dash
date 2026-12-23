@@ -140,7 +140,7 @@ void LapScreen::update(const Frame& f) {
     lap_count_.set(static_cast<float>(f.lap.count), true);
 
     const char* sunit = "mph";
-    speed_.set(u::speed_for_display(f.motion.best_mph, units(), &sunit),
+    speed_.set_speed(u::speed_for_display(f.motion.best_mph, units(), &sunit),
                f.gnss.fix);
     speed_.set_unit(sunit);
 
