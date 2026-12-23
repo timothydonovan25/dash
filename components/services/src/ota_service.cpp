@@ -12,9 +12,8 @@
 //     stable again -- unless the rider promotes it from DIAG -> Update.
 //
 // Then it waits for the Update screen's requests, handed over by `logic`.
-// Every request that writes flash is refused unless the bike is parked: an
-// erase stops the flash cache on both cores, long enough to break the 3 ms
-// tach-to-lamp budget on core 0.
+// They run at any speed (2.40, the rider's decision): each sector's erase
+// freezes core 0 up to ~20 ms, so the shift lamps stutter during an install.
 #include "services/services.hpp"
 
 #include "core/ota/ota.hpp"
@@ -28,6 +27,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace services {
@@ -186,19 +186,12 @@ private:
         publish();
     }
 
-    bool parked() const {
-        const core::state::Motion m = d_.slots->motion.get();
-        const core::state::Engine e = d_.slots->engine.get();
-        return core::ota::may_write(m.best_mph, e.rpm);
-    }
-
     // The rider's decision, made while dev is running: keep it. Confirming
     // the running image is the whole of it -- the bootloader then treats it
     // as the stable one, and the old stable becomes the slot the next
     // install writes. No restart.
     void promote() {
         if (o_.role != Role::Dev) return fail(InstallError::NotDev);
-        if (!parked()) return fail(InstallError::Moving);
         if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
             return fail(InstallError::FlashFailed);
         }
@@ -240,7 +233,6 @@ private:
     bool may_install() {
         if (o_.role != Role::Stable) { fail(InstallError::NotStable); return false; }
         if (!other_) { fail(InstallError::FlashFailed); return false; }   // no second slot
-        if (!parked()) { fail(InstallError::Moving); return false; }
         return true;
     }
 
@@ -309,7 +301,6 @@ private:
             // watchdog panicked the board 75 % into a phone upload. One tick
             // a chunk, ~0.6 s over a 2.4 MB image.
             vTaskDelay(1);
-            if (!parked()) return abort_with(InstallError::Moving);
             got = size - done < kChunk ? size - done : kChunk;
             if (!src.read(g_chunk, got)) return abort_with(InstallError::ReadFailed);
         }
@@ -334,7 +325,6 @@ private:
     void boot_dev() {
         if (o_.role != Role::Stable) return fail(InstallError::NotStable);
         if (!other_) return fail(InstallError::NoDev);
-        if (!parked()) return fail(InstallError::Moving);
         read_other(o_, other_);
         if (o_.other != core::ota::Other::Ready) return fail(InstallError::NoDev);
 
@@ -363,6 +353,57 @@ void ota_task(void* arg) {
 }
 
 }  // namespace
+
+const char* ota_feed_begin(Deps& d, uint32_t size, uint32_t& gen) {
+    auto* sb = static_cast<StreamBufferHandle_t>(d.ota_stream);
+    if (!sb) return "no stream";
+    if (size < core::ota::kHeaderBytes || size > 0x600000) return "not a dash.bin";
+    static const char* const kBusy = "an install is still running, try again in a few seconds";
+    if (d.ota_feeding.exchange(true)) return kBusy;
+    // Not while an install is under way. One whose upload was cut off is
+    // still waiting on the stream (ota gives up after 10 s of silence), and
+    // xStreamBufferReset does nothing while a reader is blocked on it: a
+    // retry inside that window fed its bytes to the old install as the rest
+    // of the old image, both failed, and the retry could be answered with
+    // the old one's verdict.
+    const Install now = d.slots->ota.get().install;
+    if (now == Install::Checking || now == Install::Writing) {
+        d.ota_feeding.store(false);
+        return kBusy;
+    }
+    xStreamBufferReset(sb);    // anything left from an upload that was cut off
+    gen = d.slots->ota.generation();
+    d.slots->ota_upload.publish(core::state::OtaUpload{size});
+    return nullptr;
+}
+
+bool ota_feed(Deps& d, const uint8_t* p, size_t n) {
+    auto* sb = static_cast<StreamBufferHandle_t>(d.ota_stream);
+    while (n) {
+        const size_t q = xStreamBufferSend(sb, p, n, kStreamStall);
+        if (q == 0) return false;
+        p += q;
+        n -= q;
+    }
+    return true;
+}
+
+Install ota_feed_verdict(const Deps& d, uint32_t gen, char* text, size_t n) {
+    if (d.slots->ota.generation() == gen) return Install::Checking;
+    const core::state::Ota o = d.slots->ota.get();
+    if (o.install == Install::Done) {
+        std::snprintf(text, n, "%s", o.other_ver);
+    } else if (o.install == Install::Failed) {
+        const bool image = o.error == InstallError::BadImage;
+        std::snprintf(text, n, "%s%s%s", core::ota::install_error_name(o.error), image ? ": " : "",
+                      image ? core::ota::image_error_name(o.image_error) : "");
+    } else {
+        return Install::Checking;
+    }
+    return o.install;
+}
+
+void ota_feed_end(Deps& d) { d.ota_feeding.store(false); }
 
 void start_ota(Deps& d) {
     // 16 kB: four upload chunks in flight while the flash writes catch up.

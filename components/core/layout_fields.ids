@@ -369,7 +369,7 @@
 366 nav.n_hits
 367 nav.street
 368 nav.digits
-369 nav.usb_refused_seq
+369 nav.usb_refused_seq retired
 370 fused.speed_mph
 371 fused.speed_sigma_mph
 372 fused.speed_valid

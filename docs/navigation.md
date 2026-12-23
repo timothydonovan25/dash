@@ -54,7 +54,7 @@ cp map.rgf /path/to/card/route/map.rgf        # or upload it on the Wi-Fi page (
 ```
 
 **Updating the map on the bike without pulling the card:** CONFIG → SD
-card → USB drive (parked), copy `route/` onto the drive, Eject; the dash
+card → USB drive, copy `route/` onto the drive, Eject; the dash
 restarts on the new map. Measured 2026-11-05: the 122 MB Arkansas map in
 146 s (~835 KB/s), verified, and routed on straight after. Over the Wi-Fi
 page a state map is ~22 min (68–91 KB/s); use that for a --bbox map or

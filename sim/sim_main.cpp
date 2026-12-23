@@ -284,7 +284,7 @@ struct FakeWifi {
         slots.wifi.publish(w);
     }
 
-    void step(core::state::Slots& slots, uint32_t now, float speed_mph, bool in_use) {
+    void step(core::state::Slots& slots, uint32_t now, bool in_use) {
         using core::wifi::State;
         const core::state::Wifi before = w;
         const uint32_t g = slots.wifi_request.generation();
@@ -308,7 +308,7 @@ struct FakeWifi {
         if (w.state == State::On) {
             if (in_use) last_use_ms = now;
             w.clients = in_use ? 1 : 0;
-            if (core::wifi::should_stop(now, last_use_ms, speed_mph)) {
+            if (core::wifi::should_stop(now, last_use_ms)) {
                 w = core::state::Wifi{};
             } else {
                 w.off_in_s = static_cast<uint16_t>(core::wifi::off_in_s(now, last_use_ms));
@@ -457,9 +457,6 @@ struct FakeOta {
         if (g != gen) {
             gen = g;
             dirty = true;
-            const core::state::Motion m = slots.motion.get();
-            const core::state::Engine e = slots.engine.get();
-            const bool parked = ota::may_write(m.best_mph, e.rpm);
             auto fail = [&](ota::InstallError err) {
                 o.install = ota::Install::Failed;
                 o.error = err;
@@ -467,7 +464,6 @@ struct FakeOta {
             const uint8_t op = slots.ota_request.get().op;
             if (op == core::state::OtaRequest::Promote) {
                 if (o.role != ota::Role::Dev) fail(ota::InstallError::NotDev);
-                else if (!parked) fail(ota::InstallError::Moving);
                 else {
                     o.role = ota::Role::Stable;
                     o.install = ota::Install::Idle;
@@ -475,8 +471,6 @@ struct FakeOta {
                 }
             } else if (o.role != ota::Role::Stable) {
                 fail(ota::InstallError::NotStable);
-            } else if (!parked) {
-                fail(ota::InstallError::Moving);
             } else if (op == core::state::OtaRequest::InstallSd) {
                 o.other = ota::Other::Ready;
                 std::snprintf(o.other_ver, sizeof o.other_ver, "sim-dev");
@@ -900,7 +894,7 @@ int main() {
             services::serve_tracks(tracks, card);
             services::serve_route(route_box, route_engine, card);
         }
-        fake_wifi.step(slots, now, bike.speed_mph(), wifi_in_use);
+        fake_wifi.step(slots, now, wifi_in_use);
         fake_ble.step(slots, health, now, phone_on);
         fake_heart.step(slots, settings, now, hr_bpm, hr_off_wrist);
 

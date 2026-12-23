@@ -211,8 +211,9 @@ build dies in `espcoredump`). Include prefix and namespace are still `hal`.
   and the bike panics after 5 s. Nothing added to those loops may block
   that long.
 - **A flash write freezes core 0** (up to ~20 ms). Nothing writes flash
-  while the bike moves: `keeper` and the bond store only when
-  `core::flash::still`, OTA only parked, `power` at key-off.
+  by itself while the bike moves: `keeper` only when `core::flash::still`,
+  `power` at key-off. What the rider asks for (OTA, pairing) runs at any
+  speed (2.40).
 - **The panel bus is the other budget.** A full frame is ~12 ms. `render`
   sends only what changed, through `ui::Shadow`. **Anything that moves must
   be a widget**: background chrome is redrawn only on a full repaint.

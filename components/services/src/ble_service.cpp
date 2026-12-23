@@ -261,9 +261,7 @@ struct Ctx {
     // whether a new bond may push the oldest out of a full store.
     std::atomic<bool> may_evict{true};
     // Written by the `ble` task, read by the store gate on the host task
-    // (core::ble::may_store): whether the bike is still enough to write
-    // flash, and whether a new phone may bond.
-    std::atomic<bool> still{false};
+    // (core::ble::may_store): whether a new phone may bond.
     std::atomic<bool> welcome{false};
     // A bonded phone that asked to pair again (REPEAT_PAIRING): its old
     // bond is deleted first, and its new one must not then be refused as a
@@ -273,7 +271,6 @@ struct Ctx {
     // NimBLE's own NVS-backed store, which the gate wraps.
     int (*store_read)(int, const ble_store_key*, ble_store_value*) = nullptr;
     int (*store_write)(int, const ble_store_value*) = nullptr;
-    int (*store_delete)(int, const ble_store_key*) = nullptr;
 
     // The watch. Set by the `ble` task before it connects, and only then,
     // so the host task's reads cannot see one half written: the store gate
@@ -601,10 +598,6 @@ int gap_event(ble_gap_event* ev, void*) {
         case BLE_GAP_EVENT_REPEAT_PAIRING: {
             // The phone forgot the bond and wants to pair again. Drop ours
             // and let it, rather than locking out the one phone this is for.
-            // Not while moving: the old bond could be deleted but the new
-            // one not written, and the phone would be locked out instead.
-            // It asks again on its next connection.
-            if (!g_ctx.still.load()) return BLE_GAP_REPEAT_PAIRING_IGNORE;
             ble_gap_conn_desc desc;
             if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &desc) == 0) {
                 g_ctx.rebond = desc.peer_id_addr;
@@ -918,7 +911,7 @@ int gated_store_write(int type, const ble_store_value* val) {
         case BLE_STORE_OBJ_TYPE_PEER_ADDR: stranger = unbonded(val->rpa_rec.peer_addr); break;
         default: break;
     }
-    if (!core::ble::may_store(g_ctx.still.load(), stranger, g_ctx.welcome.load())) {
+    if (!core::ble::may_store(stranger, g_ctx.welcome.load())) {
         return BLE_HS_ESTORE_FAIL;
     }
     const int rc = g_ctx.store_write(type, val);
@@ -928,11 +921,6 @@ int gated_store_write(int type, const ble_store_value* val) {
         g_ctx.rebond_valid = false;
     }
     return rc;
-}
-
-int gated_store_delete(int type, const ble_store_key* key) {
-    if (!core::ble::may_store(g_ctx.still.load(), false, true)) return BLE_HS_ESTORE_FAIL;
-    return g_ctx.store_delete(type, key);
 }
 
 // ESP-Hosted's, on the default event loop's task. With
@@ -1062,9 +1050,7 @@ bool bring_up(Deps& d, char* c6_fw, size_t c6_fw_len) {
     // persists reaches flash while the bike moves (gated_store_write).
     g_ctx.store_read = ble_hs_cfg.store_read_cb;
     g_ctx.store_write = ble_hs_cfg.store_write_cb;
-    g_ctx.store_delete = ble_hs_cfg.store_delete_cb;
     ble_hs_cfg.store_write_cb = gated_store_write;
-    ble_hs_cfg.store_delete_cb = gated_store_delete;
 
     // Pinned to core 1 by CONFIG_BT_NIMBLE_PINNED_TO_CORE_1; main.cpp
     // fails the build if that ever comes undone.
@@ -2014,8 +2000,6 @@ void ble_task(void* arg) {
 
     setup_cover(d);
     demote_radio_tasks(true);
-    // Before NimBLE starts: its store loads, and may write, at sync.
-    g_ctx.still.store(still_for_flash(d));
     core::state::BleDiag diag;
     if (!bring_up(d, diag.c6_fw, sizeof diag.c6_fw)) {
         d.slots->ble_diag.publish(diag);   // whatever was learned before it failed
@@ -2218,12 +2202,12 @@ void ble_task(void* arg) {
                             if (!known) {
                                 load_peers(peers);
                                 if (!peers.contains(e.peer)) {
-                                    // Welcome, but the store gate held the
-                                    // bond back (the bike was moving). The
+                                    // Welcome, but the store did not take the
+                                    // bond (a failed write). The
                                     // phone thinks it is bonded and the
                                     // dash does not; drop it, keep the
-                                    // window, and let it pair again parked.
-                                    ESP_LOGW(kTag, "new phone paired while moving, bond not saved; pair again when stopped");
+                                    // window, and let it pair again.
+                                    ESP_LOGW(kTag, "new phone paired, bond not saved; pair again");
                                     drop(conn, BLE_ERR_AUTH_FAIL);
                                     dropping = true;
                                     break;
@@ -2328,8 +2312,6 @@ void ble_task(void* arg) {
                     // Every bond, and the link: the next phone pairs freely.
                     // The phone keeps its half of the bond until the rider
                     // forgets the dash in Android's Bluetooth settings too.
-                    // The clear itself is a flash write, so it waits for
-                    // the bike to be still (below); the link goes now.
                     ESP_LOGI(kTag, "forgetting every bonded phone");
                     window.close();
                     forget_pending = true;
@@ -2371,10 +2353,7 @@ void ble_task(void* arg) {
             dropping = true;
         }
 
-        // Still enough to write flash? The store gate asks on the host task.
-        const bool still = still_for_flash(d);
-        g_ctx.still.store(still);
-        if (forget_pending && still) {
+        if (forget_pending) {
             forget_pending = false;
             if (ble_store_clear() != 0) ESP_LOGW(kTag, "bond store clear failed");
             load_peers(peers);

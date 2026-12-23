@@ -50,7 +50,7 @@ struct Slots {
     Published<StorageRequest> storage_request; // logic, like ble_request
     Published<Wifi>        wifi;          // wifi
     Published<WifiRequest> wifi_request;  // logic, like ble_request
-    Published<OtaUpload>   ota_upload;    // wifi
+    Published<OtaUpload>   ota_upload;    // wifi or the USB console, whichever holds Deps::ota_feeding
     // Not in Frame: the fuel log's totals (core::fuel::Persist), for keeper
     // to save while still and power at key-off. Trip carries what is shown.
     Published<core::fuel::Persist> fuel_persist;  // logic

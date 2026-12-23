@@ -679,7 +679,7 @@ reader, created statically in `ota_service.cpp` (16 kB) and handed over as
   (a send that times out fails the HTTP request with a 500).
 - `ota` `xStreamBufferReceive`s with a timeout and writes the flash a sector
   at a time, with exactly the checks it applies to an install from the SD
-  card (header, board, parked-only, final hash).
+  card (header, board, final hash).
 - If nothing arrives for 10 s the upload is abandoned and the slot left
   invalid; `xStreamBufferReset` clears the pipe for the next attempt.
 
@@ -900,7 +900,7 @@ created once in `main/wiring.cpp` (`g_slots`) and every task reaches it as
 
 | Slot | Payload | Writer | Read by |
 |---|---|---|---|
-| `engine` | `Engine` | `ctrl` | `logic`, `ota`, `power`, and `still_for_flash` (for `keeper`, `ble`); the Frame |
+| `engine` | `Engine` | `ctrl` | `logic`, `ota`, `power`, and `still_for_flash` (for `keeper`); the Frame |
 | `motion` | `Motion` | `ctrl` | `logic`, `imu`, `ota`, `wifi`, `still_for_flash`; the Frame |
 | `attitude` | `Attitude` | `imu` | `logic`, `logger` (detail log), `keeper` (the USB IMU stream); the Frame |
 | `gnss` | `Gnss` | `gnss` | `ctrl`, `imu`, `logic`, `keeper`, `logger`, `still_for_flash`; the Frame |
@@ -1355,8 +1355,7 @@ Take DIAG → Update → Install from SD:
 3. `logic` (core 0) wakes, drains the queue, and publishes
    `OtaRequest{InstallSd}` to `slots->ota_request`.
 4. `ota` (core 1) sees `ota_request.generation()` move, reads the request,
-   checks `core::ota::may_write` (parked: not moving, engine off), and
-   either starts the install or records the refusal.
+   and either starts the install or records why not.
 5. `ota` publishes progress in `slots->ota` (`install`, `install_pct`,
    `error`), which reaches the Update screen through the next Frame.
 
@@ -1865,12 +1864,11 @@ any reset returns to stable. It then waits for `ota_request` and
 - **InstallSd**: read `update/dash.bin` from the card, check its header
   (chip, project, size, board word: an image for the other board is
   refused), write the dev slot a sector at a time, and let
-  `esp_ota_end` verify the image hash. Refused unless parked
-  (`core::ota::may_write`).
+  `esp_ota_end` verify the image hash.
 - **Upload**: the same, reading from `Deps::ota_stream` (3.6).
 - **BootDevOnce**: set the dev slot to boot and restart. The bootloader
   marks it pending.
-- **Promote** (only from inside a running dev image, parked):
+- **Promote** (only from inside a running dev image):
   `esp_ota_mark_app_valid_cancel_rollback()`: dev becomes stable now, with
   no restart.
 
@@ -2012,8 +2010,8 @@ instance; "→" is the slot it feeds.
 | `media/` | the Feed line parser (`apply_line`, `apply_notify`): bounded, UTF-8-safe, `P` as an anchor; `media/apple`: AMS and ANCS into the same calls | `ble` |
 | `ble/` | which phone may connect and bond (`judge`), the pairing window, the 30 s encrypt deadline | `ble` |
 | `c6/` | whether the C6's firmware matches `slave_fw` (version and build id), and whether a dev image may move it | `ble` |
-| `ota/` | stable/dev role from the bootloader's state, image header and board checks, `may_write` (parked) | `ota` |
-| `wifi/` | the hotspot's policy: idle and moving shut-off, password, `valid_log_name`, `valid_game_name` | `wifi` |
+| `ota/` | stable/dev role from the bootloader's state, image header and board checks | `ota` |
+| `wifi/` | the hotspot's policy: idle shut-off, password, `valid_log_name`, `valid_game_name` | `wifi` |
 | `log/` | the blackbox `Record`, `Ring`, CSV formatting, `Decimator`, `FlushPolicy`, file naming and session numbers; `detail.hpp`: the five detail streams, their rows and rings, `EventWatcher` | `logic`, `logger`, producers |
 
 ## 8.5 Two modules worth understanding in depth
@@ -2419,7 +2417,7 @@ are identical, and the answer it returns is the clamped value.
 2. A laptop joins `CRF250F-Dash` and `POST /fw` with a `dash-*.bin`.
 3. The handler publishes `ota_upload{size}` and streams the body into
    `Deps::ota_stream` (waiting for room, so the upload runs at flash speed).
-4. **`ota`** checks it is parked, reads the header (chip, project, size,
+4. **`ota`** reads the header (chip, project, size,
    board word), writes the dev slot sector by sector, and `esp_ota_end`
    verifies the image hash. Progress appears in the `ota` slot on DIAG →
    Update.
@@ -2759,8 +2757,8 @@ history: history is bulk data (4.6).
   glass. Same check catches it.
 - **Anything on core 0 above priority 18**, or any blocking call in `ctrl`.
   The shift lamps go late, silently.
-- **A flash write while moving** (NVS, OTA, bonds). Freezes core 0 up to
-  ~20 ms. Gate on `still_for_flash()` / `core::ota::may_write`.
+- **A flash write while moving** the rider did not ask for (NVS). Freezes core 0 up to
+  ~20 ms. Gate on `still_for_flash()`.
 - **A queued SPI transaction on SPI2** beside the SD card. Deadlocked the
   IMU and the SD host and rebooted the board by watchdog. IMU transactions
   are polling; never `spi_device_acquire_bus()`.

@@ -721,7 +721,6 @@ void App::update_toast(const core::state::Frame& f) {
         seen_stunt_ = f.stunt.seq;
         seen_notify_ = f.notify.seq;
         seen_line_refused_ = f.lap.line_refused_seq;
-        seen_usb_refused_ = f.nav.usb_refused_seq;
     }
 
     char big[40], small[64], a[16], b[16];
@@ -822,13 +821,6 @@ void App::update_toast(const core::state::Frame& f) {
         core::units::fmt_float(a, sizeof a, metric ? need_mph * 1.609344f : need_mph, 0);
         std::snprintf(small, sizeof small, "ride over %s %s, then hold E", a, dunit);
         game_event_.set("LINE NOT SET", small, color::kWarn, now + kLineToastMs);
-    }
-
-    // CONFIG -> SD card -> USB drive while moving: `logic` refused it.
-    if (f.nav.usb_refused_seq != seen_usb_refused_) {
-        seen_usb_refused_ = f.nav.usb_refused_seq;
-        game_event_.set("USB DRIVE: PARKED ONLY", "stop the bike, then try again", color::kWarn,
-                        now + kLineToastMs);
     }
 
     const core::state::Notify& n = f.notify;

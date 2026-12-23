@@ -1,19 +1,17 @@
 // DIAG -> Doom on either board: doomgeneric (components/doomgeneric) run off
 // the SD card, on the panel, from the five buttons. The board supplies what
-// differs between them (doom::Board): how a picture reaches its panel, which
-// buttons are held, and whether the bike is parked.
+// differs between them (doom::Board): how a picture reaches its panel and
+// which buttons are held.
 //
 // E on the menu row starts Doom, or resumes it. launch() runs on render's
 // task between frames, and from then until active() goes false the panel is
-// Doom's and render draws nothing. Doom gives it back three ways, none of
-// them a reset:
+// Doom's and render draws nothing. Doom gives it back two ways, neither
+// a reset:
 //   - Quit Game in Doom's menu (I_Quit -> DG_Quit): paused where it was,
 //     options saved; DIAG -> Doom carries on from there.
-//   - the bike no longer parked (Board::parked()): paused the same way.
 //   - a fatal error (every exit() in Doom is DG_Exit): Doom's task stops for
 //     good and the row reads "error" until the next power-on. Doom's state
 //     cannot be rebuilt in place, so a game is started once per power-on.
-// It starts or resumes only parked; otherwise the row reads "parked only".
 //
 // The game's data is the first .wad in games/ on the card, put there from
 // the Wi-Fi page (Deps::games). Its config and saves go in games/ too.
@@ -49,8 +47,6 @@ public:
     virtual void frame(const uint16_t* rgb565) = 0;
     // The five buttons as held right now, bit 0 = A.
     virtual uint8_t held() const = 0;
-    // May Doom have the panel? Turning false pauses a game in progress.
-    virtual bool parked() const = 0;
 };
 
 class Program final : public ui::IProgram {
@@ -61,7 +57,7 @@ public:
         : card_(card), board_(board), core_(core), priority_(priority) {}
 
     const char* name() const override { return "Doom"; }
-    // "ready", "paused", "parked only", "no WAD", "no card" or "error". The
+    // "ready", "paused", "no WAD", "no card" or "error". The
     // card is looked at most every 2 s: the menu asks every frame, and each
     // look is a directory listing.
     const char* state() const override;

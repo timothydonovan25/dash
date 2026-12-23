@@ -960,7 +960,6 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
         }
     }
     if (!n.following) n.limit_mph = s.road_mph;
-    n.usb_refused_seq = s.usb_refused_seq;
     n.search = s.search;
     if (s.search != core::state::Nav::SearchOff) {
         n.search_ok = s.search_ok;
@@ -1259,22 +1258,11 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
                 d.slots->storage_request.publish(core::state::StorageRequest{
                     core::state::StorageRequest::Eject});
                 break;
-            case core::state::CommandId::StorageToHost: {
-                // Parked only: the card goes to the laptop and the logger
-                // stops while it is there. The fused speed when it is good;
-                // else the GPS's, and only from a good fix, since a parked
-                // receiver's drift reads a few mph.
-                const core::state::Fused fu = d.slots->fused.get();
-                const bool moving = fu.speed_valid ? fu.speed_mph >= 3.0f
-                                  : (g.fix && g.hdop <= 2.5f && g.speed_mph >= 3.0f);
-                if (!moving) {
-                    d.slots->storage_request.publish(core::state::StorageRequest{
-                        core::state::StorageRequest::UsbDrive});
-                } else {
-                    ++s.usb_refused_seq;
-                }
+            case core::state::CommandId::StorageToHost:
+                // The card goes to the laptop; the logger stops while it is there.
+                d.slots->storage_request.publish(core::state::StorageRequest{
+                    core::state::StorageRequest::UsbDrive});
                 break;
-            }
             case core::state::CommandId::OtaInstallSd:
                 d.slots->ota_request.publish(core::state::OtaRequest{
                     core::state::OtaRequest::InstallSd});

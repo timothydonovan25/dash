@@ -118,8 +118,7 @@ one on the card once all of it has arrived.</div>
 <div class="card" id="fw">
 <div class="row"><span class="k">Running</span><span id="run">&hellip;</span></div>
 <div class="row"><span class="k">Dev slot</span><span id="dev">&hellip;</span></div>
-<div class="dim">Writes dash.bin to the dev slot. The bike must be parked with the
-engine off. Then on the dash: DIAG &rarr; Update &rarr; Boot dev once.</div>
+<div class="dim">Writes dash.bin to the dev slot. Then on the dash: DIAG &rarr; Update &rarr; Boot dev once.</div>
 <input type="file" id="file" accept=".bin">
 <button id="up" disabled>Upload</button>
 <progress id="prog" value="0" max="100" hidden></progress>

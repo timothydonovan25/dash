@@ -57,10 +57,8 @@ bool may_evict(size_t peers, bool window_open) {
     return peers == 0 || window_open;
 }
 
-bool may_store(bool still, bool unbonded_peer, bool welcome) {
-    if (!still) return false;
-    if (unbonded_peer && !welcome) return false;
-    return true;
+bool may_store(bool unbonded_peer, bool welcome) {
+    return !unbonded_peer || welcome;
 }
 
 bool new_phone_welcome(size_t peers, bool window_open) {

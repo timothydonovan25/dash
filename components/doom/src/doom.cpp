@@ -94,7 +94,6 @@ bool Program::find_wad() const {
 
 const char* Program::state() const {
     if (dead_.load()) return "error";
-    if (!board_.parked()) return "parked only";
     if (task_) return "paused";
     const uint32_t now = now_ms();
     if (!card_state_known_ || now - card_state_ms_ >= kCardStateRefreshMs) {
@@ -106,7 +105,7 @@ const char* Program::state() const {
 }
 
 bool Program::launch() {
-    if (dead_.load() || !board_.parked()) return false;
+    if (dead_.load()) return false;
     if (active_.load()) return true;
     if (task_) {
         ESP_LOGI(kTag, "resuming");
@@ -214,9 +213,6 @@ void DG_Init() {
 }
 
 void DG_DrawFrame() {
-    // Checked here, between pictures, so nothing of Doom's is mid-write when
-    // the dash takes the panel back.
-    if (!g_running->board().parked()) g_running->pause();
     if (palette_changed) {
         palette_changed = 0;
         for (int i = 0; i < 256; ++i) {

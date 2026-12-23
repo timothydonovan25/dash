@@ -3,9 +3,9 @@
 // A flash write freezes core 0 for its whole length -- up to ~20 ms when NVS
 // erases a page -- because IDF suspends the other core's cache and the P4
 // has no flash auto-suspend (IDF v6.0). `ctrl` cannot run through that, so
-// the shift lamps would stall mid-pull. Every flash writer that is not
-// strictly parked (OTA is: core::ota::may_write) asks this first: `keeper`'s
-// odometer, hours, settings and waypoints, and NimBLE's bond store.
+// the shift lamps would stall mid-pull. The saves the dash makes by itself ask
+// this first: `keeper`'s odometer, hours, settings and waypoints. What the
+// rider asks for (an install, pairing) does not wait (2.40).
 //
 // "Still" is deliberately pessimistic about speed. It takes the highest of
 // every source rather than the one the speedo shows, because the speedo's
@@ -31,7 +31,7 @@ struct Stillness {
     uint16_t lamp_base_rpm = 0;
 };
 
-// Wheel speed below this is stopped; the same line OTA uses.
+// Wheel speed below this is stopped.
 inline constexpr float kStillWheelMph = 0.5f;
 // GPS Doppler wanders by a mph or so on a parked bike under trees, so its
 // line is wider. It only has to catch a bike that is clearly moving.

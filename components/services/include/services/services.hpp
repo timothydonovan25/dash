@@ -149,10 +149,12 @@ struct Deps {
     // render is mid-update can mix two frames: it is for debugging.
     std::atomic<const ui::Color*> glass{nullptr};
 
-    // Bytes of a firmware upload, from the Wi-Fi page to `ota`. A FreeRTOS
+    // Bytes of a firmware upload, from the Wi-Fi page or the USB console
+    // (one at a time: ota_feeding, taken by ota_feed_begin) to `ota`. A FreeRTOS
     // StreamBuffer, made by start_ota; void* so this header stays free of
     // FreeRTOS types.
     void* ota_stream = nullptr;
+    std::atomic<bool> ota_feeding{false};
 
     // The command queue, for a task that is not handed it at start: the
     // Wi-Fi page posts ConfigSet through it like the config screen does.
@@ -220,8 +222,8 @@ inline bool take_retry(Deps& d, core::state::Dev dev) {
 static_assert(core::state::kDevCount <= 32, "retry_requests is one 32-bit mask");
 
 // core::flash::still, read off the slots: may a task write the P4's flash
-// now without stalling `ctrl` mid-pull? `keeper` and NimBLE's bond store ask
-// this; OTA asks the stricter core::ota::may_write.
+// now without stalling `ctrl` mid-pull? For the saves the dash makes by
+// itself; what the rider asks for does not wait.
 inline bool still_for_flash(const Deps& d) {
     const core::state::Motion m = d.slots->motion.get();
     const core::state::Gnss g = d.slots->gnss.get();
@@ -267,6 +269,14 @@ void start_power(Deps& d);
 void start_logger(Deps& d);
 void start_storage(Deps& d);
 // Stable/dev slots and updates (§11.7). Core 1, priority 2.
+// A firmware image handed to `ota` by whoever received it (the Wi-Fi page,
+// the USB console). begin: null, or why not; then ota_feed_end() is owed.
+// feed: false if `ota` stopped taking bytes. verdict: Done with the version
+// installed, Failed with the reason, or Checking while it is still at work.
+const char* ota_feed_begin(Deps& d, uint32_t size, uint32_t& gen);
+bool ota_feed(Deps& d, const uint8_t* p, size_t n);
+core::ota::Install ota_feed_verdict(const Deps& d, uint32_t gen, char* text, size_t n);
+void ota_feed_end(Deps& d);
 void start_ota(Deps& d);
 void start_ble(Deps& d);
 // ESP-Hosted makes its SDIO and RPC tasks at priority 23 with no core

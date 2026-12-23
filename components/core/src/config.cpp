@@ -205,7 +205,7 @@ const ConfigItem kItems[] = {
     // without a write in flight. Nothing remounts it until it has been
     // pulled and put back.
     action(0x0C01, "Eject card", "SD card", state::CommandId::StorageEject),
-    // The card as a drive on a laptop over the USB-C, parked; again (or
+    // The card as a drive on a laptop over the USB-C; again (or
     // unplugging) gives it back (drivers::UsbDrive).
     action(0x0C02, "USB drive",  "SD card", state::CommandId::StorageToHost),
 
