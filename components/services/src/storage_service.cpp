@@ -1,17 +1,13 @@
 // `storage` — core 1, priority 1 (under the logger: see start_storage).
 //
 // Owns the card: mounts it, notices it being pulled, remounts it when it
-// comes back, and is the one place that would hand it to a host over USB.
-// The logger writes through it rather than around it, so there is exactly
-// one answer to "who has the card right now".
+// comes back, and hands it to a laptop as a USB drive. The logger writes
+// through it rather than around it, so there is exactly one answer to "who
+// has the card right now".
 //
-// USB mass storage is NOT implemented (§9.3). It is a real constraint rather
-// than a missing function: the ESP32-P4 can present the card to a laptop
-// over its native USB, but only if nothing on the device has it mounted at
-// the same time — two writers on one FAT volume corrupts it. So the hand-off
-// has to unmount, stop the logger, and refuse to log until the host lets go.
-// That state machine is here; the TinyUSB half of it is not, and pretending
-// otherwise would be worse than a clear gap.
+// USB drive (§9.3, drivers::UsbDrive): two writers on one FAT volume corrupt
+// it, so the logger's blocks are flushed and the card unmounted before the
+// laptop sees it. When the laptop lets go, the dash restarts.
 #include "services/services.hpp"
 #include "drivers/sdcard.hpp"
 #include "drivers/usb_drive.hpp"

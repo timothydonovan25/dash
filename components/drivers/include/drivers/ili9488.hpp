@@ -1,6 +1,6 @@
 // ILI9488 on the 8-bit 8080 bus, plus the backlight.
 //
-// Three things about this panel and this bus drive the design:
+// What drives the design:
 //
 //  - **RGB565 goes out as is**, two bytes per pixel. 8080 mode accepts it;
 //    only SPI mode needed the RGB666 conversion. The I80 peripheral swaps

@@ -1,4 +1,4 @@
-// Crash detection and the SOS text (features §35).
+// Crash detection and the SOS text (features §24.3).
 //
 // A crash is three things in order, and none of them alone: the bike was
 // moving, something hit it hard, and then it lay on its side, still, for a

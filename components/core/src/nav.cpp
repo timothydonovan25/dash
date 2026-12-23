@@ -8,16 +8,14 @@ State step(State s, InputEvent e, const Layout& layout, uint8_t focus_count) {
     switch (e.button) {
     case Button::A:
         // Mode change always resets position. Long press is a panic exit
-        // straight back to the main cruise screen — the one you want when
-        // something ahead of you needs attention. Short A comes on the
+        // straight back to the main cruise screen. Short A comes on the
         // press and long A after it, on the same hold
         // (core::input::Config::press_long_mask), so the escape lands
         // wherever the short one went.
         //
-        // A cycles the riding modes only. DIAG and CONFIG used to be in the
-        // loop, so STAT back to CRUISE went through both, and a stray A
-        // mid-ride landed on a menu; they are in the picker now, and A from
-        // either goes back to the first riding mode.
+        // A cycles the riding modes only, so a stray A mid-ride never lands
+        // on a menu. DIAG and CONFIG are in the picker, and A from either
+        // goes back to the first riding mode.
         if (e.press == Press::Long || !is_riding(layout, s.mode)) {
             s.mode = Mode::Cruise;
         } else {

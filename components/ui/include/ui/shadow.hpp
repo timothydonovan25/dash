@@ -2,21 +2,18 @@
 //
 // The panel's bus is the frame budget (ui/wire_cost.hpp), and a widget's
 // damage rectangle is a coarse answer to "what changed": a speed going from
-// 47 to 48 redraws the whole readout, most of which is the same pixels as
-// before. With a copy of the glass in memory, render can compare each strip
-// it has just drawn against it and send only the rows and columns that
-// differ. Comparing 38 kB is a fraction of a millisecond of CPU; sending it
-// at 10 MHz is 7.7 ms of bus.
+// 47 to 48 redraws the whole readout, most of it the same pixels. With a
+// copy of the glass in memory, render compares each strip it has drawn and
+// sends only the rows and columns that differ. Comparing costs a fraction of
+// a millisecond of CPU; sending costs milliseconds of bus.
 //
-// A full repaint goes through it too while it is valid: a screen change
-// sends only what differs from the screen before (31 ms whole, 6-26 ms
-// diffed). Only a glass that is genuinely unknown -- boot, a panel re-init,
-// a failed write -- is sent whole.
+// A screen change goes through it too, and sends only what differs from the
+// screen before.
 //
 // The copy is only as good as the last transfer. Anything that leaves the
-// glass unknown -- a failed blit, a panel re-init -- must invalidate() it,
+// glass unknown (boot, a failed blit, a panel re-init) must invalidate() it,
 // and until a whole frame has been recorded again every diff sends its
-// rectangle whole, as render did before there was a shadow.
+// rectangle whole.
 #pragma once
 #include <cstddef>
 #include <cstdint>

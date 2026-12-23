@@ -18,4 +18,5 @@ for the earlier LR P47F choice).
 
 ## Pattern
 `shift::pattern()` in `components/core/` decides which lamps light; `ctrl`
-writes the mask in one auto-increment transfer. Untested on the board.
+writes the mask in one auto-increment transfer. What has run:
+`docs/bringup.md`'s status table (row 8).

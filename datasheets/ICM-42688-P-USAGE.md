@@ -37,6 +37,9 @@ floating (or the chip stuck in I2C mode).
 - Once answered 0xFF through every reset after an SD card hot-swap until a
   power cycle (a USB/software reset doesn't power it down). Likely the I2C
   side latching onto SD traffic on shared SCK/MOSI → hence INTF_CONFIG0
-  turns I2C off first thing (1.60). Not re-tested with a hot-plug.
-- Axes remapped for the upright board (`tools/imu_view.py` to check). Mount
-  roll/pitch calibration is still unset.
+  turns I2C off first thing (1.60).
+- The chip's axes are remapped for the upright board (`tools/imu_view.py` to
+  check).
+
+What has run, and what is still to check: `docs/bringup.md`'s status table
+(row 6) and its note B.

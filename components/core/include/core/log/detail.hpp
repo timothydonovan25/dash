@@ -1,19 +1,17 @@
-// The detail log: what the first rides are for.
+// The detail log: the evidence behind the blackbox's numbers.
 //
-// Nothing on this dash has run on the bike. The blackbox (log.hpp) records
-// what the rider was shown; this records what each of the assumptions behind
-// those numbers rests on, so a ride can say which of them were wrong. It sits
-// beside the blackbox and leaves it alone: the RaceRender CSV, the replay
-// tool, the GPX export and the Laps page all keep working on it unchanged.
+// The blackbox (log.hpp) records what the rider was shown; this records what
+// each assumption behind those numbers rests on, so a ride can say which of
+// them were wrong. The blackbox is unchanged by it: RaceRender, the replay
+// tool, the GPX export and the Laps page read only that.
 //
 // Five more files a session, each from one producer through its own ring
 // (Ring is single-producer), named after the session's blackbox file:
 //
 //   detail/<stem>_imu.csv   imu,    200 Hz  every raw sample, sensor axes,
 //                                           before the mount rotation and
-//                                           the bias: lean math, mount,
-//                                           vibration, the stunt and jump
-//                                           thresholds can all be re-run.
+//                                           the bias, so lean, mount, stunt
+//                                           and jump maths can be re-run.
 //   detail/<stem>_tach.csv  ctrl,   50 Hz   the tach and wheel pulses as the
 //                                           ISR saw them: intervals, edges
 //                                           the refractory window threw away
@@ -36,9 +34,8 @@
 //                                           card's own write times.
 //
 // `<stem>` is the blackbox's name without `.csv`, renamed with it when the
-// GPS gives the date. Under detail/ rather than logs/ so the Wi-Fi page,
-// which serves logs/, does not offer a 40 MB IMU file as a ride to analyse.
-// tools/ridelog reads them off the card.
+// GPS gives the date. Not under logs/, so the Wi-Fi page does not offer a
+// 40 MB IMU file as a ride. tools/ridelog reads them off the card.
 //
 // CONFIG -> Log -> Detail log turns all five off. On by default until the
 // bike has been proven.

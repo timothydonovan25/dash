@@ -33,9 +33,8 @@ S3 before it. It has no Bluetooth Classic radio at all. That rules out AVRCP, wh
 metadata, and it rules out SPP, which is the normal way to get a serial
 stream. There is no workaround in firmware.
 
-The phone is a Sonim XP3900, an Android handset, so there is one path:
-something runs on the phone and pushes strings to the dash. The V1 build
-worked this way too.
+So on Android something runs on the phone and pushes strings to the dash. (An
+iPhone needs no app: §11.1.1.)
 
 **BLE offers exactly two connection-oriented transports**: ATT/GATT, and
 L2CAP connection-oriented channels. There is no third. Advertising cannot
@@ -307,36 +306,18 @@ the dash decodes nothing and draws it 1:1: 86,528 bytes, one chunk per write.
 
 ### 11.2 TPMS
 
-**As built** (features §24.4): `core/tpms` holds the decoders and the
-two-wheel `Tracker` with its learn; `ble`'s `TpmsLink` scans, publishes the
-`tpms` slot and posts a learned ID as a ConfigSet. The sketch below is the
-design it came from. An ID is 24 bits, since a ConfigSet's value is a float.
+BLE TPMS sensors are almost all **advertising-only beacons**: pressure,
+temperature, battery and an ID in the manufacturer data of an advertisement,
+every few seconds while the wheel rolls. So there is no connection, pairing or
+reconnect logic, only a passive scan and a decode.
 
-BLE TPMS sensors are almost all **advertising-only beacons**. They never
-connect. They put pressure, temperature, battery, and an ID into the
-manufacturer-specific data field of an advertisement, every few seconds
-while the wheel is rolling. So the dash only needs a passive scanner.
-
-That is good news architecturally: no connection state, no pairing, no
-reconnect logic. It is a decode problem, not a Bluetooth problem.
-
-```cpp
-// core/tpms/decode.hpp   — pure, host-testable
-struct TpmsReading { uint32_t id; float psi; float temp_c;
-                     uint8_t batt_pct; bool alarm; };
-
-using Decoder = bool (*)(const uint8_t* mfg, size_t len, TpmsReading& out);
-extern const Decoder kDecoders[];   // one per sensor family
-```
-
-Put the decoders in `core/`, and unit-test each one against a captured hex
-string. When you buy a set of sensors and they turn out to use a layout
-you have not seen, you add one function and one test, and you never touch
-the BLE code.
-
-Bind a sensor ID to a wheel position in CONFIG — a "learn front" and
-"learn rear" action that stores the next new ID it sees. Do not guess by
-signal strength.
+**As built** (features §24.4): `core/tpms` holds the decoders, one per sensor
+family, and the two-wheel `Tracker` with its learn; `ble`'s `TpmsLink` scans,
+publishes the `tpms` slot and posts a learned ID as a ConfigSet. An ID is 24
+bits, since a ConfigSet's value is a float. A new layout is one function and
+one test against a captured hex string, and no change to the BLE code. A
+sensor is bound to a wheel by a learn in CONFIG, never guessed by signal
+strength.
 
 **Worth a sanity check before you buy:** most cheap BLE TPMS sensors are
 valve-cap type and add rotating mass at the rim, and they only transmit
@@ -372,10 +353,9 @@ The dash needs these BLE roles at once:
   never reported again. `hr_disc_event` passes each Heart Rate advertiser on
   once a scan, and once more with its name. A connect gets 4 s.
 
-Central and the GATT client were off before 1.48 (they had been for AMS,
-§11.1) to save flash. Turning them on, with the watch code, cost 31 kB of
-image and under 0.5 kB of internal `.bss`. The observer role came with
-them; the TPMS scan will use it.
+Turning on central and the GATT client, with the watch code, cost 31 kB of
+image and under 0.5 kB of internal `.bss` (1.48). The observer role came
+with them; the TPMS scan uses it.
 
 **IDF v6.0.2 bug this exposed.** With `CONFIG_BT_NIMBLE_USE_ESP_TIMER=n`,
 NimBLE's FreeRTOS callouts never learn their event queue, so every NimBLE
@@ -515,8 +495,8 @@ The table is `partitions.csv`, and it must be final before the first flash:
 moving NVS later erases it, and NVS holds the odometer.
 
 The table itself is at 0x10000 (`CONFIG_PARTITION_TABLE_OFFSET`), not IDF's
-0x8000. The bootloader at 0x2000 runs up to the table, and nothing updates
-it over the air, so the bike keeps the bootloader it is first flashed with;
+0x8000. The bootloader (0x5B70 bytes) at 0x2000 runs up to the table, and
+nothing updates it over the air, so the bike keeps the bootloader it is first flashed with;
 at 0x8000 that bootloader had 1.1 kB to spare, at 0x10000 it has 33 kB.
 Moved on 2026-10-17, before the bike's first flash. Both `main.cpp`s refuse
 to build with any other offset, since a bootloader looking for the table in
@@ -667,17 +647,12 @@ record). The bike's i80 panel keeps its own GRAM and does not flicker.
   image that pushed it. `c6_firmware.cpp` refuses to move the C6 across an
   ESP-Hosted major version from a dev image.
 
-**The bootloader** (0x5B70 bytes with rollback) had 1.1 kB to spare when the
-table was at 0x8000; at 0x10000 it has about 33 kB (§11.7). It is never
-updated over the air, so what the first flash put there is what the bike
-keeps.
-
 `sdkconfig.defaults` carries the whole block, with comments: the
 ESP-Hosted SDIO settings copied from `demo_p4/` (do not trust that
 component's choice defaults), then NimBLE as host only
 (`CONFIG_BT_CONTROLLER_DISABLED=y`, since the controller is the C6's),
 pinned to core 1, all four roles (peripheral and broadcaster for the
-phone, central and observer for the watch and later TPMS), two connections,
+phone, central and observer for the watch and TPMS), two connections,
 MTU 256, bonds persisted to NVS. The partition table already has `slave_fw`
 for the C6's own firmware.
 

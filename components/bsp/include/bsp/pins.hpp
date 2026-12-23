@@ -1,15 +1,11 @@
 // bsp/pins.hpp — the ONLY place a pin number may appear.
 //
-// P4 board: Guition JC-ESP32P4-M3-C6 module (U16). The assignment and the
-// reasoning behind it are in docs/p4-board-pin-map.md, which is the
-// contract this file follows. **Nothing here is verified against a
-// netlist yet** — the P4 board has not been drawn. When it has, check every
-// line below against it the way the S3 file was checked against
-// `FInal_v1.net`.
+// P4 board: Guition JC-ESP32P4-M3-C6 module (U16). The reasoning is in
+// docs/p4-board-pin-map.md; where that plan and the board as drawn disagree,
+// this file follows the board. What has run is in docs/bringup.md.
 //
 // Module pin numbers are U16 castellations; the GPIO numbers are what the
-// code uses. If you find yourself typing a raw GPIO number anywhere else in
-// this repo, stop and add it here instead.
+// code uses.
 //
 // Pins nothing may use (pin-map §1): GPIO14–19 are the module's internal
 // SDIO link to the C6; GPIO6 is labelled C6_IO2 on Guition's dev board;

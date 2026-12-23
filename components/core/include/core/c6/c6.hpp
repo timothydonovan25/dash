@@ -1,13 +1,11 @@
-// When to replace the C6's firmware (§11.7, docs/fusion.md's neighbour:
-// the radio co-processor).
+// When to replace the firmware of the C6, the radio co-processor (§11.7).
 //
 // The dash carries one C6 image, in the P4's `slave_fw` partition, and the
-// rule is simple: the C6 runs exactly that image. Not "at least this
-// version" -- two builds can share a version number and differ in what they
-// do, which is how the C6 ended up on a 2.12.0 nobody had built from this
-// repo. So each build is identified by its *build id*: the first four bytes
-// of its ELF's SHA-256, which the IDF stamps into every app description.
-// The C6 reports its own in the `build` field of the firmware-version RPC
+// C6 runs exactly that image. Not "at least this version": two builds can
+// share a version number and differ in what they do. So each build is
+// identified by its *build id*, the first four bytes of its ELF's SHA-256,
+// which the IDF stamps into every app description. The C6 reports its own in
+// the `build` field of the firmware-version RPC
 // (demo_p4/c6_cp/main/slave_control.c); the P4 reads the image's out of
 // slave_fw. Different, and the image is pushed.
 //

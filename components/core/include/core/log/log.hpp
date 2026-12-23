@@ -155,10 +155,9 @@ private:
 //
 // An fsync on an SD card rewrites the file's data sector and its directory
 // entry, and the SD-over-SPI driver spins through the card's busy time, on
-// core 1 and holding SPI2 from the IMU. The logger used to do one whenever
-// the ring was empty, which at 10 rows a second is between almost every row:
-// about 4.5 small writes and syncs a second where one 8 kB block every few
-// seconds was meant. This decides instead:
+// core 1 and holding SPI2 from the IMU. Syncing whenever the ring is empty
+// is several small writes a second at 10 rows a second, where one 8 kB block
+// every few seconds will do. So:
 //
 //  - Write: the block's oldest row is `max_age_ms` old. (A full block is
 //    written by the logger anyway, as it fills.)

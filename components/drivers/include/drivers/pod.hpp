@@ -1,13 +1,10 @@
 // The handlebar button pod: an MCP23017 on the end of half a metre of I2C.
 //
-// Two constraints from the netlist review, both of which will bite if
-// ignored:
-//
 //  - **100 kHz, not 400.** The 4.7k pull-ups over that cable give about
 //    470 ns of rise time. Fast mode allows 300 ns; standard mode allows
 //    1000. At 400 kHz this works on the bench and fails in the rain.
 //  - **No interrupt line.** CN1 carries SDA, SCL, VCC and GND only, so the
-//    pod is polled at 100 Hz. There is nowhere to hang an ISR.
+//    pod is polled (bsp::kPodPollHz). There is nowhere to hang an ISR.
 #pragma once
 #include "hal/i_gpio_expander.hpp"
 

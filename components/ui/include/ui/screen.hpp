@@ -5,10 +5,9 @@
 // sets widget values — `update()` may not draw. The render task repaints
 // whatever went dirty.
 //
-// That split is what keeps a screen file readable: a list of rectangles, a
-// list of widgets, and a list of assignments. It is also what makes every
-// screen in this firmware testable on a laptop against a literal Frame,
-// which matters when the panel is still at the fab.
+// So a screen file is a list of rectangles, a list of widgets and a list of
+// assignments, and every screen can be tested on a laptop against a literal
+// Frame.
 #pragma once
 #include <cstdint>
 #include "ui/widgets.hpp"

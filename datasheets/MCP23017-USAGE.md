@@ -30,5 +30,5 @@ first plan, was deleted; neutral and card-detect moved to P4 GPIOs.)
   DIAG → Bus shows I2C recover / still-stuck counters.
 
 ## Status
-Works on the demo board. This board's GH1.25 connector is not fitted yet;
-`tools/pod_keys.py` presses buttons over USB meanwhile.
+`docs/bringup.md`'s status table (row 5). Without the pod,
+`tools/pod_keys.py` presses the buttons over USB.

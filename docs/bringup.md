@@ -19,29 +19,170 @@ time) · 3 panel · 4 DIAG Sensors/Bus · 5 pod, neutral · 6 IMU · 7 GPS ·
 slots · 9.2 a blank C6 · 10 BRINGUP markers · 11 `sdkconfig` traps.
 Elsewhere: `console.md` (testing over USB).
 
-**The first board arrived on 2026-10-28.** Where it has got to:
+**The first board arrived on 2026-10-28.** Where it has got to (details
+under the table, or in the section named):
 
 | § | Status | Notes |
 |---|---|---|
 | 0–1 Before power, rails | Done | Rails in spec |
-| 2 Boots | Done | P4 silicon **v3.2**, so the build is for v3.1+, at 400 MHz. Boot time and the watchdog test not done. **2026-11-06: the ROM SHA boot loop seen on the demo board (`components/p4_restart_fix`) hit this board too**: during a scripted Where to? session the dash reset, left the core-dump partition erased, then looped `rst:0x7 HP_SYS_HP_WDT_RESET` / Store/AMO fault at MTVAL 0x50091000 until power-cycled. The first reset's cause was not captured. Fix in 2.6 (2026-11-06): the core dump's ROM `ets_sha_disable()` is a no-op and SHA is readied around the dump write; console `panic` three times since, each saved its dump (checksum correct at boot) and booted. The first reset left no dump, so it may not have been a panic at all (brownout, hardware watchdog): not explained |
+| 2 Boots | Done | P4 silicon **v3.2**, built for v3.1+ at 400 MHz. The ROM SHA boot loop hit this board once (2026-11-06), fixed in 2.6 (note A). Boot time and the watchdog test not done |
 | 3 Panel | Done (HT035) | IPS init, mirrored on both axes, 25 MHz write clock. The VIEWE UEED035HV probe is not run |
 | 4 DIAG → Sensors, Bus | Not done | |
-| 5 Pod, neutral | Neutral done; pod on the demo only | Neutral works on the bike. The pod works on the demo; its GH1.25 connector for this board is not fitted yet. Until it is, `tools/pod_keys.py` presses the buttons from the laptop over USB (§5) |
-| 6 IMU | Bench only | SPI2 deadlock with the SD card found and fixed; axes remapped for the upright board, checked with `tools/imu_view.py`. The riding check (step 7) is not done. The ride logs: mount roll/pitch never set (gravity implies ~10° roll, and it differs between sessions), gaps behind SD writes, and the chip's own clock says ~213 Hz, not 200, while by the P4's clock samples arrive every 5.3 ms (~189 Hz: the part's oscillator is ~6 % slow), so `icm42688p.cpp` back-dates a batch 5 ms a sample and is up to ~5 ms out at its oldest (the report's p99 8 ms); totals stay right, as each batch is anchored at now. Once (2026-10-31, after the SD card was swapped with the board powered) it answered WHO_AM_I 0xFF through every reset and retry until a full power cycle: a USB or software reset does not power the IMU down. Likely its I2C side, on by default, latching onto the card's traffic on the shared SCK/MOSI; 1.60 turns I2C off first thing after the soft reset (`INTF_CONFIG0` = 0x33). Not yet re-tested with a hot-plugged card |
-| 7 GPS | Fixes, at 1 Hz: **U4 ignores its RX** (board C2:03) | 9–13 satellites on the first ride. A cold receiver's placeholder date is now ignored. Stuck at 1 Hz because the receiver never acts on a command, even at the 9600 it is talking at, and keeps its default sentences. **2026-11-15, everything up to U4 proven:** the copper (gerbers: U16-6 → via → U4-10; U16-5 → U4-9), continuity U16-6 ↔ U4-10, `gps tx toggle` (2.24.0) seen on U16-6 and U4-10 with a meter, `gps say` (2.24.1) counting 79 edges on GPIO3 as `$PMTK605` goes out, and an FTDI (TTL-232R-3V3) on the line reading `$PMTK251,57600*2C` ×2, `$PMTK314,…*28` and `$PMTK605*31` cleanly at 9600. No `PMTK001`/`PMTK705` ever comes back. The level is in spec (RX high 2.0 V..VCC). The FTDI also read the module's own NMEA on that wire, so U4-9 and U4-10 are most likely bridged under the LCC (pads not visible). **Accepted at 1 Hz for street riding** (speed is the wheels'); to fix, hot-air U4 off and look. DIAG → GPS shows signal from GSV (2.24.2) |
-| 8 Tach, wheels, lamps | Bench: all three work | Tach wrap gave **no signal** on the first ride (the filter, §8); R34/C19 reworked to 10 kΩ / 47 pF 2026-11-07, and a signal generator on `TACH_SIG` shows rpm on the dash. **On the bike 2026-11-09** (idling): reads, but on USB it dropped out on decel (stutter, `--`), and on 12 V it read ~79k at idle (refractory, §8). The tach lead was **frayed at its end**; a fresh wire wrapped on the plug lead away from the end read better. The harness is to be redone (row below). **Wheel sensors on the bench 2026-11-11** (A1120s fitted, hand-waved magnet, 12 V): front read 2.7–7.2 mph and rear 3.3–4.9 mph on the 5 s `ctrl` line, each with the other at 0, so CN3→GPIO22 front and CN2→GPIO23 rear are right and there is no crosstalk. Not spun on a stand or ridden; pulses-per-rev and circumference not checked. **Shift lamps work** (2026-11-11, bench, on USB, signal generator on `TACH_SIG` sweeping rpm); on USB `ctrl` caps their duty, so full brightness on 12 V is not yet seen. On the first rides (s156, s157, 2026-10-29) the speedo read 0 while GPS saw up to 50 mph: a **fusion deadlock**, fixed in 1.60 (`docs/fusion.md`, replayed over both rides; not yet ridden). The absent wheel sensors read 0 and are always offered and accepted, so the filter grows sure of 0, gates out the first fix at ~20 mph, and GPS goes suspect; the all-suspect restart never fires because the wheels are never suspect. The board was also not held rigidly (up to 15 g and 1100 dps; gravity 60° apart between parked spells), so lean and pitch from those rides are meaningless |
-| — Custom screens (2.23) | Not done | Host-tested and run in the sim only (features §36). To check: a card with `ui/active` boots onto its layout (and on the saved place), `/screens` loads on a phone over the hotspot, Live shows edits on the glass, Save then key-off/on keeps it, pulling the card while running changes nothing, CONFIG → Display → Stock screens goes back. Watch render's frame time on a busy custom screen, and PSRAM (~180 kB for the deck buffers) |
-| — LED bus, board C2:03 (2026-11-15) | **Hardware fault found** | Two P4 boards on the bench, told apart by USB serial: **C2:03** (the newer, PCA9955B faulting) and **C1:BD** (the older, all healthy). On C2:03 `ctrl`'s writes to the PCA9955B failed intermittently at 1 MHz (9 FAULT, 3 degraded, 0 ok in a minute), and as badly at 400 kHz and 100 kHz, while C1:BD on the same firmware and on USB at 4.98 V never failed. A diagnostic build (branch `led-diag`, console `led` / `led drive`, `releases/dash-2.22-2026-11-15-bike-led-diag-100k.bin`) showed: at 100 kHz 7 of 146 transfers ok, the rest NACKed or bus-busy; 0x15 timing out while 9 empty addresses "acknowledged"; **SDA (GPIO34) low in 4000 of 4000 idle samples, SCL high; BOOT (GPIO35) low too**; driving BOOT high pulled SDA high with it and driving it low pulled SDA low; a 9-clock bus reset changed nothing. So **SDA (U16-53) and BOOT (U16-54) are joined**, and something holds the pair low, weaker than a GPIO but stronger than the 2.2 kΩ and 10 kΩ pull-ups: suspect the BOOT switch SW1, darkened when the board was reflowed at ~280 °C (it also explains the board staying dark through power cycles: BOOT low at power-on is download mode). To do: look for a bridge between U16-53 and U16-54, measure SW1 open, replace SW1 (and SW3, also darkened), the melted screw terminals, then re-test with the diagnostic image (left in the other OTA slot: DIAG → Update → Boot dev once, console `led`): SDA idle high and `ok` climbing. C1:BD has **no GPS module fitted** (its RX pin idle high, 0 edges, `gps pins`), so its 0 sentences are expected; otherwise healthy. Both boards on stable 2.22 (ota_1), the diagnostic image in ota_0. Where the short is: `docs/img/c203-led-sda-boot-short.png`. |
-| — Bike harness | **To redo, all of it** | The whole wiring harness on the bike is to be remade (2026-11-11), not only the 12 V +, 12 V − (ground), neutral and tach leads found bad on 2026-11-09; the wheel sensors' leads go in with it. The tach lead's end was frayed: seal the open end of the wrap (heat-shrink) so nothing bare touches the frame, and zip-tie the wrap on a clean stretch of the plug lead. Re-check tach at idle and on decel, neutral, and both wheels, once done |
-| — JPEG covers (2.36) | Done (2.37.2, 2026-12-21) | `engine up`, BGR order, bytes as is; 208 px covers from the S26 decoded in about 3 ms. 210 px was refused: the decoder takes only sides that are multiples of 8 |
+| 5 Pod, neutral | Neutral done; pod on the demo only | Neutral works on the bike. The pod's GH1.25 connector for this board is not fitted yet; until it is, use `tools/pod_keys.py` (§5) |
+| 6 IMU | Bench only | Axes checked with `tools/imu_view.py`; SPI2 deadlock with the SD card fixed. The riding check (step 7) is not done, mount roll/pitch never set (note B) |
+| 7 GPS | Fixes, at 1 Hz: **U4 ignores its RX** (board C2:03) | 9–13 satellites on the first ride. **Accepted at 1 Hz for street riding** (speed is the wheels'); to fix, hot-air U4 off and look (note C) |
+| 8 Tach, wheels, lamps | Bench: all three work | Tach reads on the bike at idle, badly, through a frayed lead (note D). Wheels read a hand-waved magnet, not spun or ridden. Lamps seen on USB only, where `ctrl` caps their duty. The fusion deadlock that held the speedo at 0 is fixed in 1.60, not yet ridden |
+| — Custom screens (2.23) | Not done | Host-tested and run in the sim only (features §36). What to check: note E |
+| — LED bus, board C2:03 (2026-11-15) | **Hardware fault found** | SDA (GPIO34) and BOOT (GPIO35) are joined and held low, so the PCA9955B fails. The other P4 board, C1:BD, is healthy (note F) |
+| — Bike harness | **To redo, all of it** | Decided 2026-11-11: not only the 12 V +, ground, neutral and tach leads found bad on 2026-11-09; the wheel sensors' leads go in with it. Seal the open end of the tach wrap (heat-shrink) so nothing bare touches the frame, and zip-tie the wrap on a clean stretch of the plug lead. Then re-check tach at idle and on decel, neutral, and both wheels |
+| — JPEG covers (2.36) | Done (2.37.2, 2026-12-21) | `engine up`, BGR order, bytes as is; 208 px covers from the S26 decoded in about 3 ms. 210 px was refused: sides must be multiples of 8 |
 | 8.1 Power-fail | Not done | |
 | 9 SD | Done on 12 V | Mounts and writes ~32 kB/s with no errors; on USB alone it did not mount |
-| — Screen over USB, SD as USB drive (2.6) | Bench: works | Console `screen` (tools/dash_screen.py, pod_keys.py --screen): a whole frame in 0.22 s. **USB drive** (CONFIG → SD card → USB drive, console `usb drive`): the laptop mounts the card ("Dash SD card") and reads ~620 KB/s. Found on the bike: (1) a port powered off by the laptop (udisksctl power-off) suspends the bus instead of disconnecting, and the dash stayed in drive mode; suspend now counts as let go (seen working). (2) OTG's pads stayed on when it went back to PHY 1, the panel's D6/D7: now switched off first. (3) With `auto_mount_off`, esp_tinyusb ignores the laptop's Eject and says nothing; with it on, an Eject is seen and the console comes back 5 s later. (4) That console came back enumerated but silent (the USB serial driver does not survive its pads going off and on), so the dash now restarts after a drive session. **Verified 2026-11-05:** drive on, the laptop mounts and reads it, Eject, and 3.7 s later the dash has rebooted with the console, its card (new log session) and the phone's BLE link back. **Screen garbled while flashing** (top-left quarter, the moving widgets showing through, clears when the new image boots): the P4 sits in the ROM loader ~25 s with the panel's CS and WR undriven, and the panel takes noise as writes. Harmless; a pull-up on CS (GPIO50) would stop it (board item) |
-| — Routing from the card (2.5) | Bench: routes | `route bench` (USB console): Fayetteville → Little Rock, 181 mi, 393 nodes, 906 4 kB block reads: **4.5 s cold, 2.8 s warm**. It was 28.3 s with an `fopen` per read; the driver now keeps read files open (`SdCard::Reader`) and FATFS fast seek is on (`main.cpp` refuses a stale sdkconfig). **Phone → bike works** (2026-11-05): an address sent from the app shows up and the dash routes to it. **Where to? works on the bike** (2026-11-05, with `route/search.idx` on the card): 1-3-5-1-1-R-Y-A-N lists 13511 Ryan Rd, Pea Ridge first and routes there. Before the index was on the card every key was grey and C/D did nothing (the screen now says "No search index on card"). 2026-11-06 (2.6): Where to? scripted over USB for a town, a street, a house number and a place, each routed (navigation §9); a route used to raise LOG STOPPED: it starved the logger of the card (fixed: `storage` at priority 1) and stopped the storage loop's SD keepalive (fixed: the route's reads count as one); the 65 mph prompt and its "avoid" reroute (4.3 s) checked on the bike |
-| 9 Radio | Phone linked | The C6 came with **blank flash**; flashed over its UART 2026-10-31 (§9.2). SDIO 40 MHz 4-bit, ESP-Hosted 2.12.8, `slave_fw` current, advertising as CRF250F-Dash. The Android app bonded and sent Feed lines (2026-10-31). Signal is weak: the laptop hears it at −90 dBm beside the board and the phone never gets the scan response, so **check the antenna is on the IPEX**. No watch, iPhone or nRF Connect tried. The Wi-Fi hotspot comes up (2026-11-01: 20 on/off cycles from CONFIG, internal RAM back to 301 kB each time, 9 kB kept by the first start; off on 10 idle minutes); 2026-11-10: an Android phone joined and uploaded a 2.4 MB dash.bin into ota_1 in 40 s, verified. The first tries panicked the board (task watchdog, IDLE1 starved) at 50-75 %: `ota` never blocked on a full stream and `render` took the rest of core 1; `ota` now yields a tick per 4 kB chunk. Crash SOS (features §24.3) ran end to end on 2026-11-03: Test crash → countdown → `X` → the Android app texted → `K` → SOS TEXTED → "I'm OK" |
-| — ECU link (2.15) | Not done | No adapter exists. Written and host-tested only: `core/ecu`, `EspNowEngine`, the C6's ESP-NOW forwarder, `wifi`'s listening station (features §35). The C6 image in `slave_fw` must be the 2.15 one. To check first, with CONFIG → ECU → Adapter on: the log says "listening for the K-line adapter on channel 6", the phone's BLE link survives it, the hotspot still starts and stops, and internal RAM (`keeper` line) with Wi-Fi up all the time |
-| 9.1 OTA slots | Steps 1, 4, 5, 6 done | 2026-11-01: `flash_dev.py` to ota_1 with stable untouched; Boot dev once from DIAG → Update ran ota_1 as dev; a reset, and a panic in dev (console `panic`), both came back stable on ota_0 with no input; the panic's core dump decoded with `idf.py coredump-info` (needs GDB on PATH, Build). Not done: install from SD, the refusals, Promote, a card pulled mid-install |
+| — Screen over USB, SD as USB drive (2.6) | Bench: works | Console `screen`: a whole frame in 0.22 s. USB drive reads ~620 KB/s; Eject, and 3.7 s later the dash has rebooted with console, card and phone back (note G) |
+| — Routing from the card (2.5) | Bench: routes | Fayetteville → Little Rock (181 mi) in 4.5 s cold, 2.8 s warm. Phone → bike and Where to? work on the bike (note H) |
+| 9 Radio | Phone linked | The C6 came with **blank flash** (§9.2). SDIO 40 MHz 4-bit, ESP-Hosted 2.12.8. The Android app bonded and sent Feed lines (2026-10-31); a Wi-Fi upload of a 2.4 MB dash.bin verified (2026-11-10); crash SOS ran end to end (2026-11-03). Signal is weak: **check the antenna is on the IPEX**. No watch, iPhone or nRF Connect tried (note I) |
+| — ECU link (2.15) | Not done | No adapter exists; host-tested only (features §35). What to check first: note J |
+| 9.1 OTA slots | Steps 1, 4, 5, 6 done | 2026-11-01: `flash_dev.py` to ota_1 with stable untouched; Boot dev once ran it as dev; a reset, and a panic in dev, both came back stable on ota_0; the panic's core dump decoded. Not done: install from SD, the refusals, Promote, a card pulled mid-install |
+
+**A. The ROM SHA boot loop** (2026-11-06). The loop seen on the demo board
+(`components/p4_restart_fix`) hit this one during a scripted Where to?
+session: the dash reset, left the core-dump partition erased, then looped
+`rst:0x7 HP_SYS_HP_WDT_RESET` / Store/AMO fault at MTVAL 0x50091000 until
+power-cycled. Fixed in 2.6: the core dump's ROM `ets_sha_disable()` is a
+no-op and SHA is readied around the dump write. Console `panic` three times
+since: each saved its dump and booted. The first reset left no dump, so it
+may not have been a panic (brownout, hardware watchdog): not explained.
+
+**B. IMU.**
+- *Mount.* Gravity in the ride logs implies ~10° of roll, and it differs
+  between sessions. The board was not held rigidly on the first rides (up to
+  15 g and 1100 dps), so their lean and pitch are meaningless.
+- *Clock.* The chip's own clock says ~213 Hz; by the P4's, samples arrive
+  every 5.3 ms (~189 Hz: the part's oscillator is ~6 % slow).
+  `icm42688p.cpp` back-dates a batch 5 ms a sample, so its oldest is up to
+  ~5 ms out (the report's p99 is 8 ms). Totals stay right: each batch is
+  anchored at now. There are gaps behind SD writes.
+- *WHO_AM_I 0xFF.* Once (2026-10-31, after the SD card was swapped with the
+  board powered) it answered 0xFF through every reset and retry until a full
+  power cycle; a USB or software reset does not power it down. Likely its I2C
+  side latching onto the card's traffic on the shared SCK/MOSI. 1.60 turns
+  I2C off first thing after the soft reset (`INTF_CONFIG0` = 0x33). Not
+  re-tested with a hot-plugged card.
+
+**C. GPS stuck at 1 Hz.** The receiver never acts on a command, even at the
+9600 it is talking at, and keeps its default sentences. Everything up to U4
+is proven (2026-11-15):
+- the copper (gerbers: U16-6 → via → U4-10; U16-5 → U4-9) and continuity
+  U16-6 ↔ U4-10;
+- `gps tx toggle` (2.24.0) seen on U16-6 and U4-10 with a meter, and
+  `gps say` (2.24.1) counting 79 edges on GPIO3 as `$PMTK605` goes out;
+- an FTDI (TTL-232R-3V3) on the line reading `$PMTK251,57600*2C` ×2,
+  `$PMTK314,…*28` and `$PMTK605*31` cleanly at 9600.
+
+No `PMTK001`/`PMTK705` ever comes back. The level is in spec (RX high
+2.0 V..VCC). The FTDI also read the module's own NMEA on that wire, so U4-9
+and U4-10 are most likely bridged under the LCC (pads not visible). DIAG →
+GPS shows signal from GSV (2.24.2).
+
+**D. Tach, wheels, lamps.**
+- *Tach.* No signal on the first ride (the filter, §8). R34/C19 reworked to
+  10 kΩ / 47 pF on 2026-11-07; a signal generator on `TACH_SIG` then showed
+  rpm. On the bike 2026-11-09, idling: on USB it dropped out on decel
+  (stutter, `--`), and on 12 V it read ~79k (refractory, §8). The lead was
+  **frayed at its end**; a fresh wire wrapped away from the end read better.
+- *Wheels* (bench, 2026-11-11, A1120s, hand-waved magnet, 12 V): front
+  2.7–7.2 mph and rear 3.3–4.9 mph, each with the other at 0. So CN3→GPIO22
+  front and CN2→GPIO23 rear are right, with no crosstalk. Pulses-per-rev and
+  circumference not checked.
+- *Lamps* (bench, 2026-11-11, on USB): work with the generator sweeping rpm.
+  Full brightness on 12 V not yet seen.
+- *Speedo at 0* on the first rides (s156, s157, 2026-10-29) while GPS saw up
+  to 50 mph: a fusion deadlock. Absent wheel sensors read 0 and were always
+  accepted, so the filter grew sure of 0 and gated out the first fix at
+  ~20 mph; the all-suspect restart never fired because the wheels were never
+  suspect. Fixed in 1.60 and replayed over both rides (`docs/fusion.md`).
+
+**E. Custom screens, to check.** A card with `ui/active` boots onto its
+layout (and on the saved place); `/screens` loads on a phone over the
+hotspot; Live shows edits on the glass; Save then key-off/on keeps it;
+pulling the card while running changes nothing; CONFIG → Display → Stock
+screens goes back. Watch render's frame time on a busy custom screen, and
+PSRAM (~180 kB for the deck buffers).
+
+**F. The LED bus on C2:03** (2026-11-15). Two P4 boards on the bench, told
+apart by USB serial: **C2:03** (the newer, faulting) and **C1:BD** (the
+older, healthy).
+- *Symptom.* `ctrl`'s writes to the PCA9955B failed intermittently at 1 MHz
+  (9 FAULT, 3 degraded, 0 ok in a minute), and as badly at 400 and 100 kHz.
+  C1:BD never failed on the same firmware, on USB at 4.98 V.
+- *Found* with a diagnostic build (branch `led-diag`, console `led` /
+  `led drive`, `releases/dash-2.22-2026-11-15-bike-led-diag-100k.bin`): at
+  100 kHz 7 of 146 transfers ok, the rest NACKed or bus-busy; 0x15 timing out
+  while 9 empty addresses "acknowledged"; **SDA (GPIO34) low in 4000 of 4000
+  idle samples, SCL high; BOOT (GPIO35) low too**. Driving BOOT high pulled
+  SDA high with it, and low, low. A 9-clock bus reset changed nothing.
+- *So* **SDA (U16-53) and BOOT (U16-54) are joined**, and something holds the
+  pair low, weaker than a GPIO but stronger than the 2.2 kΩ and 10 kΩ
+  pull-ups. Suspect the BOOT switch SW1, darkened when the board was reflowed
+  at ~280 °C. It also explains the board staying dark through power cycles:
+  BOOT low at power-on is download mode. Where the short is:
+  `docs/img/c203-led-sda-boot-short.png`.
+- *To do.* Look for a bridge between U16-53 and U16-54; measure SW1 open;
+  replace SW1, SW3 (also darkened) and the melted screw terminals. Then
+  re-test with the diagnostic image (DIAG → Update → Boot dev once, console
+  `led`): SDA idle high and `ok` climbing.
+- *State.* Both boards on stable 2.22 (ota_1), the diagnostic image in ota_0.
+  C1:BD has **no GPS module fitted** (its RX pin idle high, 0 edges,
+  `gps pins`), so its 0 sentences are expected.
+
+**G. SD as a USB drive** (CONFIG → SD card → USB drive, console `usb drive`;
+verified 2026-11-05). Found on the bike:
+1. A port powered off by the laptop (`udisksctl power-off`) suspends the bus
+   instead of disconnecting, so suspend counts as let go.
+2. OTG's pads stayed on when it went back to PHY 1, the panel's D6/D7. They
+   are switched off first now.
+3. With `auto_mount_off` set, esp_tinyusb ignores the laptop's Eject and says
+   nothing, so the flag is 0.
+4. The console came back enumerated but silent (the USB serial driver does
+   not survive its pads going off and on), so the dash restarts after a drive
+   session.
+
+**Screen garbled while flashing** (top-left quarter, clears when the new
+image boots): the P4 sits in the ROM loader ~25 s with the panel's CS and WR
+undriven, and the panel takes noise as writes. Harmless; a pull-up on CS
+(GPIO50) would stop it (board item).
+
+**H. Routing** (`route bench`: 393 nodes, 906 4 kB block reads).
+- It took 28.3 s with an `fopen` per read. The driver now keeps read files
+  open (`SdCard::Reader`) and FATFS fast seek is on (`main.cpp` refuses a
+  stale sdkconfig).
+- An address sent from the app shows up and is routed to (2026-11-05).
+- Where to? with `route/search.idx` on the card: 1-3-5-1-1-R-Y-A-N lists
+  13511 Ryan Rd, Pea Ridge first and routes there. Without the index the
+  screen says "No search index on card". Scripted over USB for a town, a
+  street, a house number and a place, each routed (2026-11-06, 2.6,
+  navigation §9).
+- A route used to raise LOG STOPPED: it starved the logger of the card
+  (`storage` is at priority 1 now) and stopped the storage loop's SD
+  keepalive (the route's reads count as one now).
+- The 65 mph prompt and its "avoid" reroute (4.3 s) checked on the bike.
+
+**I. Radio.**
+- *Signal.* The laptop hears the dash at −90 dBm beside the board, and the
+  phone never gets the scan response.
+- *Hotspot* (2026-11-01): 20 on/off cycles from CONFIG, internal RAM back to
+  301 kB each time, 9 kB kept by the first start; off on 10 idle minutes.
+- *Upload* (2026-11-10): 40 s into ota_1. The first tries panicked the board
+  (task watchdog, IDLE1 starved) at 50–75 %: `ota` never blocked on a full
+  stream and `render` took the rest of core 1. `ota` now yields a tick per
+  4 kB chunk.
+- *Crash SOS* (features §24.3): Test crash → countdown → `X` → the Android
+  app texted → `K` → SOS TEXTED → "I'm OK".
+
+**J. ECU link, to check first.** Needs the 2.15 C6 image in `slave_fw`. With
+CONFIG → ECU → Adapter on: the log says "listening for the K-line adapter on
+channel 6"; the phone's BLE link survives it; the hotspot still starts and
+stops; watch internal RAM (`keeper` line) with Wi-Fi up all the time.
 
 **The order matters more than the speed.** Each session below assumes the
 one above it works. Skipping ahead means debugging two unknowns at once,
@@ -432,16 +573,18 @@ a couple of hundred times a second.
 
 **First board: the receiver never hears the P4** (2026-11-01). Boot log:
 `pa1616d: stayed at 9600 after two PMTK251s; output timeout`. A timeout on
-PMTK314 *at 9600*, the rate it is talking at, means nothing arrives at its
-RX, and the ~5 sentences a second it keeps sending are its defaults (GGA,
-GSA, GSV, RMC, VTG), not RMC+GGA. On that line the driver dumps the IO
-matrix: GPIO3 is an output carrying signal 13 (`UART1_TXD_PAD_OUT`), so the
-firmware is driving the right pin. Look at the board: U16 pin 6 (GPIO3)
-soldered, the trace to U4-10, U4-10's own joint. To see the bytes, put the
-FTDI's RXD (yellow) on U4-10 and GND on GND, open it at 9600 and reset the
-P4: `$PMTK251,57600*2C` should arrive twice. If it arrives there and the
-module still ignores it, suspect the level: the P4 drives 3.3 V into a
-2.8 V module.
+PMTK314 *at 9600*, the rate it is talking at, means the receiver does not act
+on commands, and the ~5 sentences a second it keeps sending are its defaults
+(GGA, GSA, GSV, RMC, VTG), not RMC+GGA. **Everything up to U4 is proven good**
+(2026-11-15: pin, trace and bytes; note C under the status table), so do not
+chase the trace again. The suspect is a solder bridge between U4-9 and U4-10
+under the module.
+
+On another board, check in this order: the IO matrix the driver dumps on that
+log line (GPIO3 an output carrying signal 13, `UART1_TXD_PAD_OUT`);
+continuity U16-6 ↔ U4-10; then the bytes, with an FTDI's RXD (yellow) on U4-10
+and GND on GND at 9600: reset the P4 and `$PMTK251,57600*2C` should arrive
+twice.
 
 JP1 is an optional external antenna. The PA1616D switches to it on its
 own when it draws current; nothing in firmware selects it.
@@ -559,10 +702,6 @@ with no errors. On USB alone it did not mount, which was the supply
 deadlocked on SPI2 and the task watchdog rebooted the board; every IMU
 transaction is now polling, and three 30 s boots with a card since had no
 watchdog.
-
-USB mass storage cannot be a partial implementation: the device must
-unmount the card before a host touches it, or the FAT volume gets two
-writers and is corrupted.
 
 Do BLE **last**, and after the real-time path is known good — so that if
 the shift-light timing changes, the radio is the only suspect. The P4 has

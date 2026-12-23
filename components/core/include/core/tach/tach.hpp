@@ -1,8 +1,7 @@
 // RPM and wheel speed from edge counts. Pure maths.
 //
 // The `ctrl` task reads free-running pulse counters at 500 Hz and turns them
-// into numbers here. Two things this has to get right, both of which are
-// how a tach normally goes wrong:
+// into numbers here. What this has to get right:
 //
 //  - **Time between edges, not between polls.** At 500 Hz and 6000 rpm the
 //    pulses are 10 ms apart, so four ticks in five see nothing. Dividing by

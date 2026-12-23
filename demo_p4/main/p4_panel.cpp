@@ -1,24 +1,15 @@
-// See p4_panel.hpp — this whole file targets one specific real board
-// (Guition JC4880P443C_I_W) and follows the bring-up recipe confirmed
-// working for it in elik745i/ESP32-2432S024C-Remote
-// (src/jc4880p443_bringup_main.cpp, boards/jc4880p443c_i_w.json) rather
-// than the generic esp_lcd_st7701 vendor driver this file used at first.
-// That component's own init path (`esp_lcd_new_panel_st7701` +
-// `esp_lcd_panel_init`) hung indefinitely on this hardware even after
-// fixing the DSI PHY power sequencing and matching every parameter to a
-// same-chip reference — the missing piece turned out to be that this
-// panel has a real hardware reset line (GPIO5) that has to be pulsed
-// before it will answer anything, which the generic driver never learned
-// about because we had it configured as GPIO_NUM_NC. See
-// demo_p4/README.md.
+// The Guition JC4880P443C_I_W's panel; see p4_panel.hpp and
+// demo_p4/README.md. The bring-up follows the recipe proven on this board in
+// elik745i/ESP32-2432S024C-Remote (src/jc4880p443_bringup_main.cpp,
+// boards/jc4880p443c_i_w.json), not the generic esp_lcd_st7701 driver: that
+// one's init hung here. The panel has a hardware reset line (GPIO5) that has
+// to be pulsed before it answers anything.
 //
-// The DPI panel gives us a real framebuffer in memory that the DSI
-// peripheral scans out continuously; there is no bus transaction to push a
-// blit over, the way the real board's SPI ILI9488 needs. blit() therefore
-// just writes into that buffer, with a 90-degree rotation (the module is
-// mounted landscape but the panel is natively portrait, 480 wide x 800
-// tall) and a fixed offset that centers the UI's 480x320 canvas in the
-// middle of the resulting 800x480 view.
+// The DSI peripheral scans a framebuffer in memory out continuously, so
+// there is no bus transaction per blit as on the bike's 8080 panel. blit()
+// just writes into that buffer, rotated 90 degrees (the module is mounted
+// landscape, the panel is natively portrait, 480 wide x 800 tall) and offset
+// to centre the UI's 480x320 canvas in the 800x480 view.
 #include "p4_panel.hpp"
 #include "p4_pins.hpp"
 

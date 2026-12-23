@@ -301,14 +301,10 @@ private:
 // out along the top, with a horizontal marker riding up it as the revs rise.
 //
 // The marker only ever moves in y. Where the outline flares it simply gets
-// longer — there is no corner to turn, so there is no join to make smooth.
-// The previous version ran a fill up one leg and then along another at right
-// angles to it, and you could see exactly where it changed its mind.
+// longer, so there is no corner to turn and no join to make smooth.
 //
-// It is a widget rather than something the screen paints because it moves,
-// and only widgets are tracked for redraw — chrome painted by a screen is
-// refreshed on a full repaint and never in between, which on a partial
-// update display means it would simply stop.
+// A widget rather than chrome because it moves: chrome is redrawn only on a
+// full repaint.
 class TachBar : public Widget {
 public:
     // The rows this instance is responsible for. Two of them cover the bar,
@@ -510,11 +506,10 @@ private:
 // long for the space.
 //
 // A row rather than a block of three, because a widget is the unit of
-// redraw and only the rows that overflow need repainting — a scrolling album
-// title should not be dragging a static artist name down the SPI bus with
-// it. The icon lives in the row rather than in the screen's background,
-// because chrome is only redrawn on a full repaint: an icon painted there
-// would still be sitting next to nothing after the music stopped.
+// redraw: a scrolling album title should not drag a static artist name down
+// the bus with it. The icon lives in the row rather than in the screen's
+// background because chrome is only redrawn on a full repaint: painted there
+// it would still be showing after the music stopped.
 class MediaRow : public Widget {
 public:
     enum class Kind : uint8_t { Song = 0, Album, Artist, Lyric };

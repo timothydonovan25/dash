@@ -34,19 +34,15 @@ struct Config {
     // A press must read the same for this long before it counts. Bar-mounted
     // switches on a vibrating dirt bike bounce for a few milliseconds.
     //
-    // Two polls at 200 Hz (bsp::kPodPollHz). It stays a stability window
-    // rather than becoming a leading-edge lockout: this is half a metre of
-    // unshielded I2C running past an ignition coil, and a pin pulled low by
-    // noise at the instant of a read is a real failure here, not a
-    // theoretical one. Requiring the reading twice costs one poll and
-    // removes that whole class.
+    // A stability window, not a leading-edge lockout: this is half a metre
+    // of unshielded I2C running past an ignition coil, and a pin pulled low
+    // by noise at the instant of one read is a real failure here. Requiring
+    // two reads costs one poll and removes that whole class.
     //
-    // The window has to be shorter than one poll period, or it is three
-    // reads, not two: at 100 Hz 12 ms was t, t+10 still short, t+20. 4 makes
-    // the second read, 5 ms after the edge, the one that settles it, with
-    // room for a poll that lands a millisecond early. A spike seen by one
-    // read alone is still never a press. Was 8 at 100 Hz: a press is now
-    // seen 5-10 ms after it lands rather than 10-20.
+    // It has to be shorter than one poll period (5 ms at 200 Hz,
+    // bsp::kPodPollHz) or it takes three reads, not two. 4 leaves room for a
+    // poll that lands a millisecond early. A press is seen 5-10 ms after it
+    // lands.
     uint16_t debounce_ms = 4;
 
     // Held for this long is a long press, and it fires there rather than on

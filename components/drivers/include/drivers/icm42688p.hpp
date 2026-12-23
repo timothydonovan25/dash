@@ -1,12 +1,11 @@
 // ICM-42688-P on SPI2.
 //
-// Six axes and no magnetometer — there is no magnetic sensing element in the
-// package, so no amount of firmware gets a compass out of it (§8). Heading
-// comes from GPS course, and the DIAG screen says so.
+// Six axes and no magnetometer, so no firmware gets a compass out of it
+// (§8). Heading comes from GPS course, and the DIAG screen says so.
 //
 // The FIFO is not optional. This part runs at 200 Hz on a bus it shares with
-// the SD card and the expander; one sample per interrupt drops data as soon
-// as the logger writes a block.
+// the SD card; one sample per interrupt drops data as soon as the logger
+// writes a block.
 #pragma once
 #include "hal/i_imu.hpp"
 

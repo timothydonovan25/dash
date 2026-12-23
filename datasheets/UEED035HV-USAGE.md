@@ -22,4 +22,4 @@
 back to a guess so a panel with only TE broken still shows a picture.
 
 ## Status
-Probe not yet run on the bike board (bringup status row 3).
+`docs/bringup.md`'s status table (row 3).

@@ -23,7 +23,7 @@ struct Slots {
     Published<Elec>     elec;       // keeper
     Published<Battery>  battery;    // power
     Published<Media>    media;      // ble
-    Published<Tpms>     tpms;       // ble, once the TPMS scan exists
+    Published<Tpms>     tpms;       // ble
     Published<Health>   health;     // keeper
     Published<BleDiag>  ble_diag;   // ble
     Published<Waypoints> waypoint;  // logic

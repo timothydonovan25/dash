@@ -2,12 +2,9 @@
 //
 // Not drivers::ButtonPod: that one recovers a wedged bus by deleting I2C0
 // through bsp and clocking its pins by hand, and here the bus is the touch
-// controller's too. (It was also written against the legacy driver/i2c.h
-// API, which could not share a controller with i2c_master; both are
-// i2c_master now, so that reason is gone.) This is the same three register
-// writes and one read, with no recovery of its own. The
-// pin-to-button mapping is core::input::pod_pins_to_buttons(), the same
-// one the bike uses, so a button means the same thing on both.
+// controller's too. This is the same three register writes and one read,
+// with no recovery of its own. The pin-to-button mapping is
+// core::input::pod_pins_to_buttons(), the same one the bike uses.
 //
 // It is optional. With nothing on CN3 the touch zones and the serial
 // buttons work as before, and plugging the pod in later is picked up within

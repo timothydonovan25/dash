@@ -11,7 +11,6 @@ pull-up; emitter to GND.
 
 - In neutral the LED conducts, the transistor pulls the pin down: **reads
   LOW in neutral** (`bsp::kNeutralActiveLow`).
-- Works on the bike (first board).
 
 ## Watch out
 With the switch open, this circuit pulls the neutral wire up to ~12 V. If

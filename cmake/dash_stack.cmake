@@ -5,7 +5,7 @@
 # put LogicState (5.8 kB) on the demo's 4 kB bike task, and the demo booted
 # back into its stable image. The firmware builds with -Werror, so a frame
 # over the limit is a failed build. A function that needs more says so
-# with DASH_BIG_FRAME (bsp/stack.hpp), where the reason can be read.
+# with DASH_BIG_FRAME_BEGIN/END (core/stack.hpp), where the reason can be read.
 #
 # Call after project(), when the component targets exist.
 set(DASH_FRAME_LIMIT_BYTES 1024)

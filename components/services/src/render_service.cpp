@@ -4,35 +4,25 @@
 // whatever went dirty. The screen never reads a slot itself (rule 4), which
 // is what makes the same App run in a host test against a literal Frame.
 //
-// Drawing happens in bands, and — this is the part that decides the frame
-// rate — only the parts of the screen that changed are sent to the panel.
+// The panel bus decides the frame rate: a full 480x320 frame is 307 kB of
+// RGB565, about 12 ms at the 25 MHz write strobe, one and a half 120 Hz
+// periods. So only what changed is sent, narrowed in three steps:
 //
-// On the P4 board the ILI9488 is on an 8-bit 8080 bus: a full 480x320 frame
-// is 307 kB of RGB565, about 31 ms at a 10 MHz write strobe — four 120 Hz
-// periods. The widget dirty flags are what make a high rate possible, and the
-// widgets' own damage() narrows them to the part that changed: the lean
-// marker and its number, the digits of a speed or a lap time that moved.
-// sim/wire_report prices a riding frame on SPEED at about 1 ms (4.8 peak)
-// with the shadow below; 2 ms (5.6) without it, and 6.6 (10 peak) while
-// those went whole. A full repaint simply takes
-// several periods, and the deadline below skips ahead rather than trying to
-// catch up. On the S3 board's SPI the same frame was 92 ms, and the dirty
-// flags were the difference between 11 fps and 30.
+//  - the widgets' dirty flags;
+//  - each widget's damage(): the digits that moved, not the whole readout;
+//  - `ui::Shadow`, a copy of the glass in PSRAM. Each strip, once drawn, is
+//    compared against it and only the rows and columns that differ go out:
+//    a fraction of a millisecond of CPU traded for bus. sim/wire_report
+//    prices the result per screen.
 //
-// Narrower still, `ui::Shadow` keeps a copy of the glass in PSRAM and each
-// strip, once drawn, is compared against it: only the rows and columns that
-// actually differ are sent. A speed going from 47 to 48 redraws its readout
-// but sends little more than the digit that changed. Comparing is a fraction
-// of a millisecond of CPU; that is the trade, CPU for bus.
-//
-// A whole frame is drawn on a screen change, but while the shadow knows the
-// glass only what differs from the screen before goes out (31 ms whole,
-// 6-26 ms diffed). It is sent whole only where the panel's contents are
-// unknown: at boot, after a panel re-init or a failed write. An alert being
-// dismissed or the slip bar clearing is not even a whole frame: only the box
-// it covered goes again. And once a second one band is resent from the
-// shadow regardless (the scrub), which repairs a panel that lost its memory
-// without a write failing.
+// A screen change draws a whole frame but sends only the difference from the
+// screen before. A frame goes out whole only where the panel's contents are
+// unknown: at boot, after a panel re-init or a failed write. It then takes
+// more than one period, and the deadline below skips ahead rather than
+// catching up. An alert dismissed or a slip bar cleared repaints only the box
+// it covered. Once a second one band is resent from the shadow regardless
+// (the scrub), which repairs a panel that lost its memory without a write
+// failing.
 #include "services/services.hpp"
 #include "core/stack.hpp"
 #include "ui/app.hpp"

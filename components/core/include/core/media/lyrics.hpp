@@ -1,10 +1,9 @@
-// A track's whole timed lyrics from the phone (protocol 4, 2.38).
+// A track's whole timed lyrics from the phone (protocol 4).
 //
-// Before 2.38 the phone sent only the line playing (Feed `Y`), on its own
-// clock, so a pause, a seek or a skip left the dash showing whatever it was
-// last told. Now the phone sends the whole sheet once per track and the dash
-// picks the line itself from the song position it already keeps
-// (feed.hpp elapsed_ms): a pause holds the line, a seek moves it.
+// The phone sends the sheet once per track and the dash picks the line from
+// the song position it already keeps (feed.hpp elapsed_ms), so a pause holds
+// the line and a seek moves it. Feed `Y`, the line playing on the phone's
+// clock, is what an older phone sends instead.
 //
 // Two Feed lines, each one write (docs/ble-protocol.md §5.2):
 //
@@ -105,14 +104,15 @@ struct Copy {
 bool take(const Store& s, Copy& out);
 
 // What MEDIA shows at `played_ms` of the song: the last line sung and the
-// two before it (blank lines are gaps, never shown). `show` false before the
-// first line, at once on a blank line of a `marked` sheet, and from
-// `hold_ms` after the last line sung ended until the next one starts: it ended at the blank line after it if there is one,
-// else at its start plus the sheet's typical line (or the next start, if
-// sooner).
-// `next` is the line sung after `cur`, for a preview (2.38.2), "" in a long
-// gap. `wait_ms` is the time left to it while the song is in a silence of
-// kGapMs or more, else 0.
+// two before it (blank lines are gaps, never shown). `show` is false:
+//   - before the first line;
+//   - on a blank line of a `marked` sheet, at once;
+//   - otherwise from `hold_ms` after the last line sung ended, until the next
+//     starts. It ended at the blank line after it if there is one, else at
+//     its start plus the sheet's typical line (or the next start, if sooner).
+// `next` is the line sung after `cur`, for a preview, "" in a long gap.
+// `wait_ms` is the time left to it while the song is in a silence of kGapMs
+// or more, else 0.
 struct View {
     const char* cur = "";
     const char* prev0 = "";

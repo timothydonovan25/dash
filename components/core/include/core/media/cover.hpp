@@ -1,20 +1,17 @@
 // Album covers from the phone (§11.1.2, the Cover characteristic).
 //
-// The phone sends the current album's cover as raw RGB565 pixels, already
-// cut to the MEDIA screen's 208x208 tile, so the dash decodes nothing. Each
-// write is one chunk:
+// The phone sends the current album's cover already cut to the MEDIA
+// screen's 208x208 tile, one chunk a write. A raw chunk (RGB565):
 //
 //     key  u32 LE   key() of the album the cover belongs to
 //     off  u16 LE   offset of these pixels in the picture, in 4-byte units
-//                   (2.37.1: 86,528 bytes would not fit under bit 15)
+//                   (86,528 bytes would not fit under bit 15)
 //     px   ...      RGB565 pixels, little-endian, row-major
 //
-// A cover is whole when its 86,528 bytes have arrived in order. One out of
-// order (a write lost to a full buffer) drops that cover until the phone
-// starts another at offset 0; the album then shows none.
-//
-// The key ties a picture to the album text the dash already holds (`L`), so
-// a cover still arriving for the last album is never shown under the new one.
+// A cover is whole when all its bytes have arrived in order. A gap (a write
+// lost to a full buffer) drops it until the phone starts again at offset 0.
+// The key ties a picture to the album text the dash holds (`L`), so a cover
+// still arriving for the last album is never shown under the new one.
 //
 // JPEG covers (protocol 3, docs/ble-protocol.md §5.1). Bit 15 of `off` set
 // marks a JPEG chunk, which carries one more field:
@@ -25,28 +22,25 @@
 //     data ...      the file's bytes
 //
 // The file is gathered in a buffer the caller owns (DMA-capable on the P4)
-// and handed to a Decoder when whole: the P4's hardware JPEG decoder on the
+// and handed to a Decoder when whole: the hardware JPEG decoder on the
 // device (services/src/cover_jpeg.cpp), a fake in the host tests. The decode
 // runs on the task that calls add(), so the Store keeps its one writer. A
 // JPEG that does not decode is dropped like a cover with a gap. With no
 // Decoder, JPEG chunks are refused and the dash advertises protocol 2.
 //
-// Previews (protocol 5, 2.38.6, docs/ble-protocol.md §5.3). Bits 15 and 14
-// of `off` both set mark a chunk of the same cover at kPreviewSide x
-// kPreviewSide, raw RGB565 (512 bytes, 3 writes), sent first so MEDIA shows
-// the album's colours long before the full picture. Same fields as a JPEG
-// chunk (`off` a byte offset, `len` 512). Raw, not JPEG: the P4's decoder
-// timed out on a 32 px file. Gathered straight into its own two-buffer
-// slot, not the cache.
+// Previews (protocol 5, docs/ble-protocol.md §5.3). Bits 15 and 14 of `off`
+// both set mark a chunk of the same cover at kPreviewSide x kPreviewSide,
+// sent first so MEDIA shows the album's colours early. Fields as a JPEG
+// chunk, but the data is raw RGB565 (512 bytes, 3 writes): the P4's decoder
+// timed out on a 32 px file. Gathered into its own two-buffer slot, not the
+// cache.
 //
 // The wanted key (Assembler::want). Each Feed `L` line says which album the
-// dash is on, and the NimBLE host task tells the Assembler before the line
-// even reaches `ble`: Feed and Cover writes arrive on that one task in the
-// order the phone sent them. From then on a chunk for any other album is
-// dropped as it arrives, and one in flight for the old album is abandoned,
-// so skipping tracks never completes (and shows, and copies) a stale cover,
-// and a stale chunk landing in the middle of the right cover no longer
-// throws the right one away.
+// dash is on, and the NimBLE host task tells the Assembler before `ble` sees
+// the line; Feed and Cover writes arrive on that one task in the order sent.
+// From then on a chunk for any other album is dropped and one in flight for
+// the old album abandoned, so skipping tracks never completes a stale cover,
+// and a stale chunk cannot break the right one.
 #pragma once
 #include "core/state/published.hpp"
 #include <cstddef>

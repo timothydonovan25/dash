@@ -5,6 +5,8 @@ it saying how *this* project uses the part: pins, addresses, registers we
 touch, values chosen and the traps found at bring-up. The USAGE notes point at
 the code and docs that own each fact; if they disagree, `pins.hpp`, the driver
 and `docs/p4-board-pin-map.md` win.
+What has run on the board is recorded only in `docs/bringup.md`'s status table;
+do not copy it here.
 
 | Device | Ref | Role | Datasheet | Usage |
 |---|---|---|---|---|

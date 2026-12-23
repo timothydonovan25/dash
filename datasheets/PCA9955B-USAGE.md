@@ -54,8 +54,7 @@ constant-current sinks, 8-bit IREF and 8-bit PWM per channel. Datasheet Rev.
   included, and recovers on its own; `_evt` is the only place it shows.
 - A dead PCA9955B = dark screen **and** dark lamps.
 
-## Status
-Backlight works (so the chip answers); shift lamps untested on the board.
-Fault reading built (2.10), not yet run on the board: check a pulled lamp
-reads open and a clean board reads clean, and read the backlight strings'
-short bits.
+## Bench check for the fault reading
+A pulled lamp reads open, a clean board reads clean, and read the backlight
+strings' short bits. What has run: `docs/bringup.md`'s status table (rows 8
+and LED bus).

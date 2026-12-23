@@ -1,13 +1,7 @@
-// Every screen in the firmware (§7.1).
-//
-//   Cruise  big speed · media · trip stats · trip map · minimal
-//   Track   race · lap timer · lap history · track map · session
-//   Stat    all data · engine · attitude
-//   Diag    sensors · gps · system · bus and I/O · radio
-//   Config  the generated ConfigItem list
+// Every screen in the firmware (§7.1; features §6–§10 says what each shows).
 //
 // Layout is `static constexpr Rect` at the top of each implementation, per
-// §7.5. There is no layout engine and there should not be one — the whole
+// §7.5. There is no layout engine and there should not be one: the whole
 // layout of a screen ought to be readable in ten lines.
 #pragma once
 #include "ui/screen.hpp"

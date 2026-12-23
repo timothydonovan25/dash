@@ -11,8 +11,8 @@
 //  - **Power-on reset leaves every output dark** (IREF 0, PWM 0), and so
 //    does a brown-out. It acknowledges and looks alive afterwards. `ctrl`
 //    therefore re-writes the configuration registers once a second
-//    (`refresh_config`), the way the keeper did for the S3 board's
-//    expander, and re-sends the lamp and backlight duty on its own schedule.
+//    (`refresh_config`), and re-sends the lamp and backlight duty on its own
+//    schedule.
 //  - **One task writes it.** Every call here is made from `ctrl`, so I2C1
 //    has one user and a lamp write never waits for a core-1 task that was
 //    preempted while holding the bus. The backlight level is decided by the

@@ -1,69 +1,60 @@
 // Lean and pitch from a 6-axis IMU (§8). Pure maths on a sample stream.
 //
-// The thing to understand before touching this file: **an accelerometer
-// cannot measure lean on a motorcycle.** In a steady turn the bike leans
-// into the resultant of gravity and centripetal force, so the accelerometer
-// still reads "down" through the bike and shows a few degrees at 40° of
-// real lean. Every naive lean gauge gets this wrong.
+// **An accelerometer cannot measure lean on a motorcycle.** In a steady turn
+// the bike leans into the resultant of gravity and centripetal force, so the
+// accelerometer still reads "down" through the bike: a few degrees at 40° of
+// real lean.
 //
-// What works is integrating the gyros for the fast term and correcting the
-// drift with a reference that does not care about the resultant:
+// So the gyros are integrated for the fast term, and their drift is corrected
+// with a reference that does not care about the resultant:
 //
 //     lean ≈ atan( v · Ω / g )
 //
-// where Ω is the yaw rate about the *world's* vertical. The yaw gyro is not
-// that: it turns with the bike, so at lean φ it reads only Ω·cos φ and the
-// rest lands on the pitch gyro, Ω·sin φ. Using the yaw gyro as Ω read 33° in
-// a 40° turn, and integrating the pitch gyro as pitch rate climbed to the
-// 89° clamp in any corner past 30°. Both go through the Euler-rate
-// transform below instead.
+// Ω is the yaw rate about the *world's* vertical, which the yaw gyro does not
+// read: it turns with the bike, so at lean φ it sees only Ω·cos φ and the
+// pitch gyro the other Ω·sin φ. Taken as Ω it read 33° in a 40° turn, and the
+// pitch gyro integrated as pitch rate climbed to the 89° clamp in any corner
+// past 30°. Both go through the Euler-rate transform below.
 //
-// A bike in a steady turn is, to a very good approximation, in coordinated
-// balance — that is the same physics that makes it feel level to the rider.
-// Above about 5 mph this is good to a few degrees. Below that the term
-// collapses (v → 0) and the accelerometer becomes the better reference,
-// because a nearly stationary bike is not turning. It measures the lean of
-// bike and rider together: a rider who pushes the bike down under them, and
-// the tyre's width, make the bike lean further than this says.
+// The reference assumes a balanced turn, good to a few degrees above about
+// 5 mph. Below that v → 0 and the accelerometer takes over, since a nearly
+// stationary bike is not turning. It measures bike and rider together: a
+// rider pushing the bike down under them, and the tyre's width, make the bike
+// lean further than this says.
 //
 // **The IMU is on the handlebar**, so it also turns with the steering, about
 // a head tube raked back by `rake_deg`. A turned bar reads as lean (about
 // 0.45° per degree of steer) and tips part of the yaw rate onto the roll
-// gyro. In a corner the steering angle follows from the yaw rate, the speed
-// and the wheelbase, so the filter estimates it and turns the readings back
-// into the frame's axes. That covers a steady corner. It cannot see a
-// countersteer, bars shaking over rocks, or a bike stopped with the bars
-// turned: on the side stand at full lock the lean reads what the bars read.
+// gyro. In a steady corner the steering angle follows from the yaw rate, the
+// speed and the wheelbase, so the filter estimates it and turns the readings
+// back into the frame's axes. It cannot see a countersteer, bars shaking over
+// rocks, or a stopped bike with the bars turned: on the side stand at full
+// lock the lean reads what the bars read.
 //
-// **A sliding rear breaks the reference, not the gyro.** v·Ω assumes the
-// bike points where it is going. When the rear steps out the heading turns
-// faster than the path, by the rate the sideslip grows, and v·Ω reads a lean
-// the bike never had; the steering estimate, which assumes the rear tracks,
-// reads opposite lock as the bars turned into the corner. So every GPS fix
+// **A sliding rear breaks the reference, not the gyro.** v·Ω assumes the bike
+// points where it is going. In a slide the heading turns faster than the
+// path, so v·Ω reads a lean the bike never had, and the steering estimate
+// reads opposite lock as bars turned into the corner. So every GPS fix
 // (`on_fix`) compares the gyro's heading change over the last two fix
-// intervals with the course's, which sideslip does not move. When they
-// disagree the bike is sliding (or in the air, where v·Ω means nothing
-// either): the correction stops, the steering estimate goes back to where it
-// was before the window, and the gyro carries the lean alone until the two
-// agree again. Up to ~7° of error in a caught slide became ~1-2°.
+// intervals with the course's, which sideslip does not move. While they
+// disagree (sliding, or in the air) the correction stops, the steering
+// estimate goes back to where it was before the window, and the gyro carries
+// the lean alone. That took a caught slide from up to ~7° of error to ~1-2°.
 //
-// Axis convention, which the IMU driver is responsible for satisfying. A
-// right-handed frame, x forward, y LEFT, z up, on the board as mounted —
-// what a right-handed part reads with no axis negated:
+// Axis convention, which the IMU driver must satisfy. Right-handed, x
+// forward, y LEFT, z up, on the board as mounted:
 //
 //   Upright and at rest:      ax = 0,      ay = 0,       az = +1 g
 //   Leaning right by φ:       ay = +sin φ, az = +cos φ
 //   Nose up by θ:             ax = +sin θ
 //   gx > 0 rolling right, gy > 0 pitching nose DOWN, gz > 0 yawing LEFT.
 //
-// The filter turns those into roll right, nose up and yaw right itself. An
-// earlier version of this comment asked for "y right" with the same signs,
-// which no real part can give: one axis would have had to be negated, and
-// a negated gz would have read a right turn as a left lean.
+// The filter turns those into roll right, nose up and yaw right itself. Do
+// not negate a single axis to "fix" a sign: no right-handed part needs it,
+// and a negated gz reads a right turn as a left lean.
 //
-// Check it on the bench with the DIAG IMU screen before trusting a number
-// off this filter, and then once moving (bringup §6): a sign error here
-// reads as a perfectly smooth, perfectly wrong lean angle.
+// Check it on the DIAG IMU screen, then moving (bringup §6): a sign error
+// here reads as a perfectly smooth, perfectly wrong lean angle.
 #pragma once
 #include <cstddef>
 #include <cstdint>

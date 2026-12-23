@@ -1,8 +1,6 @@
 // Wiring for the ESP32-P4 demo — the same job main/wiring.cpp does for the
 // real dash (build every long-lived object once, hand out references, no
-// globals.h), trimmed to what a screen-only demo needs. See
-// demo_p4/README.md for what's unverified about the hardware side of
-// this, and the plan behind this folder for what's deliberately not here.
+// globals), trimmed to what this board has. See demo_p4/README.md.
 #include "services/services.hpp"
 #include "services/logic_tick.hpp"
 #include "demo_render.hpp"

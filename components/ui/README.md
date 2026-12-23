@@ -1,4 +1,4 @@
-Canvas, 23 widgets, every screen, the render loop. No ESP header
+Canvas, widgets, every screen, the render loop. No ESP header
 (`test/check_no_esp_headers.sh`).
 
 A screen is a pure function of one Frame: `update()` sets widget values and

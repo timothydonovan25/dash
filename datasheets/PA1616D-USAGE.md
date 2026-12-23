@@ -24,9 +24,6 @@ command manual, not this datasheet). Driver:
 10 Hz of RMC+GGA+VTG+GSA is ~2.4 kB/s — 42 % of 57600 and overruns 9600,
 which is why the baud switch comes first.
 
-## Status / open problem
-Fixes with 9–13 satellites, but **stuck at 1 Hz: the receiver hears nothing
-the P4 sends**, even at 9600. The firmware side is proven (GPIO3 drives UART1
-TX). Check U16-6 → trace → U4-10 and its joint, then the logic level (3.3 V
-P4 into a 2.8 V-I/O module). `docs/bringup.md` §7, pin-map §6.2.
-A cold receiver's placeholder date is ignored by the parser.
+## Status
+What has run, and why the first board's receiver is stuck at 1 Hz:
+`docs/bringup.md`'s status table (row 7) and its note C.

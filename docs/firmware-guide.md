@@ -164,7 +164,7 @@ components/dash_hal/   abstract interfaces (IImu, IGnss, IPanel ...). Namespace 
 components/drivers/    one class per chip, implementing a dash_hal interface
 components/core/       pure logic, one directory per module. No ESP headers. Builds on a PC.
 components/services/   the 13 FreeRTOS tasks that glue drivers to core
-components/ui/         canvas, fonts, 23 widgets, ~30 screens, the App
+components/ui/         canvas, fonts, widgets, ~30 screens, the App
 components/doom/       Doom, as a "program" DIAG can launch; doomgeneric/ is the game
 components/p4_restart_fix/  a workaround for a P4 v1 boot bug
 test/                  host unit tests (plain CMake + ctest)
@@ -909,7 +909,7 @@ created once in `main/wiring.cpp` (`g_slots`) and every task reaches it as
 | `elec` | `Elec` | `keeper` | `ctrl` (USB vs bike), `logic`, `logger`; the Frame |
 | `battery` | `Battery` | `power` | `keeper`, `logic`, `logger`; the Frame |
 | `media` | `Media` | `ble` | the Frame |
-| `tpms` | `Tpms` | `ble` (once a TPMS scan exists; never written today) | the Frame |
+| `tpms` | `Tpms` | `ble` | the Frame |
 | `health` | `Health` | `keeper` | `ctrl`, `logic`, `logger`, `wifi`; the Frame |
 | `ble_diag` | `BleDiag` | `ble` | `logger`; the Frame |
 | `waypoint` | `Waypoints` | `logic` | `keeper` (saves to NVS); the Frame |
@@ -1160,8 +1160,8 @@ being limited). Part 5.6 explains how states are decided.
 ### `Tpms`
 
 Front and rear `TpmsWheel` (`psi`, `temp_c`, `batt_pct`, `alarm`, `age_ms`,
-`valid`). **Never written today**: there is no TPMS scan. Screens show it
-blank. It exists so adding the scan changes no screen.
+`valid`). Written by `ble` from the TPMS scan (features §24.4), whose one
+decoder is unproven. A wheel with no reading shows `--`.
 
 ### `Frame::t_ms`
 
@@ -1324,7 +1324,8 @@ Every command, who posts it, and what `logic_tick` does with it:
 | `LeanPeaksReset` | STAT → IMU short E | zeroes the session lean peaks |
 | `PerfReset` | STAT → PERF E | clears the performance bests |
 | `StuntReset` | STAT → STUNT E | new stunt session |
-| `LogStart`, `LogStop`, `StorageToHost`, `ImuSetMountOffset` | **nobody** | **nothing**: declared, never posted, fall through `default:`. Reserved ids (USB mass storage would use `StorageToHost`) |
+| `StorageToHost` | CONFIG → SD card → USB drive; console `usb drive` | parked only: publishes `storage_request` (`UsbDrive`) |
+| `LogStart`, `LogStop`, `ImuSetMountOffset` | **nobody** | **nothing**: declared, never posted, fall through `default:`. Reserved ids |
 
 When the detail log is on, every command is written to `_evt` as it is
 acted on (`log_command`), with the new value for a `ConfigSet`.
@@ -1848,8 +1849,9 @@ does not remount four times), notices removal, and on
 `StorageRequest{Eject}` asks `logger` to flush (`log_flush_req`, waits for
 `log_flush_ack`), unmounts, marks SD absent and shows "safe to pull" until
 the card comes out. It serves the track mailbox (`serve_tracks`: List,
-Save, Load, Forget against `tracks/tNN.trk`). USB mass storage would live
-here and is not written.
+Save, Load, Forget against `tracks/tNN.trk`). On `StorageRequest{UsbDrive}`
+it flushes and unmounts the same way, then hands the card to a laptop
+(`drivers::UsbDrive`); the dash restarts when it comes back.
 
 ## 7.11 `ota` — core 1, priority 2, event driven
 
@@ -2134,14 +2136,10 @@ The contract:
   background (`draw_background`) is drawn only on a full repaint; live data
   drawn there would freeze between repaints.
 
-The 23 widgets (`ui/widgets.hpp`): `Label`, `ValueBox` (label + number +
-unit in a box), `BigNumber` (huge digits: speed, gear), `Bar`,
-`StatusDot`, `ShiftStrip` (mirrors the lamps), `DeltaBar`,
-`LeanIndicator`, `Sparkline`, `Table`, `MapView` (walks an
-`IPointSource`), `TachBar`, `RevBar` (RACE's full-width bar),
-`LeanGauge`, `MediaRow` (an icon and a scrolling line), `MediaProgress`,
-`AlbumArt`, `AlertOverlay`, `NavArrow`, `SlipBar`, `HrGraph`, `DevTag`,
-`Toast`.
+The widgets are the classes in `ui/widgets.hpp`: `Label`, `ValueBox` (label +
+number + unit in a box), `BigNumber` (huge digits: speed, gear), `Table`,
+`MapView` (walks an `IPointSource`), `TachBar`, `LeanGauge`, `AlertOverlay`,
+`Toast` and the rest.
 
 `ValueBox`, for example: `configure(label, unit, decimals, digits)` once in
 `enter()`, then `set(value, valid)` every update. `valid = false` shows
@@ -2489,13 +2487,8 @@ FAT, mounted at boot by `storage`. Layout:
 | `update/dash.bin` | the rider | an image for DIAG → Update → Install from SD |
 | `games/*.wad` | the Wi-Fi page | Doom |
 
-The blackbox columns, in order (never reorder, only append; RaceRender maps
-by name):
-
-```
-Time,Latitude,Longitude,MPH,RPM,X,Y,Lap,Heading,Gear,Lean,Pitch,GVert,LapTime,
-Sats,Flags,FrontMPH,RearMPH,GpsMPH,HDOP,GpsUtc,FusedMPH,FusedSigma,AltFt,HR
-```
+The blackbox columns are listed in `core/src/log.cpp`. Never reorder or rename
+one, only append: RaceRender maps by name.
 
 `Time` is seconds; `X` is longitudinal g and `Y` lateral (RaceRender's
 convention). Each row is one `core::log::Record`, filled by `logic` in one

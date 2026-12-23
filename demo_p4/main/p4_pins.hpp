@@ -1,12 +1,7 @@
 // p4_pins.hpp — the only place a pin number may appear in this demo.
 //
-// Unlike `components/bsp/include/bsp/pins.hpp`, none of this is verified
-// against a netlist: it's a generic AliExpress dropship board with no
-// published schematic. Every value below is a placeholder for the ESP32-P4
-// MIPI-DSI + I2C touch layout that boards in this class commonly use.
-// Confirm each one against the real board (continuity from the module's
-// pins to the display FPC / touch header) before trusting it — see
-// demo_p4/README.md.
+// From Guition's schematic and a bring-up sketch for this exact board (cited
+// below). The panel, touch, pod and card work with them (demo_p4/README.md).
 #pragma once
 #include <cstdint>
 

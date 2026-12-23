@@ -99,10 +99,10 @@ size_t version_line(char* out, size_t cap, uint8_t version = kProtocolVersion);
 //   * if the cover has not come kCoverRetryMs after asking, ask again, at
 //     most kCoverTries times in all;
 //   * the same line is never sent twice in a row except as a retry.
-// 0 since 2.37.5 (700 to 2.37.3, 200 in 2.37.4): a skip mid-cover drops the
-// old cover cleanly (the phone purges its queue on the next `A`), and a JPEG
-// cover is about 42 writes, so asking at once costs little. Bench: 15-30
-// albums skipped through, every cover came.
+// The settle is 0 because asking at once costs little: a skip mid-cover drops
+// the old cover cleanly (the phone purges its queue on the next `A`), and a
+// JPEG cover is about 42 writes. Bench: 15-30 albums skipped through, every
+// cover came.
 inline constexpr uint32_t kCoverSettleMs = 0;
 inline constexpr uint32_t kCoverRetryMs  = 4000;
 inline constexpr uint8_t  kCoverTries    = 2;

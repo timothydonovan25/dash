@@ -1,6 +1,5 @@
-// See touch_buttons.hpp. Also unverified — the touch controller is assumed
-// to be a GT911, the common choice for this panel class, on its own I2C
-// bus. See demo_p4/README.md.
+// See touch_buttons.hpp. The touch controller is a GT911, on an I2C bus it
+// shares with the pod (p4_pins.hpp). See demo_p4/README.md.
 #include "touch_buttons.hpp"
 #include "p4_pins.hpp"
 

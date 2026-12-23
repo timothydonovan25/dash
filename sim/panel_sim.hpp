@@ -1,25 +1,21 @@
 // The panel as the bus delivers it.
 //
-// The window used to show the canvas the firmware had just drawn, whole and
-// instantly, which is the one thing the real panel cannot do: the ILI9488
-// has no framebuffer on our side of the bus, it shows whatever has arrived,
-// and a pixel arrives when its two bytes have been clocked in. So a slow
-// screen does not just cost frames, it is *seen* — a full repaint wipes down
-// the panel over ~31 ms at 10 MHz, and a widget that is late shows its old
-// value until its strip lands.
+// The ILI9488 shows whatever has arrived, and a pixel arrives when its two
+// bytes have been clocked in. So a slow screen is *seen*: a full repaint
+// wipes down the panel (~12 ms at 25 MHz), and a late widget shows its old
+// value until its strip lands. Showing the canvas whole would hide that.
 //
 // This keeps two images. The canvas is what the firmware rendered. `shown_`
-// is what the panel holds. Each frame's transfers are queued with the pixels
-// they carry snapshotted at queue time (the real render task fills its band
-// buffer before sending, so a later canvas change cannot reach a strip that
-// is already on its way), and `advance()` plays them out in raster order at
-// the cost `ui::wire` prices them: the same strip split, the same command
-// overhead, the same clock. Nothing here decides what is sent; the caller
+// is what the panel holds. Each frame's transfers are queued with their
+// pixels snapshotted at queue time (the real render task fills its band
+// buffer before sending, so a later canvas change cannot reach a strip
+// already on its way), and `advance()` plays them out in raster order at the
+// cost `ui::wire` prices them. Nothing here decides what is sent; the caller
 // queues what render_service would.
 //
 // While the bus is busy the render task is blocked in its blit, so the sim
-// skips frames (`busy()`), which is how a slow bus turns into a low frame
-// rate rather than an unbounded queue.
+// skips frames (`busy()`): a slow bus becomes a low frame rate, not an
+// unbounded queue.
 #pragma once
 #include <algorithm>
 #include <cstdint>

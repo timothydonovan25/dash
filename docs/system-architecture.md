@@ -16,9 +16,7 @@ how it behaves* read `features.md`; for *what has run on the board*,
 the headers they name are the truth.
 
 Not built, deliberately: **CAN / `engine_service`** (§10.1 — the board has
-no transceiver), **USB mass storage** (§9.3 — the ownership seam exists,
-the TinyUSB half does not), and the **TPMS scan** (§11.2 — waits on a
-sensor to capture).
+no transceiver).
 
 | § | Topic | § | Topic |
 |---|---|---|---|
@@ -140,7 +138,7 @@ dash/
 │   │   └── engine_service/      # NOT BUILT — no CAN transceiver (§10.1)
 │   ├── ui/
 │   │   ├── canvas.hpp  framebuffer_canvas.cpp   # primitives, clipping
-│   │   ├── widgets.hpp/.cpp     # all 23 widgets in one pair
+│   │   ├── widgets.hpp/.cpp     # all the widgets in one pair
 │   │   ├── screens_{cruise,track,stat,perf,diag}.cpp  screen_{config,gearcal}.cpp
 │   │   ├── geometry.hpp theme.hpp chrome.hpp    # palette, meaning, furniture
 │   │   ├── font5x7.cpp font_aa.cpp icons.cpp
@@ -163,8 +161,6 @@ are the same three edge counters behind one latched read; `backlight` is
 three PCA9955B channels that `ili9488` forwards to. The S3 board's
 `mcp23s17` and FET `shift_lamps` went with that board: the PCA9955B is
 both now.
-
-`core/tpms/` does not exist yet — it waits on a sensor to capture.
 
 ---
 
@@ -214,7 +210,7 @@ every slot with its one writer in a comment. As of 1.62:
 | `logic` | `trip`, `lap`, `waypoint`, `fused`, `gear_cal`, `session`, `perf`, `stunt`, `hr_recovery`, `fuel_persist` (not in the Frame; `keeper` saves it), and the requests to other tasks: `media_ctrl`, `ble_request`, `ota_request`, `imu_request`, `storage_request`, `wifi_request` |
 | `keeper` | `elec`, `health` |
 | `power` | `battery` |
-| `ble` | `media`, `notify`, `heart`, `ble_diag`, `tpms` (once the scan exists) |
+| `ble` | `media`, `notify`, `heart`, `ble_diag`, `tpms` |
 | `ota` | `ota` |
 | `wifi` | `wifi`, `ota_upload` |
 
@@ -282,10 +278,10 @@ core 0 is yours.
 | `input` | 0 | 9 | 200 Hz (`bsp::kPodPollHz`) | I2C pod poll, debounce, event queue, pod bus recovery |
 | `render` | 1 | 6 | 120 Hz | frame snapshot, widgets, 8080 panel bus |
 | `logger` | 1 | 2 | drain | ring buffer to SD (below the rest: IDF's SD driver spins through card busy time) |
-| `storage` | 1 | 1 | — | NVS, card mount, the USB-MSC ownership seam, route and search jobs (under the logger: a route's ~1,100 card reads back to back starved it past its 3 s lock wait) |
+| `storage` | 1 | 1 | — | NVS, card mount, the USB drive hand-over (§9.3), route and search jobs (under the logger: a route's ~1,100 card reads back to back starved it past its 3 s lock wait) |
 | `keeper` | 1 | 3 | 20 Hz | health states (the one writer of `health`), retry policy (the owning task re-inits), NVS save (only when `core::flash::still`), backlight level, die temperature, the 10 s console summary |
 | `power` | 1 | 22 | 1 kHz | VIN sense: the power-fail trigger (dark, stop SD writes, save totals) and the battery monitor's samples |
-| `ble` | 1 | 4 | event | media Feed and Ctrl (§11), an iPhone's AMS/ANCS, the watch's heart rate; TPMS scan not written |
+| `ble` | 1 | 4 | event | media Feed and Ctrl (§11), an iPhone's AMS/ANCS, the watch's heart rate, the TPMS scan |
 | `ota` | 1 | 2 | event | the stable/dev slots, the only writer of the dev slot (§11.7) |
 | `wifi` | 1 | 3 | 4 Hz | the update hotspot and its web server, off until asked (§11.7.1) |
 
@@ -484,24 +480,14 @@ protected:
 };
 ```
 
-The widgets as built (`ui/widgets.hpp`, 23):
-
-`Label` · `ValueBox` · `BigNumber` · `Bar` · `StatusDot` · `ShiftStrip` ·
-`DeltaBar` · `LeanIndicator` · `Sparkline` · `Table` · `MapView` ·
-`TachBar` · `RevBar` · `LeanGauge` · `MediaRow` · `MediaProgress` ·
-`AlbumArt` · `AlertOverlay` · `NavArrow` · `SlipBar` · `HrGraph` · `DevTag` ·
-`Toast`
+The widgets as built are the classes in `ui/widgets.hpp`.
 
 A widget can report the part of itself that changed (`Widget::damage()`),
 so `render` sends a table's changed rows, not the table.
 
-`ArcGauge` became `LeanGauge`, which is the only arc anything wanted.
-`GBall` went when SPEED dropped it for a bigger lean gauge; its jump face
-(airtime, landing g, for a few seconds after a landing) moved into
-`LeanGauge`, which shows it in the same place.
-`MediaStrip` became three `MediaRow`s, one per line, because a widget is
-the unit of redraw and a scrolling album title should not drag a static
-artist name down the bus with it.
+A `MediaRow` is one line, not a block of three, because a widget is the unit
+of redraw: a scrolling album title should not drag a static artist name down
+the bus with it.
 
 `AlertOverlay` is mode-independent and draws over whatever screen is up;
 so do the `Toast` strip along the bottom and the `SlipBar` across the top.
@@ -624,10 +610,8 @@ Given it is CSV anyway, the columns are named for **RaceRender**, so the
 same file is both the blackbox and the source for a video overlay
 without a conversion step:
 
-```
-# RaceRender Data
-Time,Latitude,Longitude,MPH,RPM,X,Y,Lap,Heading,Gear,Lean,Pitch,GVert,LapTime,Sats,Flags,FrontMPH,RearMPH,GpsMPH,HDOP,GpsUtc,FusedMPH,FusedSigma,AltFt,HR
-```
+The first line is `# RaceRender Data`, the second the column names
+(`core/src/log.cpp` has the list; `features.md` §23.1).
 
 New columns are appended at the end and never renamed or moved:
 RaceRender's overlay templates map by name.
@@ -682,23 +666,17 @@ run-on, with VIN sense as the trigger.
 
 ### 9.3 USB mass storage — a real constraint
 
-The ESP32 and the PC cannot both own the card's filesystem. If both mount
-it, you corrupt it. So storage has an explicit owner state machine:
+The dash and the PC cannot both own the card's filesystem: if both mount it,
+it is corrupted. So `storage` hands it over (2.6, `drivers::UsbDrive`):
 
-```
-        ┌──────────┐  user selects "USB mode"  ┌──────────┐
-        │  BIKE    │ ────────────────────────► │  HOST    │
-        │ ESP owns │ ◄──────────────────────── │ PC owns  │
-        └──────────┘   VBUS gone, or user exit └──────────┘
-```
+- **To the PC**: CONFIG → SD card → USB drive, parked only. The logger's
+  blocks are flushed, the card unmounted, then TinyUSB serves it.
+- **Back**: the laptop ejects or lets go, nobody takes it for a minute, the
+  card comes out, or the rider asks again. The dash then restarts.
 
-Enter HOST only when: VBUS present **and** RPM is zero **and** no logging
-session is open. Unmount cleanly, then start TinyUSB MSC over the same
-block device. USB and the bike are diode-OR'd onto VIN (D5, D6), so VBUS
-being present does **not** mean the bike is off. Do not use VBUS alone as
-the trigger; VIN sense reads about 4.5 V on USB alone and 12–14 V on the
-bike, which tells the two apart. Make it a CONFIG mode action, with an automatic
-offer when VBUS appears at zero RPM.
+It is the rider's action, never automatic. VBUS is no trigger: USB and the
+bike are diode-OR'd onto VIN (D5, D6), so VBUS present does **not** mean the
+bike is off. `docs/console.md` has the console side.
 
 ---
 
@@ -974,32 +952,19 @@ erases NVS, and NVS holds your odometer.
 
 ## 18. Open questions
 
-- ~~Backlight: auto-dim from a light sensor?~~ **Built without one:**
-  CONFIG → Display → Dim at night scales the brightness setting by the
-  sun's elevation, worked out from the GPS date, time and position
-  (`core/sun`): full above the horizon, 35 % by six degrees below it.
-  It holds its last value through a GPS dropout and is full until the
-  first fix. Overcast, tunnels and street lights are not seen.
-- ~~Lap delta reference: session best, or saved on the card?~~ **Both**
-  (1.30): the quickest clean lap known, the session's or the saved track's
-  (`core/track`, `tracks/tNN.trk`). The matcher is still a placeholder.
+Settled since: night dimming from the sun's elevation, with no light sensor
+(features §27); the delta reference, the quickest clean lap known (features
+§7.3, still a placeholder matcher); the phone, an Android with the app or an
+iPhone without (§11.1); updates over Wi-Fi (§11.7.1).
+
 - Track map: auto-detect the track outline from the first lap, as in V1,
   or load a track file from SD?
 - Does the trip map in Cruise mode need any base map, or just a
   breadcrumb trail? A base map means tiles on the SD card and a lot of
   work.
-- ~~Which phone do you carry?~~ **Settled: a Sonim XP3900, an Android
-  handset**, with the app. An iPhone is served too since 1.59, with no
-  app (§11.1.1).
-  The dash side is one write characteristic (§11.1); the app is a
-  separate piece of work and should wait until the radio works on the
-  dash, or you are debugging two unproven ends at once.
 - Should Boot dev once and Promote get a confirm step? Each acts on one
   short E; a random-press soak did both (`console.md`).
-- Which TPMS sensors? The decoder is trivial once you know the layout, but
-  it is guesswork until you have a sensor to sniff. Buy the set before you
-  write `core/tpms/`.
-- ~~OTA over Wi-Fi through the C6?~~ **Built, §11.7.1:** an on-demand
-  hotspot and one page, not a station joining a network.
+- Which TPMS sensors? The one decoder is a guess until a sensor has been
+  sniffed (§11.2).
 - Should the media strip show on any screen other than Cruise big-speed?
   Track mode should probably stay clean.

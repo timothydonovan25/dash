@@ -1,18 +1,12 @@
 // What a frame costs on the wire.
 //
 // The panel's bus is this dashboard's binding constraint, not the CPU and
-// not the memory. Over the S3 board's SPI a whole 480x320 frame is 460 kB at
-// 18-bit colour, 92 ms at 40 MHz — 11 fps no matter how fast anything
-// draws. The P4 board's 8-bit 8080 bus (`i80_8bit`) is about three times
-// faster, which still does not make a whole frame free. So the only
-// question that matters about a screen is how many pixels it actually
-// sends, and this prices that.
+// not the memory: a whole frame takes longer than render's 8.33 ms period
+// (120 Hz). So what matters about a screen is how many pixels it sends, and
+// this prices that, per frame.
 //
-// It is a model, not a measurement. It knows the wire rate exactly, because
-// that is arithmetic; the per-transfer overhead is an estimate and is meant
-// to be replaced with a measured number once there is a board to measure.
-// Everything it reports is per frame, so a screen can be judged against the
-// 8.33 ms that render's 120 Hz allows.
+// It is a model, not a measurement. The wire rate is arithmetic and exact;
+// the per-transfer overhead is a guess until it is scoped (bringup §10).
 #pragma once
 #include <cstdint>
 #include "ui/blit_plan.hpp"

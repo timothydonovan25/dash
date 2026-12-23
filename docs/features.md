@@ -236,7 +236,7 @@ screen does not take goes to the navigation state machine in `core/nav/`.
   PSRAM, and each strip goes out only where it differs from that copy. This
   trades CPU for bus time: the SPEED screen's riding frame is about 1 ms on
   the wire instead of 2. A screen change over a known glass takes 6–26 ms
-  instead of 31. Anything that leaves the glass unknown (a failed blit, a
+  instead of 31 (at a 10 MHz write clock). Anything that leaves the glass unknown (a failed blit, a
   panel re-init) invalidates the shadow.
 - **Scrub.** `render` resends one band of the shadow every second (3.9 ms
   of bus). This repairs an ILI9488 that has lost its memory, with no write
@@ -247,56 +247,36 @@ screen does not take goes to the navigation state machine in `core/nav/`.
   per-character damage stay the same. `tools/gen_font.py` generates
   `font_aa.cpp`. It costs about 350 kB of flash and no RAM.
 - **Widgets stay in their boxes** (2.25). A repaint clears only a widget's
-  box, so anything drawn outside it stays behind when the value changes, and
-  a box over a frame line erases it. Found by fuzzing every screen with every
-  Frame field and comparing partial repaints with full ones:
-  - SPEED's gear tile was missing its sides from y 10 to 80 (its text box
-    sat on them); it is now inset like the rpm and speed tiles.
-  - `ValueBox` fits its value: the unit tucks in closer, then goes, then the
-    number shrinks a size at a time (ENG HOURS past 1000 h ran its `h` out of
-    the tile). `BigNumber` shrinks; `Label` keeps the whole characters that
-    fit, and repaints whole when cut. All three clip to their box.
-  - A sparkline sample that is NaN or infinite breaks the line instead of
-    landing anywhere; the rev bar's number and edge survive NaN and infinite
-    rpm (both were undefined behaviour in the cast to an integer).
-  - NAV's search list no longer reads past its eight hits if the slot ever
-    says more.
-  - Custom screens' gauge and lamp were a pixel wider than their box.
+  box, so anything drawn outside it stays behind, and a box over a frame line
+  erases it. So values are fitted: `ValueBox` tucks the unit in closer, then
+  drops it, then shrinks the number a size at a time; `BigNumber` shrinks;
+  `Label` keeps the whole characters that fit. All three clip to their box. A
+  NaN or infinite sample breaks a sparkline instead of landing anywhere.
   `test_ui` checks every screen for erased background lines and for widgets
   drawing outside their boxes with absurd values; `test_custom` does the
   same for every readout style.
 - **Smooth shapes** (2.25, CONFIG → Display → Smooth shapes, on by
-  default). `FrameBufferCanvas` antialiases the edges of discs (radius 4
-  and up), arcs and rings (3 px thick and up), panel corners (radius 4 and
-  up), and triangles and quads (3 px wide and up), at 4 bits, blended over
-  what is already there. Coverage comes from the shape's geometry at each
-  pixel's centre, so a shape drawn in bands or through a damage window is
-  the same as drawn whole (`test_smooth`), and a crisp shape's extent is
-  kept. **Small features stay crisp**: status dots, 1–2 px rings, hairline
-  slivers and tight corners, which read better hard-edged in sunlight.
-  1-pixel lines and circle outlines keep their full-strength Bresenham core
-  and gain a fringe of up to half strength on the side the true line lies,
-  so they are never fainter than before, only less stepped; straight and
-  45° lines are untouched; rounded frames' corners are drawn the same way.
-  Rectangles and small text are unchanged. Rounded frames (the boxes round
-  rpm, gear and speed) had holes in their corners before 2.25, smoothing or
-  not: each corner row was one pixel, and where the curve runs nearly flat it
-  moves more than a pixel a row. Crisp corners are now runs that join row to
-  row; `test_smooth` checks every outline is a closed curve.
-  Shapes that meet must be one shape: two smoothed triangles sharing an
-  edge leave a faint line down it, so `Canvas::fill_quad` draws a convex
-  quad in one pass (the dial needle, `widgets.cpp`'s thick lines), and the
-  lean gauge's band is one arc across north. Cost on a desktop: a full
-  SPEED repaint 1.24 → 1.54 ms; not yet measured on the P4 (CONFIG → Diag →
-  FPS counter will show it). The editor's preview follows the
-  same rules (its **smooth** box).
-- **23 widgets** in `ui/widgets.hpp`: Label, ValueBox, BigNumber, Bar,
-  StatusDot, ShiftStrip, DeltaBar, LeanIndicator, Sparkline, Table, MapView,
-  TachBar, RevBar, LeanGauge, MediaRow, MediaProgress, AlbumArt,
-  AlertOverlay, NavArrow, SlipBar, HrGraph, DevTag (the red DEV tag a dev
-  image wears) and Toast.
-  `ui/chrome.hpp` holds the shared titles, rules and framed tiles, and
-  `theme.hpp` is the semantic colour layer.
+  default). `FrameBufferCanvas` antialiases, at 4 bits over what is already
+  there, the edges of discs and panel corners (radius 4 and up), arcs and
+  rings (3 px thick and up), and triangles and quads (3 px wide and up).
+  - Coverage comes from the shape's geometry at each pixel's centre, so a
+    shape drawn in bands or through a damage window is the same as drawn
+    whole (`test_smooth`).
+  - **Small features stay crisp**: status dots, 1–2 px rings, hairline
+    slivers and tight corners read better hard-edged in sunlight.
+    Rectangles, small text and straight or 45° lines are unchanged.
+  - Other 1-pixel lines, circle outlines and rounded frames' corners keep
+    their full-strength core and gain a fringe of up to half strength, so
+    they are never fainter.
+  - Shapes that meet must be one shape: two smoothed triangles sharing an
+    edge leave a faint line down it. `Canvas::fill_quad` draws a convex quad
+    in one pass, and the lean gauge's band is one arc across north.
+  - Cost on a desktop: a full SPEED repaint 1.24 → 1.54 ms. Not measured on
+    the P4 (CONFIG → Diag → FPS counter will show it).
+  - The editor's preview follows the same rules (its **smooth** box).
+- **Widgets** are in `ui/widgets.hpp`; `ui/chrome.hpp` holds the shared
+  titles, rules and framed tiles, and `theme.hpp` is the semantic colour
+  layer.
 - **One live screen.** `ui::App` builds the current screen into one slot
   sized for the largest (`AllScreens`) and destroys it on leaving, so the
   App costs about 1.9 kB on render's stack instead of 13 kB. Anything that
@@ -367,116 +347,90 @@ The main riding screen. It has no title bar, to leave every pixel for data.
   sent to the phone over BLE's Ctrl characteristic.
 
 ### 6.2 MEDIA
-A dedicated now-playing screen (laid out again in 2.35). Top left the speed
-and, under it, the road's limit as on SPEED (`limit_block`, amber when
-over). Under those the song, album and artist at scale 2, scrolling when
-longer than sixteen characters. The right half is the cover, 208 px square,
-drawn 1:1 (2.37.2; before, the phone's 120 px scaled up to 210), with a thin progress bar under it
-(`ui::MediaBar`). Code: `MediaScreen` in `screens_cruise.cpp`.
+A dedicated now-playing screen. Top left the speed and, under it, the road's
+limit as on SPEED (`limit_block`, amber when over). Under those the song,
+album and artist at scale 2, scrolling when longer than sixteen characters.
+The right half is the cover, 208 px square, with a progress bar under it.
+Code: `MediaScreen` in `screens_cruise.cpp`, `ui::AlbumArt`, `ui::MediaBar`.
+The wire formats are in `docs/ble-protocol.md` and radio §11.1–§11.1.2; the
+phone's side is `~/phone/backpack`.
 
-**Lyrics over the cover (2.35).** While the phone streams lyric lines
-(Feed `Y`), the cover goes blurred and dark (`core::media::cover::blur`: radius 2, 60 %
-brightness since 2.37.2, so the album stays recognisable;
-made once per cover by `take()`) and the last three lines are drawn on it:
-the current one lowest and white, the two before it above in grey, so the
-lyric scrolls up as lines arrive. A long line wraps onto as many rows as it
-needs and is never cut; the older ones are pushed up, off the top if need
-be. Once the song has played 15 s past the last line the lyrics go and the
-cover is sharp again (`Media::lyric_pos_ms`, `kLyricShowMs`); song time, so
-a pause keeps them up. Every `Y` is a new line, so a chorus line sung twice
-shows twice: the phone sends one each time the .lrc moves to a new line,
-same words or not (backpack `Feed.updateLyric`). The dash keeps those two itself
-(`Media::lyric_prev`, set by `apply_line`); a new song clears them. A blank
-`Y` (a gap in the song) shows blank and is not kept.
+**Progress bar (2.38).** Left of it the play state (a triangle playing, two
+bars paused or stopped, as SPEED's ring). Right of it the time left (`-M:SS`,
+dim) over the track's length; neither while the length is unknown.
 
-**Lyric sheets (2.38).** A protocol 4 phone sends the track's whole timed
-lyrics once (Feed `R`/`E`, `docs/ble-protocol.md` §5.2), filed on the NimBLE
-host task into a two-buffer PSRAM store (`core/media/lyrics.hpp`, Filer)
-and copied by render when a new one is whole (`lyrics::take`). MEDIA picks
-the line due from the song position it already keeps (`elapsed_ms`), with
-`lyrics::at`: the same three lines as above, but a pause holds the line and
-a seek or a skip moves it at once instead of showing what the phone last
-streamed. Since 2.38.1 the last line sung stays up through a gap and goes
-5 s after it ends (`kHoldMs`), not 15 s after it began. A .lrc times only
-line starts: a line ends at the blank timed line after it (942 of the
-rider's 1130 files mark gaps so), else one typical line after it starts —
-the sheet's median start-to-start time, 1.5–8 s (`typical_line_ms`).
-Since 2.38.2 the line sung next shows dim under the current one, and a
-silence of 10 s or more (`kGapMs`, the intro too) shows a box at the bottom
-of the cover, a note and the time to the next line sung (`View::wait_ms`,
-`AlbumArt::set_wait`); no preview across such a gap. Shown only under the title and album the sheet was
-keyed on (`lyrics::key`); without one (an older phone) MEDIA uses `Y`. A
-track with no lyrics gets an empty sheet. Sent by backpack's `LyricSheet`.
+**What the cover tile shows**, besides the cover itself:
 
-**MEDIA's progress bar (2.38).** Left of the bar the play state (a triangle
-playing, two bars paused or stopped, as SPEED's ring), right of it the
-track's time left (`-M:SS`, dim, since 2.38.2; the length in 2.38.0;
-none while the length is unknown); since 2.38.5 the length under the time
-left, and the bar (10 px) and the icon (14 px) taller. `ui::MediaBar`.
+| When | On the tile |
+|---|---|
+| 3 s after the title changes (`Media::title_at_ms`, `kCardMs`) | Song card: the title at scale 3 on two rows, the artist under it, in place of the lyrics |
+| Lyrics are due | The current line, the two before it, the next one dim (below) |
+| 2 s after the phone's volume changes (Feed `O`, `kVolumeMs`) | VOL and a bar along the bottom, in place of the gap countdown. The first value on a link is no change |
+| A cover is on its way | The preview if there is one, with a loading bar over it |
+| No cover (an iPhone, a player with no artwork) | Blank |
 
-**Song card and volume bar (2.38.3).** For 3 s after the title changes
-(`Media::title_at_ms`) the cover blurs and shows the title large (scale 3,
-two rows) with the artist under it, in place of the lyrics. For 2 s after the
-phone's media volume changes (Feed `O`, `Media::volume_pct`/`volume_at_ms`)
-a box at the bottom of the cover shows VOL and a bar, in place of the gap
-countdown; the first value on a link is no change. `AlbumArt::set_card`,
-`set_volume`. Backpack also puts a blank timed line where a .lrc line ends
-well before the next (`LyricSheet.withGapMarkers`), so the 5 s hold and the
-countdown work for files with no silence markers.
+Behind the card and the lyrics the cover is blurred and at 60 % brightness
+(`core::media::cover::blur`, radius 2, made once per cover by `take()`), so
+the album stays recognisable.
 
-**Current lyric band; instant clear (2.38.4).** The rows behind the current
-line are redrawn from the blurred cover at half brightness (inset 6 px), so
-it stands out from the lines before and after. A sheet whose .lrc marks its
-own silences (`R` flag 1, `Sheet::marked`) clears the lyrics the moment a
-blank line is reached; the countdown still shows. Without the flag the last
-line holds 5 s as before.
+**Lyrics.** The current line is white with the two before it above in grey,
+so the lyric scrolls up. The rows behind the current line are darker still
+(half brightness). A long line wraps onto as many rows as it needs and is
+never cut; older lines are pushed off the top.
 
-**Cover previews (2.38.6).** A protocol 5 phone sends the cover at 16 px,
-raw, ahead of the full one (`docs/ble-protocol.md` §5.3): 3 writes against
-about 42. MEDIA draws it scaled up (soft, the album's colours and
-shapes), with the loading bar over it, until the full cover arrives
-(`cover::Assembler::add_preview`, `Copy::pre`, `AlbumArt::previewed`).
+- **Lyric sheets (2.38, protocol 4).** The phone sends the track's whole
+  timed lyrics once (Feed `R`/`E`). The NimBLE host task files them in a
+  two-buffer PSRAM store (`core/media/lyrics.hpp`, Filer) and render copies a
+  whole one (`lyrics::take`). `lyrics::at` picks the line from the song
+  position MEDIA already keeps (`elapsed_ms`), so a pause holds the line and
+  a seek or skip moves it at once. A sheet shows only under the title and
+  album it was keyed on (`lyrics::key`); a track with no lyrics gets an
+  empty one.
+- **When a line ends.** A .lrc times only line starts. A line ends at the
+  blank timed line after it (942 of the rider's 1130 files mark gaps so),
+  else one typical line after it starts: the sheet's median start-to-start
+  time, 1.5–8 s (`typical_line_ms`). The last line sung then stays up 5 s
+  (`kHoldMs`). A sheet whose .lrc marks its own silences (`R` flag 1,
+  `Sheet::marked`) clears at the blank line instead. Backpack adds a blank
+  line where a line ends well before the next (`LyricSheet.withGapMarkers`).
+- **Gaps.** A silence of 10 s or more (`kGapMs`, the intro too) shows a note
+  and the time to the next line sung along the bottom (`View::wait_ms`,
+  `AlbumArt::set_wait`), and no preview of that line.
+- **Without a sheet** (an older phone) MEDIA uses Feed `Y`, one line at a
+  time, and keeps the previous two itself (`Media::lyric_prev`, set by
+  `apply_line`; a new song clears them). Every `Y` is a new line, so a chorus
+  line sung twice shows twice. A blank `Y` shows blank and is not kept. The
+  lyrics go once the song has played 15 s past the last line
+  (`Media::lyric_pos_ms`, `kLyricShowMs`); song time, so a pause keeps them.
 
-**Album covers (2.32).** The art is the cover the phone sends over BLE's
-Cover characteristic (radio §11.1.2): 208×208 raw RGB565 since 2.37.2 (was
-120×120, scaled up), drawn 1:1 in MEDIA's tile, about 1 to 2 s
-after a new album, shown only while the album on screen matches it. Without
-one (an iPhone, or a player with no artwork) the tile is blank; the covers
-once baked into flash were removed in 2.37.1. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`,
-`ui::AlbumArt`. Sent by `~/phone/backpack` (`Cover.kt`).
+**Album covers (2.32).** 208×208, drawn 1:1, sent over BLE's Cover
+characteristic, and shown only while the album on screen matches the
+cover's key. Code: `core/media/cover.hpp`, `ble_service.cpp` `cover_access`.
 
-**Cover loading bar (2.37.3).** While a cover for the album on screen comes
-in, its blank tile shows a 96×4 px bar in the centre, filled in accent as
-the bytes arrive (grey track, as `MediaBar`). Since 2.37.4 it shows, empty,
-from the album change on: about two thirds of a skip's wait is the dash's
-settle (none since 2.37.5; 0.2 s in 2.37.4, 0.7 s before) and the ask, before any byte comes (`Media::cover_wait`, from
-`core::ble::CoverAsk::waiting`). It goes when the cover is whole, or once
-the last ask's 4 s has run out with nothing (a phone with no art). A cover
-lost to a gap drops back to the empty bar while the dash asks again. The Assembler publishes
-`cover::Loading` (key, per mille) in the Store; `take()` copies it to
-render's `Copy` each frame; `AlbumArt` redraws only when the fill moves a
-pixel. A JPEG cover is in under 1 s, so the bar mostly shows for raw ones.
-
-**Cover cache (2.34.7).** The dash keeps the last 62 covers in PSRAM
-(5.4 MB), so an album played again shows its cover at once. Before each
-cover the phone reads which ones the dash holds and skips those. The oldest
-cover received is the one replaced. The cache empties at key-off. With
-protocol 2/3 (2.37) the dash asks for a cover only when no slot holds it
-(Ctrl `A <key>`), and a decoded JPEG cover is cached like a raw one.
-
-**JPEG covers (2.36).** The phone may send the cover as a 208×208 baseline
-JPEG instead (`docs/ble-protocol.md` §5.1): about 10 kB, 42 writes, not
-86,528 bytes and 361; decoded in about 3 ms (bench, 2026-12-21). The side
-must be a multiple of 8: the decoder refused 210 ("Picture sizes not
-divisible by 8 are not supported") and every cover fell back to raw. The P4's hardware JPEG decoder turns it into the same
-RGB565 picture on the NimBLE host task when its last chunk arrives, so
-render and core 0 see no change. At start `ble` decodes a built-in 16×16
-red picture to learn the decoder's pixel order; if that fails, JPEG is off
-and the dash tells the phone `V 2` (raw only). A JPEG that does not decode
-is dropped and asked for again; the phone then sends it raw. Code:
-`core/media/cover.hpp` (`Decoder`, `Jpeg`), `services/src/cover_jpeg.cpp`,
-`ble_service.cpp` `setup_cover`. The link to the C6 (SDIO, 4-bit at
-40 MHz, about 20 MB/s) is not what limits a cover; the BLE air time is.
+- **JPEG (2.36, protocol 3).** About 10 kB in 42 writes, against 86,528 bytes
+  in 361 raw; in under 1 s. The P4's hardware decoder turns it into RGB565 in
+  about 3 ms (bench, 2026-12-21) on the NimBLE host task. The side must be a
+  multiple of 8: it refused 210. At start `ble` decodes a built-in 16×16 red
+  picture to learn the decoder's pixel order; if that fails, JPEG is off and
+  the dash tells the phone `V 2` (raw only). A JPEG that does not decode is
+  dropped and asked for again, and the phone then sends it raw. Code:
+  `cover_jpeg.cpp`, `ble_service.cpp` `setup_cover`. The limit is BLE air
+  time, not the SDIO link to the C6 (about 20 MB/s).
+- **Previews (2.38.6, protocol 5).** The cover at 16 px, raw, in 3 writes
+  ahead of the full one. MEDIA draws it scaled up until the full cover
+  arrives (`cover::Assembler::add_preview`, `Copy::pre`,
+  `AlbumArt::previewed`).
+- **Loading bar (2.37.3).** 96×4 px in the centre of the tile. It shows,
+  empty, from the album change (`Media::cover_wait`, from
+  `core::ble::CoverAsk::waiting`) and fills as bytes arrive
+  (`cover::Loading`, per mille). It goes when the cover is whole, or when the
+  last ask's 4 s runs out with nothing. A cover lost to a gap drops back to
+  the empty bar while the dash asks again.
+- **Cache (2.34.7).** The last 62 covers are kept in PSRAM (5.4 MB), so an
+  album played again shows its cover at once. The oldest received is
+  replaced; key-off empties it. The dash asks (Ctrl `A <key>`) only for a
+  cover no slot holds; an older phone reads which ones it holds and skips
+  those.
 
 ### 6.3 TRIP
 Odometer, trip A, trip B, fuel estimate, engine hours and top speed, each in
@@ -1599,8 +1553,6 @@ ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
 - **A wire to the ECU.** The board has no CAN transceiver and no spare
   pins. ECU data comes by radio from a separate adapter (§35), and without
   one its fields render `--`.
-- **USB mass storage.** The ownership seam exists, and the TinyUSB half is
-  not written. It must unmount the card first or the FAT is corrupted.
 - **A tuned lap delta.** The matcher is a placeholder (§7.3).
 - **A track database** beyond the 16 saved finish lines.
 

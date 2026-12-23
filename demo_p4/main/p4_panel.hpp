@@ -1,16 +1,12 @@
 // The demo board's panel: an ST7701-family MIPI-DSI IPS panel, portrait
 // 480x800 native, physically rotated 90 degrees into a landscape case.
-//
-// UNPROVEN — see demo_p4/README.md. This dropship board has no
-// published schematic, so the controller IC, its init sequence, and every
-// pin in p4_pins.hpp are a best guess for this board class rather than a
-// verified fact the way components/bsp/pins.hpp is for the real dash.
+// Working on the board (demo_p4/README.md).
 //
 // Bridges hal::IPanel, same contract drivers::Ili9488 implements for the
-// real board (components/drivers/include/drivers/ili9488.hpp): the UI hands
-// over RGB565 in its own 480x320 landscape coordinates, and this class is
-// responsible for getting those pixels onto the actual screen, wherever
-// they land in the panel's native, rotated, framebuffer.
+// bike (components/drivers/include/drivers/ili9488.hpp): the UI hands over
+// RGB565 in its own 480x320 landscape coordinates, and this class gets those
+// pixels onto the glass, wherever they land in the panel's native, rotated
+// framebuffer.
 #pragma once
 #include "hal/i_display.hpp"
 
