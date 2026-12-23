@@ -35,6 +35,7 @@ struct Request {
     Point    from{};
     Point    to{};
     uint32_t variant_flags = 0;
+    float    course_deg = -1.0f;   // the direction of travel, negative when not known
 };
 
 struct NavigatorConfig {
@@ -97,6 +98,7 @@ private:
     bool     lifted_ = false;       // the rider lifted the limit for this destination
     Point    dest_{};
     Point    here_{};
+    float    course_deg_ = -1.0f;   // as last given to tick()
     Request  req_{};
     bool     pending_ = false;      // a request not yet posted
     bool     in_flight_ = false;    // posted, not yet answered

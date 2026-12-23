@@ -82,6 +82,11 @@ float speed_for_display(float mph, System s, const char** unit) {
     return mph;
 }
 
+float steady_speed(float shown, float value) {
+    const bool hold = std::fabs(value - shown) <= 0.8f && std::round(value) != 0.0f;
+    return hold ? shown : value;
+}
+
 float distance_for_display(float mi, System s, const char** unit) {
     if (s == System::Metric) { if (unit) *unit = "km"; return km_from_mi(mi); }
     if (unit) *unit = "mi";

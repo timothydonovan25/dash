@@ -158,6 +158,15 @@ Points to know:
   matched segment, 20 m back from the furthest point reached, is off route,
   even on the line. A road that ran back beside the route had kept the bike
   within 50 m, and the distance to the turn grew instead of a reroute.
+- **Direction of travel.** The course goes with each request too (2.38.7).
+  Setting off more than 120° against it costs `kTurnBackDs` (60 s, a guess)
+  extra in the search, not in the route's time. Before, each reroute after
+  a missed turn was the shortest way: back, with no cue saying so, and the
+  distance to the turn grew at every reroute. A route that does start
+  behind the bike shows a U-turn (`Progress::turn_back`) until it has turned
+  round. Turning round at the first junction ahead costs the same; at the
+  one after it nothing (the search has no turn costs), so a short first
+  block can still give a U-turn, as an ordinary cue. Below 8 mph there is no course, so no judging.
 - **Off route.** More than 50 m off the line for 5 s triggers a reroute
   from the bike's position. Reroutes are at most one per 10 s, and a failed
   one keeps the old route. Arrival is within 30 m.

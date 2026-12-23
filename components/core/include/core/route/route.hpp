@@ -19,6 +19,7 @@ struct Snap {
     uint32_t length_dm = 0;    // the attr's length measured the same way
     uint32_t off_dm = 0;       // straight-line distance from the point to the road
     Point    at{};
+    float    dir_deg = -1.0f;  // the way from -> to points there; negative: not known
 };
 
 // Nearest road the variant carries, within `max_dm`. False if none.
@@ -169,13 +170,24 @@ struct QueryStats {
     uint32_t weight_ds = 0;    // the search's cost, start to end
 };
 
+// Setting off against the direction of travel costs this much extra in the
+// search (not in the route's own time): a U-turn only where it saves more
+// than this over carrying on. BRINGUP: a guess, tune on the road.
+inline constexpr uint32_t kTurnBackDs = 600;
+
 // Route from `from` to `to` on the variant with `variant_flags`.
+// `course_deg`: the direction of travel, negative when not known.
 Status query(Graph& g, uint32_t variant_flags, Point from, Point to,
-             SearchMem mem, Route& out, QueryStats* stats = nullptr);
+             SearchMem mem, Route& out, QueryStats* stats = nullptr, float course_deg = -1.0f);
 
 // Same, with the ends already snapped.
 Status query(Graph& g, uint32_t variant_flags, const Snap& from, const Snap& to,
-             SearchMem mem, Route& out, QueryStats* stats = nullptr);
+             SearchMem mem, Route& out, QueryStats* stats = nullptr, float course_deg = -1.0f);
+
+// Whether `dir_deg` is a U-turn from `course_deg`: over 120 degrees, so a
+// side road off the direction of travel is not one. False if either is
+// negative (not known).
+bool turns_back(float course_deg, float dir_deg);
 
 // --- geometry helpers, shared with follow --------------------------------------
 

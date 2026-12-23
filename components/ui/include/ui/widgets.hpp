@@ -55,6 +55,10 @@ public:
     void configure(const char* label, const char* unit, int decimals = 1,
                    uint8_t scale = 2);
     void set(float value, bool valid = true);
+    // A whole-number speed: held against flicker (core::units::steady_speed).
+    void set_speed(float value, bool valid) {
+        set(valid_ && valid ? core::units::steady_speed(value_, value) : value, valid);
+    }
     void set_unit(const char* unit);
     void render(Canvas& c) override;
 
@@ -72,6 +76,10 @@ class BigNumber : public Widget {
 public:
     void configure(const char* unit, int decimals = 0, uint8_t scale = 8);
     void set(float value, bool valid = true);
+    // A whole-number speed: held against flicker (core::units::steady_speed).
+    void set_speed(float value, bool valid) {
+        set(valid_ && valid ? core::units::steady_speed(value_, value) : value, valid);
+    }
     void set_color(Color c);
     void render(Canvas& c) override;
     // Only the digits that changed. MINIMAL's speed is 480x210, ~20 ms of

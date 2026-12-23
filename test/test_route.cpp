@@ -1,6 +1,7 @@
 // core::route against a synthetic town built by the real map builder
 // (tools/routegraph): every route the hierarchy finds must cost what
 // plain Dijkstra on the uncontracted roads says.
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -356,6 +357,43 @@ int main() {
         CHECK(query(g, 0, b, a, rig->search.mem(), rig->route) == Status::Ok);
         CHECK_NEAR(rig->route.total_dm, 1200, 30);
         CHECK(dist_m(rig->route.pts[0].p, b) < 1.0);
+    }
+
+    CASE("a missed turn: carry on round the block, not back; back only where it saves a minute");
+    {
+        // Eastbound on Row 1, 40 m past Col 3, for a place up Col 3.
+        Point here = at(1, 3), up = at(1, 3);
+        here.lon_e7 += kStepLon / 5;
+        up.lat_e7 += kStepLat * 3 / 4;
+        const auto starts_east = [&] { return rig->route.pts[1].p.lon_e7 > rig->route.pts[0].p.lon_e7; };
+        QueryStats st;
+        CHECK(query(g, 0, here, up, rig->search.mem(), rig->route) == Status::Ok);
+        CHECK(!starts_east());                                         // no course: the shortest
+        CHECK(query(g, 0, here, up, rig->search.mem(), rig->route, &st, 90.0f) == Status::Ok);
+        CHECK(starts_east());
+        CHECK(query(g, 0, here, up, rig->search.mem(), rig->route, &st, 270.0f) == Status::Ok);
+        CHECK(!starts_east() && st.weight_ds < kTurnBackDs);           // already heading that way
+        CHECK(query(g, 0, here, up, rig->search.mem(), rig->route, &st, 0.0f) == Status::Ok);
+        CHECK(!starts_east() && st.weight_ds < kTurnBackDs);           // across the road: either way is free
+        // Round the block means no U-turn anywhere on it, at the first junction either.
+        CHECK(query(g, 0, here, up, rig->search.mem(), rig->route, &st, 90.0f) == Status::Ok);
+        for (uint32_t i = 0; i < rig->route.n_cues; ++i) CHECK(rig->route.cues[i].kind != CueKind::UTurn);
+        CHECK_NEAR(st.weight_ds, rig->route.total_ds, 5);              // nothing charged that is not ridden
+        // On the first road past the junction, and past a dead end too: every
+        // pair keeps the search's cost and the route it lays out in step.
+        for (int r = 0; r < kN; ++r)
+            for (int c = 0; c < kN; ++c)
+                for (float course : {90.0f, 270.0f}) {
+                    Point to = at(r, c);
+                    to.lat_e7 += r + 1 < kN ? kStepLat / 3 : -kStepLat / 3;
+                    CHECK(query(g, 0, here, to, rig->search.mem(), rig->route, &st, course) == Status::Ok);
+                    const Route& q = rig->route;
+                    const int extra = int(st.weight_ds) - int(q.total_ds);   // nothing, or one turn back
+                    CHECK(std::abs(extra) < 8 || std::abs(extra - int(kTurnBackDs)) < 8);
+                    CHECK(dist_m(q.pts[0].p, here) < 5.0 && dist_m(q.pts[q.n_pts - 1].p, to) < 1.0);   // the block bends: 4 m to it
+                    for (uint32_t i = 1; i < q.n_pts; ++i)             // one unbroken line
+                        CHECK_NEAR(dist_m(q.pts[i - 1].p, q.pts[i].p) * 10, q.pts[i].dist_dm - q.pts[i - 1].dist_dm, 6);
+                }
     }
 
     CASE("pools too small: TooFar, not a crash; buffers too small: TooLong");

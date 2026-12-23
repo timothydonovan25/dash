@@ -366,6 +366,10 @@ double turn_deg(double from_deg, double to_deg) {
     return d;
 }
 
+bool turns_back(float course_deg, float dir_deg) {
+    return course_deg >= 0.0f && dir_deg >= 0.0f && std::fabs(turn_deg(course_deg, dir_deg)) > 120.0;
+}
+
 const char* to_string(CueKind k) {
     switch (k) {
         case CueKind::Straight:    return "straight";
@@ -414,7 +418,7 @@ bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out, uint32_t max_dm,
         const uint32_t n = a.geom_n + 2u;
         Point prev{}, q{};
         double along = 0, best_along = 0, best_d = 1e18;
-        Point best_at{};
+        Point best_at{}, best_a{}, best_b{};
         for (uint32_t k = 0; k < n; ++k) {
             const bool r = k == 0 ? g.node(a.from, q)
                          : k == n - 1 ? g.node(a.to, q)
@@ -437,6 +441,8 @@ bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out, uint32_t max_dm,
                     best_d = d;
                     best_along = along + seg * 10.0 * t;
                     best_at = at;
+                    best_a = prev;
+                    best_b = q;
                 }
                 along += seg * 10.0;
             }
@@ -451,6 +457,7 @@ bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out, uint32_t max_dm,
             if (out.along_dm > out.length_dm) out.along_dm = out.length_dm;
             out.off_dm = uint32_t(best_d + 0.5);
             out.at = best_at;
+            out.dir_deg = float(bearing_deg(best_a, best_b));
         }
         return true;
     });
@@ -460,7 +467,7 @@ bool snap(Graph& g, uint32_t variant_flags, Point p, Snap& out, uint32_t max_dm,
 // --- the query ---------------------------------------------------------------------
 
 Status query(Graph& g, uint32_t vf, Point from, Point to, SearchMem mem, Route& out,
-             QueryStats* stats) {
+             QueryStats* stats, float course_deg) {
     out.clear();
     if (!g.is_open() || g.variant(vf) < 0) return Status::NoMap;
     Snap s, t;
@@ -481,16 +488,17 @@ Status query(Graph& g, uint32_t vf, Point from, Point to, SearchMem mem, Route& 
     if (g.cache().errors() != errors) return Status::ReadError;
     if (!found_s) return Status::NoStart;
     if (!found_t) return Status::NoDest;
-    return query(g, vf, s, t, mem, out, stats);
+    return query(g, vf, s, t, mem, out, stats, course_deg);
 }
 
 Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem, Route& out,
-             QueryStats* stats) {
+             QueryStats* stats, float course_deg) {
     out.clear();
     out.variant_flags = vf;
     const int v = g.variant(vf);
     if (!g.is_open() || v < 0) return Status::NoMap;
     const uint32_t misses0 = g.cache().misses();
+    const uint32_t errors0 = g.cache().errors();
     Attr A, B;
     if (!g.attr(s.attr, A) || !g.attr(t.attr, B)) return Status::ReadError;
     const bool a_ow = A.flags & kAttrOneway, b_ow = B.flags & kAttrOneway;
@@ -500,9 +508,12 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
     b.clear();
     // Aux values that mark a seed: the start or end attr itself.
     constexpr uint32_t kSeed = 0x7FFFFFFFu;
-    f.reach(A.to, part(A.weight_ds, s.length_dm - s.along_dm, s.length_dm), kNone, kSeed);
+    const float back_deg = s.dir_deg < 0.0f ? -1.0f : std::fmod(s.dir_deg + 180.0f, 360.0f);
+    const uint32_t pen_to = turns_back(course_deg, s.dir_deg) ? kTurnBackDs : 0;
+    const uint32_t pen_from = turns_back(course_deg, back_deg) ? kTurnBackDs : 0;
+    f.reach(A.to, pen_to + part(A.weight_ds, s.length_dm - s.along_dm, s.length_dm), kNone, kSeed);
     // Against a oneway only from its very end: standing on the junction.
-    if (!a_ow || s.along_dm == 0) f.reach(A.from, part(A.weight_ds, s.along_dm, s.length_dm), kNone, kSeed);
+    if (!a_ow || s.along_dm == 0) f.reach(A.from, pen_from + part(A.weight_ds, s.along_dm, s.length_dm), kNone, kSeed);
     b.reach(B.from, part(B.weight_ds, t.along_dm, t.length_dm), kNone, kSeed);
     if (!b_ow || t.along_dm == t.length_dm)
         b.reach(B.to, part(B.weight_ds, t.length_dm - t.along_dm, t.length_dm), kNone, kSeed);
@@ -511,8 +522,44 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
     bool direct = false;
     if (s.attr == t.attr && (t.along_dm >= s.along_dm || !a_ow)) {
         const uint32_t d = t.along_dm >= s.along_dm ? t.along_dm - s.along_dm : s.along_dm - t.along_dm;
-        best = part(A.weight_ds, d, s.length_dm);
+        best = (t.along_dm >= s.along_dm ? pen_to : pen_from) + part(A.weight_ds, d, s.length_dm);
         direct = true;
+    }
+
+    // Heading for one end of the start road, turning round at that junction
+    // is still turning back: the junction itself costs kTurnBackDs, and every
+    // other road out of it is a seed of its own (its attr in `aux`), free.
+    // shortcut: a U-turn at the junction after that is free, so a short first
+    // block can still give one. Turn costs in the search if it matters.
+    uint32_t onward = kNone;        // the destination's road, reached straight from there
+    if (pen_to || pen_from) {
+        const bool to = pen_from != 0;
+        const uint32_t ahead = to ? A.to : A.from;
+        const uint32_t d = part(A.weight_ds, to ? s.length_dm - s.along_dm : s.along_dm, s.length_dm);
+        SearchEntry* e = f.find(ahead);
+        Point p;
+        if (e && !g.node(ahead, p)) return Status::ReadError;
+        if (e && e->dist == d) {
+            e->dist = d + kTurnBackDs;
+            f.heap_n = 0;           // both seeds again, at what they cost now
+            f.push(e->dist, ahead);
+            const uint32_t behind = to ? A.from : A.to;
+            if (const SearchEntry* o = f.find(behind); o && behind != ahead) f.push(o->dist, behind);
+            const bool read_ok = g.near(p.lat_e7, p.lon_e7, 0, [&](uint32_t ei) {
+                Attr E;
+                if (!g.attr(ei, E)) return false;
+                const bool out_ = E.from == ahead;
+                if (ei == s.attr || E.from == E.to || (!out_ && E.to != ahead) ||
+                    (!out_ && (E.flags & kAttrOneway)) || !allowed(E, vf)) return true;
+                if (ei == t.attr) {
+                    const uint32_t c = d + part(E.weight_ds, out_ ? t.along_dm : t.length_dm - t.along_dm, t.length_dm);
+                    if (c < best) { best = c; onward = ei; direct = false; }
+                }
+                return f.reach(out_ ? E.to : E.from, d + E.weight_ds, kNone, ei);
+            });
+            if (f.overflow) return Status::TooFar;
+            if (!read_ok || g.cache().errors() != errors0) return Status::ReadError;
+        }
     }
 
     uint32_t settled = 0;
@@ -532,6 +579,7 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
                 best = e->dist + o->dist;
                 meet = h.node;
                 direct = false;
+                onward = kNone;
             }
         }
         uint32_t first, last;
@@ -552,11 +600,11 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
 
     // The packed path: seed -> meet from the forward side, meet -> seed from the backward.
     uint32_t n = 0;
-    uint32_t start_node = kNone, end_node = kNone;
-    if (!direct) {
+    uint32_t start_node = kNone, end_node = kNone, via = kNone;
+    if (!direct && onward == kNone) {
         for (uint32_t x = meet;;) {
             const SearchEntry* e = f.find(x);
-            if (e->parent == kNone) { start_node = x; break; }
+            if (e->parent == kNone) { start_node = x; via = e->aux; break; }
             if (n == mem.hops_cap) return Status::TooLong;
             mem.path[n++] = {e->parent, x, e->aux};
             x = e->parent;
@@ -584,10 +632,23 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
                  rev ? s.length_dm - t.along_dm : t.along_dm});
         legs = 1;
     } else {
-        // The start road, from the snapped point to the first junction.
-        const bool rev0 = start_node == A.from;
+        // The start road, from the snapped point to the first junction, and
+        // the road on from it if that was the seed.
+        const bool on = onward != kNone || via != kSeed;
+        const bool rev0 = on ? pen_to != 0 : start_node == A.from;
         bld.add({s.attr, rev0, rev0 ? s.length_dm - s.along_dm : s.along_dm, kInf});
         ++legs;
+        if (on) {
+            Attr E;
+            if (!g.attr(onward != kNone ? onward : via, E)) return Status::ReadError;
+            const bool rev = E.from != (rev0 ? A.from : A.to);
+            if (onward != kNone) {
+                end_node = rev ? B.to : B.from;     // the end road below is all of it
+            } else {
+                bld.add({via, rev, 0, kInf});
+                ++legs;
+            }
+        }
         // Unpack every hop, depth first, a -> mid before mid -> b.
         uint32_t sp = 0;
         for (uint32_t i = n; i-- > 0;) {
