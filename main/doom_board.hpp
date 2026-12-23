@@ -1,5 +1,6 @@
 // DIAG -> Doom on the bike (doom/doom.hpp): Doom's 320x200 scaled 1.5x to
-// 480x300 on the panel, letterboxed, from the pod's held buttons. The pod has the buttons, so there is no legend.
+// 480x300 on the panel, letterboxed, from the pod's held buttons. The pod
+// has the buttons, so there is no legend.
 #pragma once
 #include "doom/doom.hpp"
 #include "services/services.hpp"

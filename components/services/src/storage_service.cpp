@@ -64,7 +64,7 @@ void run_bench(Deps& d, hal::ICard& card) {
 // not remount four times.
 constexpr uint32_t kRemountAfterMs = 2000;
 
-// After a USB drive session the dash restarts (parked; ~2 s). The USB
+// After a USB drive session the dash restarts (~2 s). The USB
 // serial driver did not survive its pads going off and on under it: the
 // console came back enumerated but silent (seen on the bike, 2026-11-05).
 // A boot brings it and the card's mount back clean (UsbDrive::restore_phy).

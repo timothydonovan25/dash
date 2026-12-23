@@ -670,10 +670,10 @@ run-on, with VIN sense as the trigger.
 The dash and the PC cannot both own the card's filesystem: if both mount it,
 it is corrupted. So `storage` hands it over (2.6, `drivers::UsbDrive`):
 
-- **To the PC**: CONFIG → SD card → USB drive, parked only. The logger's
+- **To the PC**: CONFIG → SD card → USB drive, at any speed (2.40). The logger's
   blocks are flushed, the card unmounted, then TinyUSB serves it.
 - **Back**: the laptop ejects or lets go, nobody takes it for a minute, the
-  card comes out, or the rider asks again. The dash then restarts.
+  card comes out, or the rider asks again. The dash then restarts (~2 s).
 
 It is the rider's action, never automatic. VBUS is no trigger: USB and the
 bike are diode-OR'd onto VIN (D5, D6), so VBUS present does **not** mean the

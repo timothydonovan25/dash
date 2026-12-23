@@ -1046,8 +1046,8 @@ bool bring_up(Deps& d, char* c6_fw, size_t c6_fw_len) {
     }
     ble_svc_gap_device_name_set(kDeviceName);
     ble_store_config_init();
-    // Wrap the store ble_store_config_init just installed, so nothing it
-    // persists reaches flash while the bike moves (gated_store_write).
+    // Wrap the store ble_store_config_init just installed, so it
+    // writes nothing about a stranger (gated_store_write).
     g_ctx.store_read = ble_hs_cfg.store_read_cb;
     g_ctx.store_write = ble_hs_cfg.store_write_cb;
     ble_hs_cfg.store_write_cb = gated_store_write;

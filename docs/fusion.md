@@ -10,8 +10,8 @@ The bike has three motion sensors, and each one is good where another fails:
 
 Fusion blends them in `core/fusion/`: pure logic, host-tested, run by
 `logic` at 50 Hz, published in the `fused` slot. The raw readings stay in
-`motion` and `gnss`; the safety gates (parked-only OTA, the Wi-Fi moving
-shut-off) keep using what was measured.
+`motion` and `gnss`; the flash gate (`core::flash::still`) keeps using what
+was measured.
 
 ## Stages
 

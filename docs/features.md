@@ -1408,11 +1408,11 @@ sets the level, as a percentage of CONFIG → Display → Brightness, and
   (`services::demote_radio_tasks`, before `ctrl` starts and once a second
   after), lwIP is pinned to core 1, and NimBLE uses FreeRTOS timers instead
   of `esp_timer` (a build error otherwise).
-- **No flash writes while moving.** A flash write freezes core 0 for up to
-  about 20 ms. `keeper` writes only when
-  `core::flash::still` holds (every speed source below the line, engine at
-  most idling). What the rider asks for does not wait
-  (2.40): an install or pairing in motion makes the lamps stutter. `power` saves totals at key-off.
+- **No flash writes by itself while moving.** A flash write freezes core 0 for up to
+  about 20 ms. `keeper` writes only when `core::flash::still` holds
+  (every speed source below the line, engine at most idling), and `power`
+  saves totals at key-off. What the rider asks for does not wait (2.40): an
+  install or pairing in motion makes the lamps stutter.
 - **Stack discipline.** No stack frame over 1 kB, enforced by
   `-Wframe-larger-than=1024 -Werror` (`cmake/dash_stack.cmake`), with
   explicit `DASH_BIG_FRAME_BEGIN/END` exceptions.
@@ -1518,8 +1518,7 @@ ninth row, `doom::Program` (a `ui::IProgram`), over doomgeneric
   The bike shows 320×200 at 1.5×, 480×300; its Doom task is core 1,
   priority 1.
 - **Leaving needs no reset.** Quit Game pauses it (`I_Quit` → `DG_Quit`) and
-  DIAG → Doom resumes where it was; on the bike so does moving
-  (`core::flash::still` false; it starts only still). Every `exit()` in Doom
+  DIAG → Doom resumes where it was. Every `exit()` in Doom
   is `DG_Exit` (`src/dg_dash.h`), which stops Doom for the power-on
   ("error") and gives the panel back.
 - **Buttons are raw held state** (`Deps::buttons_held`, the pod before

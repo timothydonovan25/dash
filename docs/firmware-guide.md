@@ -1324,7 +1324,7 @@ Every command, who posts it, and what `logic_tick` does with it:
 | `LeanPeaksReset` | STAT → IMU short E | zeroes the session lean peaks |
 | `PerfReset` | STAT → PERF E | clears the performance bests |
 | `StuntReset` | STAT → STUNT E | new stunt session |
-| `StorageToHost` | CONFIG → SD card → USB drive; console `usb drive` | parked only: publishes `storage_request` (`UsbDrive`) |
+| `StorageToHost` | CONFIG → SD card → USB drive; console `usb drive` | publishes `storage_request` (`UsbDrive`) |
 | `LogStart`, `LogStop`, `ImuSetMountOffset` | **nobody** | **nothing**: declared, never posted, fall through `default:`. Reserved ids |
 
 When the detail log is on, every command is written to `_evt` as it is

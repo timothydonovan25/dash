@@ -159,8 +159,9 @@ the worst case.
   each 1024 raw bytes with `ota put: at <n>` and ends with `ota put: ok
   <version>` or `ota put: failed: <why>`. Send nothing it has not asked for:
   the USB driver drops what its ring buffer cannot hold. Same checks and
-  writer as a Wi-Fi upload. Host-tested on the app's side only; not run on
-  the board.
+  writer as a Wi-Fi upload. On the board
+  (2026-12-22): passed 1 of 1 from the laptop, stopped partway in 2 of 3
+  from the phone. The running image is not affected.
 - `usb drive`: the SD card as a USB drive on the laptop
   (CONFIG → SD card → USB drive does the same). The console goes away
   while it is a drive. When the laptop ejects it (or it is unplugged, or

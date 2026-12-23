@@ -21,8 +21,8 @@ radio or a filesystem.
   and `ble_diag`. It lowers ESP-Hosted's tasks (23, no affinity) to 8 by name,
   and `c6_firmware.cpp` keeps the C6's firmware current from `slave_fw`.
 - `ota` — the stable/dev slots (§11.7), the only writer of the dev slot,
-  every flash write parked-only, reading an install from the card or from
-  `Deps::ota_stream` (a Wi-Fi upload). Decisions are `core::ota`'s.
+  at any speed, reading an install from the card or from `Deps::ota_stream`
+  (a Wi-Fi upload or the USB console's `ota put`). Decisions are `core::ota`'s.
 - `wifi` + `wifi_page.cpp` — the on-demand hotspot and its one page
   (§11.7.1). It never writes flash; policy is `core::wifi`'s.
 - `storage` — owns the card's mount, eject, the hand-over to a laptop as a USB

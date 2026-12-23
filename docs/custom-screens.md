@@ -503,7 +503,8 @@ Phases 1–4 and most of 6 need no board.
   uses (plain members, nested structs, fixed arrays, enums) and **fails
   loudly** on anything else, rather than skipping a field quietly.
 - **No flash writes at all** for layouts: the card holds them. The
-  hotspot is off while moving, so the page cannot change a layout mid-ride.
+  hotspot stays on while moving since 2.40, so the page can change a layout
+  mid-ride.
 
 ## 11. Decisions
 

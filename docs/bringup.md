@@ -811,10 +811,9 @@ the flash calls are not.
    version, `ota_0`, and Other slot `empty`.
 2. **Install from SD.** Build a second image with a visible change (bump
    `firmware.txt`: the version string comes from it), copy `build/dash.bin` to the
-   card as `update/dash.bin`, then Install from SD, parked. Expect a
+   card as `update/dash.bin`, then Install from SD. Expect a
    percentage, then "installed". Other slot shows the new version.
-3. **Refusals.** Spin the rear wheel (or set rpm) and try again: "failed:
-   park first". Put `network_adapter.bin` there instead: "bad image: wrong
+3. **Refusal.** Put `network_adapter.bin` there instead: "bad image: wrong
    chip".
 4. **Boot dev once.** The dash restarts into dev: red DEV tag, Running says
    `dev`. Power-cycle it: it must come back stable with no input. Then a
@@ -828,13 +827,11 @@ the flash calls are not.
    the dash still boots stable afterwards.
 7. **Promote.** Boot dev once, then DIAG → Update → Promote to stable:
    Running says `stable` at once, with no restart, and the DEV tag goes.
-   Power-cycle and it stays. From stable, Promote must say "run dev first";
-   in dev and moving, "park first".
+   Power-cycle and it stays. From stable, Promote must say "run dev first".
 8. **Pull the card mid-install**: "read failed", the other slot reads
    empty or invalid, and stable is unaffected.
-9. **Tach to lamp** with an install refused while moving: unchanged. An
-   install while parked is allowed to make `ctrl` late (DIAG → System's
-   late count); that is why it is parked only.
+9. **Tach to lamp** during an install: `ctrl` may run late (DIAG → System's
+   late count) and the lamps stutter. Both must stop when it ends.
 
 ---
 
