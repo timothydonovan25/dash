@@ -1,6 +1,7 @@
 #include "check.hpp"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include "core/tach/tach.hpp"
 
 using namespace core::tach;
@@ -76,6 +77,107 @@ int main() {
         x.run(0.0f, 200);                 // 200 ms of quiet
         CHECK(x.m.running());
         CHECK(x.m.rpm() > 0.0f);
+    }
+
+    CASE("a lost signal falls away as soon as a pulse is late");
+    {
+        Ctrl x;
+        x.run(9000.0f, 1000);
+        x.run(0.0f, 20);                  // three sparks missing
+        CHECK(x.m.raw_rpm() < 5000.0f);   // the lamps' reading
+        CHECK(x.m.rpm() < 5000.0f);       // and the screen's
+        CHECK(x.m.running());             // quiet, not yet stopped
+        float last = x.m.raw_rpm();
+        for (int i = 0; i < 200; ++i) {   // and only ever downwards
+            x.run(0.0f, 2);
+            CHECK(x.m.raw_rpm() <= last);
+            last = x.m.raw_rpm();
+        }
+        CHECK(last > 0.0f && last < 200.0f);
+        x.run(0.0f, 100);                 // past stall_ms: exactly zero
+        CHECK(x.m.raw_rpm() == 0.0f);
+        CHECK(!x.m.running());
+        x.run(6000.0f, 200);              // the signal comes back
+        CHECK_NEAR(x.m.raw_rpm(), 6000.0, 20.0);
+        CHECK_NEAR(x.m.rpm(), 6000.0, 20.0);
+    }
+
+    CASE("the late-pulse bound counts pulses and revolutions as the reading does");
+    {
+        Ctrl two;                         // two pulses a revolution
+        two.c.pulses_per_rev = 2;
+        two.run(4000.0f, 1000);
+        two.run(0.0f, 50);
+        CHECK(two.m.raw_rpm() > 550.0f && two.m.raw_rpm() < 800.0f);
+        Ctrl half;                        // a spark every other revolution
+        half.c.revs_per_pulse = 2;
+        half.run(2000.0f, 1000);
+        CHECK_NEAR(half.m.raw_rpm(), 4000.0, 50.0);
+        half.run(0.0f, 100);
+        CHECK(half.m.raw_rpm() > 1000.0f && half.m.raw_rpm() < 1400.0f);
+    }
+
+    CASE("a steady engine does not dip between pulses");
+    {
+        for (float rpm : {1400.0f, 6000.0f, 10000.0f}) {
+            Ctrl x;
+            x.run(rpm, 1000);
+            float lo = 1e9f, lo_raw = 1e9f;
+            // One call, watched tick by tick: run() restarts the pulse phase.
+            const double period = 60000000.0 / rpm;
+            double next = static_cast<double>(x.edge_us) + period;
+            for (int i = 0; i < 500; ++i) {
+                x.t_us += 2000;
+                while (next <= static_cast<double>(x.t_us)) {
+                    ++x.total;
+                    x.edge_us = static_cast<uint64_t>(next);
+                    next += period;
+                }
+                x.m.update(x.total, x.edge_us, x.t_us, x.c);
+                lo = std::min(lo, x.m.rpm());
+                lo_raw = std::min(lo_raw, x.m.raw_rpm());
+            }
+            CHECK(lo > 0.99f * rpm);
+            CHECK(lo_raw > 0.99f * rpm);
+        }
+    }
+
+    CASE("slowing down with heavy smoothing is a steady fall, not a sawtooth");
+    {
+        // 9000 to 3000 rpm at 10000 rpm/s with a 50 ms constant: the smoothed
+        // reading lags well over 10% high, and must not dip and jump back.
+        Meter m;
+        Config c;
+        c.tau_ms = 50;
+        uint32_t total = 0;
+        uint64_t t = 1000000, edge = t;
+        double rev = 0.0, rpm = 9000.0;
+        m.update(total, edge, t, c);
+        float last = 1e9f;
+        for (int i = 0; i < 1600; ++i) {                 // 1 ms steps
+            for (int k = 0; k < 100; ++k) {              // 10 us integration
+                if (i >= 1000) rpm -= 10000.0 * 10e-6;
+                rev += rpm / 60.0 * 10e-6;
+                t += 10;
+                if (rev >= 1.0) { rev -= 1.0; ++total; edge = t; }
+            }
+            m.update(total, edge, t, c);
+            if (i >= 1050) CHECK(m.rpm() <= last + 1.0f);
+            if (i >= 1000) last = m.rpm();
+        }
+        CHECK(m.rpm() > 3000.0f && m.rpm() < 4000.0f);
+    }
+
+    CASE("a climb does not go on once a pulse is late");
+    {
+        // The lamps add the rate times a lead; a signal lost mid-pull must
+        // not go on adding it.
+        Ctrl x;
+        x.run(4000.0f, 100);
+        x.run(7000.0f, 40);
+        CHECK(x.m.rpm_rate() > 0.0f);
+        x.run(0.0f, 20);
+        CHECK(x.m.rpm_rate() <= 0.0f);
     }
 
     CASE("idle is followed, not smoothed into nothing");

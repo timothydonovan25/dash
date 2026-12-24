@@ -88,20 +88,31 @@ struct WheelConfig {
 float rpm_from_pulses(uint32_t pulses, uint32_t dt_us, uint8_t pulses_per_rev);
 float mph_from_pulses(uint32_t pulses, uint32_t dt_us, const WheelConfig& c);
 
+// Once a pulse is late, the reading is held to what one pulse in the time
+// since the last edge would mean (with 10% slack), as WheelMeter's is: a lost
+// signal or a stalling engine falls away at once instead of holding its last
+// rpm, and the shift lamps with it, until `stall_ms`. Late is judged against
+// the last raw reading, not the smoothed one, so a long `tau_ms` lagging
+// behind a slowing engine does not dip between pulses.
 class Meter {
 public:
     // `total` is the free-running counter and `edge_us` is when its most
     // recent pulse arrived, both from one latched read (hal::IEngineSense).
-    // `now_us` is the poll time, and is only used to decide when silence has
-    // gone on long enough to mean the engine has stopped.
+    // `now_us` is the poll time, and is only used to decide when a pulse is
+    // late, and when silence has gone on long enough to mean a stopped engine.
     void update(uint32_t total, uint64_t edge_us, uint64_t now_us,
                 const Config& c);
 
-    float rpm() const { return rpm_; }
-    float raw_rpm() const { return raw_rpm_; }   // unsmoothed, for the lamps
+    float rpm() const { return late_ && bound_ < rpm_ ? bound_ : rpm_; }
+    // Unsmoothed, for the lamps.
+    float raw_rpm() const { return late_ ? bound_ : raw_rpm_; }
     // rpm per second, from the edge timestamps (RateEstimator). 0 until a
-    // few edges have arrived, and 0 again when the engine stops.
-    float rpm_rate() const { return rate_.rpm_per_s(); }
+    // few edges have arrived, and 0 again when the engine stops. Never a climb
+    // while a pulse is late: the lamps' lead would add rpm to a falling reading.
+    float rpm_rate() const {
+        const float r = rate_.rpm_per_s();
+        return late_ && r > 0.0f ? 0.0f : r;
+    }
     bool  running() const { return running_; }
     void  reset();
 
@@ -110,6 +121,8 @@ private:
     uint64_t last_edge_us_ = 0;
     float    rpm_ = 0.0f;
     float    raw_rpm_ = 0.0f;
+    float    bound_ = 0.0f;     // the most the rpm can be, while `late_`
+    bool     late_ = false;     // the next pulse is overdue
     bool     running_ = false;
     bool     started_ = false;
     RateEstimator rate_;

@@ -764,6 +764,12 @@ holds at its peak for 0.7 s. CONFIG → Display → Slip bar turns it off.
 - **Smoothing in time, not per pulse** (1.46). CONFIG → Shift → Tach smooth,
   0–50 ms.
 - An ISR refractory window rejects ringing after each spark edge.
+- **A late pulse lowers the reading** (not yet versioned, not yet on the
+  bike). Once the next pulse is over 10 % late, rpm is held to what one pulse
+  in the time since the last edge would mean, as wheel speed is, so a lost
+  signal takes the number and the lamps down within a few revolutions; it
+  used to hold the last rpm for 500 ms. Cut sparks look the same, so check
+  the lamps at the rev limiter.
 - `tach::RateEstimator` gives the rpm slope, which the lamp lead uses.
 - `PulseWindow` counts extra and missed pulses for the detail log.
 

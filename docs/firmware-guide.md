@@ -1607,7 +1607,8 @@ detail-log ring, `SystemInfo::ctrl_late`.
    totals and the timestamp of the last edge on each channel.
 2. Update `core::tach::Meter` (rpm from edge *intervals*, not from counts
    per tick: at 6000 rpm pulses are 10 ms apart and four ticks in five see
-   none) and the two `WheelMeter`s.
+   none; between edges the reading only falls, once a pulse is late) and the
+   two `WheelMeter`s.
 3. Update the peak-hold (the rpm before the last shift, and its one lamp).
 4. **Decide the lamp mask first**, before publishing anything:
    `core::shift::lamp_rpm()` (the raw rpm, or where it will be `lead_ms`

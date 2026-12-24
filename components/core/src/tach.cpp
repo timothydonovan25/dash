@@ -21,7 +21,8 @@ float mph_from_pulses(uint32_t pulses, uint32_t dt_us, const WheelConfig& c) {
 }
 
 void Meter::reset() {
-    rpm_ = raw_rpm_ = 0.0f;
+    rpm_ = raw_rpm_ = bound_ = 0.0f;
+    late_ = false;
     running_ = false;
     started_ = false;
     rate_.reset();
@@ -37,6 +38,7 @@ void Meter::update(uint32_t total, uint64_t edge_us, uint64_t now_us,
     }
 
     const uint32_t dp = total - last_total_;         // unsigned: wrap-safe
+    const float revs_per_pulse = static_cast<float>(c.revs_per_pulse ? c.revs_per_pulse : 1);
 
     if (dp > 0 && edge_us > last_edge_us_) {
         // The interval that matters is between the edge that ended the last
@@ -45,7 +47,8 @@ void Meter::update(uint32_t total, uint64_t edge_us, uint64_t now_us,
         last_total_ = total;
         last_edge_us_ = edge_us;
         raw_rpm_ = rpm_from_pulses(dp, static_cast<uint32_t>(dt), c.pulses_per_rev) *
-                   static_cast<float>(c.revs_per_pulse ? c.revs_per_pulse : 1);
+                   revs_per_pulse;
+        late_ = false;
         running_ = true;
         // dt / (dt + tau), as WheelMeter: 1 when tau is 0, so raw.
         const float dt_ms = static_cast<float>(dt) / 1000.0f;
@@ -57,12 +60,23 @@ void Meter::update(uint32_t total, uint64_t edge_us, uint64_t now_us,
     // No pulses this tick. At 500 Hz that is normal even at 6000 rpm — one
     // pulse every 10 ms — so silence only means stalled once it has gone on
     // longer than any real idle.
-    if ((now_us - last_edge_us_) / 1000u >= c.stall_ms) {
+    if (now_us <= last_edge_us_) return;
+    const uint64_t since = now_us - last_edge_us_;
+    if (since / 1000u >= c.stall_ms) {
         running_ = false;
+        late_ = false;
         raw_rpm_ = 0.0f;
         rpm_ = 0.0f;     // snapped, not decayed: a stopped engine reads zero
         rate_.reset();
+        return;
     }
+
+    // Short of that, a pulse later than the last interval by more than the
+    // slack says the engine is slower than it was. rpm_ and raw_rpm_ stay as
+    // the last pulse left them, so the next one picks up from there.
+    bound_ = rpm_from_pulses(1, static_cast<uint32_t>(since), c.pulses_per_rev) *
+             revs_per_pulse * 1.1f;
+    late_ = bound_ < raw_rpm_;
 }
 
 void RateEstimator::reset() {
