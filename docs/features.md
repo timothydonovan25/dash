@@ -1482,7 +1482,7 @@ python3 sim/dash_sim.py
 
 | Tool | What it does |
 |---|---|
-| **Host tests** (`test/`, ctest) | One `test_*.cpp` per module over `core/`, `ui/` and `logic_tick`, using a 40-line harness (`test/check.hpp`); `check_no_esp_headers.sh` enforces rule 3. The fast loop |
+| **Host tests** (`test/`, ctest) | One `test_*.cpp` per module over `core/`, `ui/` and `logic_tick`, using a 40-line harness (`test/check.hpp`); `check_no_esp_headers.sh` enforces rule 3. The fast loop. GitHub runs them and builds the simulator on every push (`.github/workflows/host-tests.yml`) |
 | **`tools/pod_keys.py`** | Laptop keys 1–5 (shift for long) press the pod's buttons over the USB console; `docs/console.md` |
 | **`tools/imu_view.py`** | Live pitch/lean/heading from `keeper`'s USB stream, for checking the IMU axes |
 | **`tools/c6_uart.py`** | Listen to, back up, inspect and flash the C6 over its own UART (`docs/bringup.md` §9.2) |
