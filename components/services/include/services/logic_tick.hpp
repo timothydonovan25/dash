@@ -138,6 +138,7 @@ struct LogicState {
     uint32_t phone_seq = 0;           // the last PhoneDest acted on
     core::state::NavDest phone_dest;  // and where it was, for the picker
     bool     have_phone_dest = false;
+    uint32_t phone_search_seq = 0;    // the last PhoneSearch acted on
 
     // Which ticks get a blackbox row. The rate is a setting, so this is not
     // simply every tick.

@@ -193,6 +193,8 @@ private:
     // Straight to a screen of the current mode, with the cursor at `focus`:
     // DIAG's menu and back.
     void     go_screen(uint8_t screen, uint8_t focus, Canvas& c);
+    // To wherever the layout puts `id`, in whatever mode; false if it has none.
+    bool     show(ScreenId id, Canvas& c);
     // Destroys the active screen, if any, and builds `id` in its place.
     void     build(ScreenId id);
     void     destroy_active();
@@ -297,6 +299,11 @@ private:
     // CONFIG shows the gear calibration page instead while a run is open.
     bool             cal_active_ = false;
     bool             cal_swap_ = false;
+    // Typing on the phone's keyboard (Feed `I`) brings NAV's "Where to?" up:
+    // what the last frame said, and a jump waiting for render()'s canvas.
+    uint8_t          search_was_ = 0;
+    char             query_was_[25] = {};
+    bool             nav_jump_ = false;
 
     // The start-up gauge sweep: when the first frame arrived, and whether
     // the sweep has finished for good.

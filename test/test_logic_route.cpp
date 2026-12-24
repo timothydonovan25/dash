@@ -223,8 +223,10 @@ int main() {
         CHECK(std::string(n.target) == "Ferry");
         CHECK(!n.over_limit);
         CHECK_NEAR(n.remain_mi, 5.0 / 1.609344, 0.05);
-        CHECK(std::string(n.cue_road) == "Ridge Rd");  // first turn: right onto Ridge Rd
-        CHECK(n.cue_kind == uint8_t(core::route::CueKind::Right));
+        // At the start, stopped: the way to set off (north, to Ridge Rd), no arrow.
+        CHECK(n.start && !n.start_rel);
+        CHECK(n.start_deg < 5 || n.start_deg > 355);
+        CHECK(n.cue_kind == uint8_t(core::route::CueKind::Straight));
         CHECK_NEAR(n.to_cue_ft, 500 * 3.28084, 30);
     }
 
@@ -253,6 +255,7 @@ int main() {
         r.at(kLatA + 0.5 * kKmLat, kLonA + 2 * kKmLon);     // halfway along Ridge Rd
         r.run(2);
         const core::state::Nav n = r.nav();
+        CHECK(!n.start);
         CHECK(std::string(n.cue_road) == "Elm St");
         CHECK(n.cue_kind == uint8_t(core::route::CueKind::Right));
         CHECK_NEAR(n.remain_mi, 2.5 / 1.609344, 0.05);
@@ -502,6 +505,27 @@ int main() {
         CHECK(n.search == core::state::Nav::SearchOff);
         CHECK(std::string(n.target) == "900 Elm St");
         CHECK(n.following);
+        // The phone's keyboard (`I`): it opens the search with what was
+        // typed there, and each change replaces the query.
+        {
+            core::state::PhoneSearch ps;
+            ps.seq = 1;
+            std::strcpy(ps.query, "FE");
+            r.slots.phone_search.publish(ps);
+            r.run(4);
+            CHECK(r.nav().search == core::state::Nav::SearchTyping);
+            CHECK(std::string(r.nav().query) == "FE");
+            ps.seq = 2;
+            std::strcpy(ps.query, "FER");
+            r.slots.phone_search.publish(ps);
+            r.run(4);
+            CHECK(std::string(r.nav().query) == "FER");
+            CHECK(r.nav().n_hits == 1 && std::string(r.nav().hits[0].name) == "Ferry Landing");
+            r.run(4);                         // the same seq again does nothing
+            CHECK(std::string(r.nav().query) == "FER");
+            r.q.q.emplace_back(CommandId::NavSearch, 0);
+            r.run(1);
+        }
         // Without numbers typed, GO is the street itself.
         r.q.q.emplace_back(CommandId::NavCancel);
         r.q.q.emplace_back(CommandId::NavSearch, 1);

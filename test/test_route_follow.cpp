@@ -164,6 +164,26 @@ int main() {
         CHECK(!f.update(r, east(590), true, 4000, 270.0f).turn_back);  // under way: wrong_way's job
     }
 
+    CASE("setting off: start holds until 20 m along, through a gap in the fix");
+    {
+        Follower f;
+        CHECK(f.update(r, east(0), false, 0).start);                    // no fix yet
+        CHECK(f.update(r, east(10), true, 1000).start);
+        CHECK(f.update(r, east(10), false, 2000).start);                // a gap holds it
+        CHECK(!f.update(r, east(50), true, 3000).start);
+        CHECK(!f.update(r, east(10), true, 4000).start);                // gone for this route
+        f.reset();
+        CHECK(f.update(r, east(300), true, 5000).start == false);
+    }
+
+    CASE("start bearing: along the first road, or to its start from off it");
+    {
+        CHECK_NEAR(start_bearing_deg(r, east(0), false), 90.0, 1.0);    // no fix: the road's way
+        CHECK_NEAR(start_bearing_deg(r, east(-10), true), 90.0, 1.0);   // within 30 m: the same
+        CHECK_NEAR(start_bearing_deg(r, east(0, -100), true), 0.0, 1.0); // 100 m south: go north
+        CHECK_NEAR(start_bearing_deg(r, east(100, 0), true), 270.0, 1.0); // past it: back west
+    }
+
     CASE("a road used both ways: the course picks the side being ridden");
     {
         RouteStorage<16, 2> m2;

@@ -76,7 +76,7 @@ Feed and Cover writes are **write without response**
 | Prio | What | Feed tags |
 |---|---|---|
 | **P0** | the rider's hands and safety | `B` (pod press), `K` (SOS answer) |
-| **P1** | what the rider reads now | `T`, `A`, `L`, `S`, `D`, `P`, `N`, `G`, `W` |
+| **P1** | what the rider reads now | `T`, `A`, `L`, `S`, `D`, `P`, `N`, `G`, `W`, `I` |
 | **P2** | background | `Y`, `Q`, `U`, `H` |
 | **P3** | bulk | Cover chunks |
 
@@ -230,7 +230,7 @@ Per link, the phone **must** remember the last value it sent for each of
   sake: the dash runs the clock.
 - **`Y`** (lyric) only when the line changes.
 - **Coalescing in the queue:** a new `T`, `A`, `L`, `S`, `D`, `P`, `Y`,
-  `Q`, `U` or `H` **replaces** a queued, not yet sent line with the same
+  `Q`, `U`, `H`, `O` or `I` **replaces** a queued, not yet sent line with the same
   tag. Rapid skips then send only the last track's lines. `B`, `K`, `N`,
   `G` and `W` are events and are never merged.
 - **On a track change**, queue in this order: `T`, then `A` and `L` if they

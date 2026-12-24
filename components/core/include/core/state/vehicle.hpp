@@ -644,6 +644,13 @@ struct PhoneDest {
     int32_t  lon_e7 = 0;
 };
 
+// What the rider has typed so far on the phone's keyboard for "Where to?"
+// (Feed `I`), already as keys (core::route::parse_type).
+struct PhoneSearch {
+    uint32_t seq = 0;
+    char     query[25] = {};     // core::route::kKeyLen + 1
+};
+
 struct Nav {
     static constexpr unsigned kMaxDest = 9;    // + "Where to?", speed limit and dirt rows = ui::Table::kRows
     uint8_t  phase = 0;          // core::route::Phase
@@ -671,6 +678,13 @@ struct Nav {
     // each Frame, so it moves with the speed.
     float    limit_delta_mph = 0.0f;
     bool     off_route = false;
+    // Setting off (core::route::Progress::start): `cue_road` is the road the
+    // route starts on, `start_deg` the compass way to it, and while the GPS
+    // has a course, cue_kind Straight with `cue_turn_deg` the way relative
+    // to the bike (`start_rel`).
+    bool     start = false;
+    uint16_t start_deg = 0;
+    bool     start_rel = false;
     // Rally pace notes (core/route/pace.hpp): the next bends on the road
     // ahead, nearest first. `pace_gap_ft[0]` is to the first (0 when the
     // bike is in it), the rest from the end of the note before.

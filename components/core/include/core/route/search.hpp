@@ -89,6 +89,19 @@ template <typename Fn>
 void each_key(const char* norm, Fn&& fn);
 bool is_filler_word(const char* w, size_t n);
 
+// One key of "Where to?" onto `query` (kKeyLen + 1 bytes), by the rules
+// the dash's keyboard follows: a kAlphabet character, or 8 to delete one.
+// No leading or double space, kKeyLen at most, and a letter after a
+// house number (3+ digits) brings its own space: "13511R" is "13511 R".
+// False when the key was refused.
+bool add_key(char* query, char c);
+
+// The phone's `I` Feed line (radio-and-updates §11.1): `I [text]`, what the
+// rider has typed so far on the phone's keyboard. Sets `query` (kKeyLen + 1
+// bytes) to it as keys: normalized, with a trailing space kept (the next
+// word is coming), through add_key. False if the line is not `I`.
+bool parse_type(const char* line, size_t len, char* query);
+
 // "13511 RYAN": a house number typed first, as on a Garmin, then the
 // street. True when `q` starts with 1 to 6 digits and a space; `number`
 // and `street` (the rest, maybe "") are then set.

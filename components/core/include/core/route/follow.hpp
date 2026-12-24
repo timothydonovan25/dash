@@ -38,6 +38,9 @@ struct Progress {
     // U-turn, here (to_cue_dm 0). Holds through a stop, until turned round.
     bool     turn_back = false;
     bool     arrived   = false;   // latched until reset()
+    // Not yet past wrong_way_dm along the route (or no fix since reset()):
+    // NAV shows the way to set off in place of the first cue.
+    bool     start     = true;
     uint32_t seg       = 0;       // the segment the bike is on
     uint32_t along_dm  = 0;       // from the route's start
     uint32_t xtrack_dm = 0;       // distance from the line

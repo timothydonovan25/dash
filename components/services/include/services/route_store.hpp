@@ -41,6 +41,7 @@ struct RouteData {
     core::route::RoutePoint pts[kRoutePts];
     core::route::Cue        cues[kRouteCues];
     char                    cue_names[kRouteCues][kRoadName];
+    char                    start_name[kRoadName];   // the road pts[0] is on
     core::route::RoadLabel  labels[core::state::Nav::kMaxLabels];
     char                    label_names[core::state::Nav::kMaxLabels][kRoadName];
     uint8_t                 n_labels = 0;

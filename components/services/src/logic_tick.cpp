@@ -821,21 +821,7 @@ __attribute__((noinline)) void search_command(LogicState& s, const core::state::
         case CommandId::NavSearchKey: {
             const char c = static_cast<char>(cmd.i);
             if (s.search == Nav::SearchTyping) {
-                size_t n = std::strlen(s.query);
-                if (c == 8) {
-                    if (n) s.query[n - 1] = '\0';
-                } else if (n < core::route::kKeyLen && c && std::strchr(core::route::kAlphabet, c) &&
-                           !(c == ' ' && (n == 0 || s.query[n - 1] == ' '))) {
-                    // A letter after a house number (3+ digits): the space
-                    // goes in by itself, "13511R" is "13511 R", as a
-                    // Garmin's address entry takes the number then the street.
-                    const bool letter = c >= 'A' && c <= 'Z';
-                    if (letter && n >= 3 && n + 1 < core::route::kKeyLen &&
-                        std::strspn(s.query, "0123456789") == n)
-                        s.query[n++] = ' ';
-                    s.query[n] = c;
-                    s.query[n + 1] = '\0';
-                }
+                core::route::add_key(s.query, c);
                 s.search_want = true;
             } else if (s.search == Nav::SearchNumber) {
                 size_t n = std::strlen(s.digits);
@@ -891,6 +877,20 @@ __attribute__((noinline)) void phone_destination(Deps& d, LogicState& s, const c
     }
 }
 
+// What the rider types on the phone (`I`): "Where to?" opens with it, or
+// takes it in place of what was typed. The screen comes to NAV by itself
+// (ui::App). Picking a result stays with the pod.
+void phone_typing(Deps& d, LogicState& s) {
+    const core::state::PhoneSearch ps = d.slots->phone_search.get();
+    if (ps.seq == s.phone_search_seq) return;
+    s.phone_search_seq = ps.seq;
+    s.search = core::state::Nav::SearchTyping;
+    std::memcpy(s.query, ps.query, sizeof s.query);
+    s.query[sizeof s.query - 1] = '\0';
+    s.n_hits = 0;
+    s.search_want = true;
+}
+
 __attribute__((noinline)) void nav_go(Deps& d, LogicState& s, const core::state::Gnss& g,
                                       int32_t i, uint32_t now) {
     if (i < 0 || i >= s.nav_list_n) return;
@@ -900,8 +900,22 @@ __attribute__((noinline)) void nav_go(Deps& d, LogicState& s, const core::state:
         std::memcpy(s.nav_target, to.name, sizeof s.nav_target);
 }
 
+// The way to set off, in place of the first cue (Nav::start).
+void start_cue(core::state::Nav& n, const RouteData& rd, core::route::Point here, bool fix,
+               float course) {
+    const double deg = core::route::start_bearing_deg(rd.route, here, fix);
+    n.start = true;
+    n.start_deg = static_cast<uint16_t>(std::lround(deg)) % 360;
+    n.cue_kind = static_cast<uint8_t>(core::route::CueKind::Straight);
+    n.start_rel = course >= 0.0f;
+    n.cue_turn_deg = n.start_rel ? static_cast<int16_t>(std::lround(core::route::turn_deg(course, deg))) : 0;
+    std::memcpy(n.cue_road, rd.start_name, sizeof n.cue_road);
+    n.cue_road[sizeof n.cue_road - 1] = '\0';
+}
+
 // Out of line: its locals (a whole Nav) must not land in logic_tick's frame.
-__attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
+__attribute__((noinline)) void publish_nav(Deps& d, LogicState& s, core::route::Point here,
+                                           bool fix, float course) {
     build_nav_list(s);
     core::state::Nav& n = s.nav_out;
     n = core::state::Nav{};
@@ -928,6 +942,7 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
                 std::memcpy(n.cue_road, rd.cue_names[p.cue], sizeof n.cue_road);
                 n.cue_road[sizeof n.cue_road - 1] = '\0';
             }
+            if (p.start && !p.turn_back) start_cue(n, rd, here, fix, course);
             if (p.turn_back) {
                 n.cue_kind = static_cast<uint8_t>(core::route::CueKind::UTurn);
                 n.cue_turn_deg = 180;
@@ -955,6 +970,7 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s) {
             }
         } else {
             // No fix yet on this route: the whole of it is ahead.
+            start_cue(n, rd, here, false, -1.0f);
             n.remain_mi = rd.route.total_dm / 16093.44f;
             n.remain_s = rd.route.total_ds / 10;
         }
@@ -1357,11 +1373,12 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
             s.nav.set_max_mph(core::config::nav_limit_mph(d.settings->nav_speed_limit));
         }
         phone_destination(d, s, g, here);
+        phone_typing(d, s);
         // The course only when moving: GPS course is noise at a walk.
         const float course = g.fix && g.speed_mph >= 8.0f ? g.course_deg : -1.0f;
         s.nav_progress = s.nav.tick(live, here, g.fix, now, course);
         pump_route(d, s, g, here, now);
-        if (scheduled) publish_nav(d, s);
+        if (scheduled) publish_nav(d, s, here, g.fix, course);
     }
 
     // Dead wheel sensors (core::fusion::WheelCheck) into the health table,

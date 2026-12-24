@@ -29,6 +29,7 @@ struct Slots {
     Published<Waypoints> waypoint;  // logic
     Published<Nav>      nav;        // logic
     Published<PhoneDest> phone_dest; // ble; not in Frame, `logic` reads it
+    Published<PhoneSearch> phone_search; // ble; not in Frame, `logic` reads it
     Published<PhoneFix>  phone_fix;  // ble; not in Frame, `gnss` merges it
     Published<PhoneStat> phone;      // ble
     Published<Fused>    fused;      // logic

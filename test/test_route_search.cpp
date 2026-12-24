@@ -69,6 +69,38 @@ struct Rig {
 }  // namespace
 
 int main() {
+    CASE("keys onto a query, as the dash's keyboard takes them");
+    {
+        char q[kKeyLen + 1] = {};
+        CHECK(!add_key(q, ' '));                    // no leading space
+        CHECK(add_key(q, 'E') && add_key(q, 'L') && add_key(q, ' '));
+        CHECK(!add_key(q, ' '));                    // no double space
+        CHECK(!add_key(q, 'a') && !add_key(q, '-'));  // only kAlphabet
+        CHECK(add_key(q, 8) && std::string(q) == "EL");
+        q[0] = '\0';
+        for (char c : std::string("13511R")) add_key(q, c);
+        CHECK(std::string(q) == "13511 R");         // the number's space by itself
+        q[0] = '\0';
+        for (int i = 0; i < 30; ++i) add_key(q, 'A');
+        CHECK(std::strlen(q) == kKeyLen);
+        CHECK(add_key(q, 8) && std::strlen(q) == kKeyLen - 1);
+    }
+
+    CASE("the phone's I line");
+    {
+        char q[kKeyLen + 1] = "OLD";
+        CHECK(parse_type("I", 1, q) && std::string(q) == "");
+        CHECK(parse_type("I little rock\n", 14, q) && std::string(q) == "LITTLE ROCK");
+        CHECK(parse_type("I little ", 9, q) && std::string(q) == "LITTLE ");    // the next word is coming
+        CHECK(parse_type("I McDonald's", 12, q) && std::string(q) == "MCDONALD S");
+        CHECK(parse_type("I 13511ryan", 11, q) && std::string(q) == "13511 RYAN");
+        CHECK(parse_type("I  ", 3, q) && std::string(q) == "");
+        CHECK(!parse_type("Ix", 2, q) && !parse_type("G 1 2", 5, q) && !parse_type("", 0, q));
+        char big[80] = "I ";
+        for (int i = 2; i < 70; ++i) big[i] = 'Z';
+        CHECK(parse_type(big, 70, q) && std::strlen(q) == kKeyLen);
+    }
+
     CASE("a name in search form");
     {
         char out[32];

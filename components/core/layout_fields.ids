@@ -554,3 +554,6 @@
 551 media.title_at_ms
 552 media.volume_pct
 553 media.volume_at_ms
+554 nav.start
+555 nav.start_deg
+556 nav.start_rel

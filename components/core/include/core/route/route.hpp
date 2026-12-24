@@ -141,6 +141,13 @@ struct RoadLabel {
 };
 size_t longest_roads(const Route& r, RoadLabel* out, size_t max);
 
+// The way to set off, degrees clockwise from north: from `pos` to the
+// route's start while the bike is over `near_dm` from it (a driveway, a car
+// park), else along the route's first `look_dm` (one short segment is noise).
+inline constexpr uint32_t kStartNearDm = 300;   // 30 m
+double start_bearing_deg(const Route& r, Point pos, bool fix,
+                         uint32_t near_dm = kStartNearDm, uint32_t look_dm = kStartNearDm);
+
 template <uint32_t P, uint32_t C>
 struct RouteStorage {
     RoutePoint pts[P];

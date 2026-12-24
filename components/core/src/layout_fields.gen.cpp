@@ -590,6 +590,9 @@ const FieldDef kFields[] = {
     {551, "media.title_at_ms", "TITLE AT", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.title_at_ms)); }},
     {552, "media.volume_pct", "VOLUME", "%", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.volume_pct)); }},
     {553, "media.volume_at_ms", "VOLUME AT", "", "", Type::Int, Quantity::Duration, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.media.volume_at_ms)); }},
+    {554, "nav.start", "START", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.nav.start); }},
+    {555, "nav.start_deg", "START", "deg", "", Type::Int, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return num(static_cast<double>(f.nav.start_deg)); }},
+    {556, "nav.start_rel", "START REL", "", "", Type::Bool, Quantity::Plain, 0, -1, nullptr, [](const Frame& f) { return bln(f.nav.start_rel); }},
 };
 }  // namespace
 

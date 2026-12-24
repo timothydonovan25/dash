@@ -592,6 +592,20 @@ void App::go_screen(uint8_t screen, uint8_t focus, Canvas& c) {
     current().set_focus(focus);
 }
 
+bool App::show(ScreenId id, Canvas& c) {
+    for (uint8_t i = 0; i < core::nav::place_count(layout_); ++i) {
+        const core::nav::Place p = core::nav::place_at(layout_, i);
+        if (screen_for(p.mode, p.screen) != id) continue;
+        nav_.mode = p.mode;
+        nav_.screen = p.screen;
+        nav_.focus = 0;
+        enter_current(c);
+        current().set_focus(0);
+        return true;
+    }
+    return false;
+}
+
 bool App::update_crash(const core::state::Frame& f) {
     using core::crash::Phase;
     using core::crash::Ack;
@@ -927,6 +941,17 @@ void App::update(const core::state::Frame& f) {
     }
     if (fps_on_ && ctx_.system) fps_tag_.set(ctx_.system->render_hz_x10, ctx_.system->render_sent_hz);
 
+    // The phone's keyboard: the search opening, or its text changing, while
+    // the rider is elsewhere. On NAV it was the pod typing.
+    const bool typed = f.nav.search != core::state::Nav::SearchOff &&
+                       (search_was_ == core::state::Nav::SearchOff || std::strcmp(f.nav.query, query_was_) != 0);
+    if (typed && active_id_ != ScreenId::Nav) {
+        nav_jump_ = true;
+        needs_full_ = true;   // render loops call render() only for a whole frame
+    }
+    search_was_ = f.nav.search;
+    std::memcpy(query_was_, f.nav.query, sizeof query_was_);
+
     // CONFIG hands itself over to the gear calibration page while `logic`
     // has a run open, and takes itself back at the end. Entering needs a
     // canvas, so the swap itself waits for render(); until then the old
@@ -1056,6 +1081,10 @@ void App::render(Canvas& c, bool full) {
     if (cal_swap_) {
         cal_swap_ = false;
         enter_current(c);
+    }
+    if (nav_jump_) {
+        nav_jump_ = false;
+        if (!picker_ && !cal_active_) show(ScreenId::Nav, c);
     }
     if (splash_on_) {
         render_splash(c);

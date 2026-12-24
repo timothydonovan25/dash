@@ -24,6 +24,43 @@ size_t normalize(const char* in, char* out, size_t cap) {
     return n;
 }
 
+bool add_key(char* query, char c) {
+    size_t n = std::strlen(query);
+    if (c == 8) {
+        if (!n) return false;
+        query[n - 1] = '\0';
+        return true;
+    }
+    if (n >= kKeyLen || !c || !std::strchr(kAlphabet, c) || (c == ' ' && (n == 0 || query[n - 1] == ' ')))
+        return false;
+    const bool letter = c >= 'A' && c <= 'Z';
+    if (letter && n >= 3 && n + 1 < kKeyLen && std::strspn(query, "0123456789") == n) query[n++] = ' ';
+    query[n] = c;
+    query[n + 1] = '\0';
+    return true;
+}
+
+bool parse_type(const char* line, size_t len, char* query) {
+    while (len && (line[len - 1] == '\r' || line[len - 1] == '\n')) --len;
+    if (len < 1 || line[0] != 'I' || (len > 1 && line[1] != ' ')) return false;
+    char text[64];
+    size_t t = len > 2 ? len - 2 : 0;
+    if (t >= sizeof text) t = sizeof text - 1;
+    if (t) std::memcpy(text, line + 2, t);
+    text[t] = '\0';
+    char norm[kKeyLen + 1];
+    size_t n = normalize(text, norm, sizeof norm);
+    const char last = t ? text[t - 1] : 'A';
+    const bool word_done = !((last >= 'A' && last <= 'Z') || (last >= 'a' && last <= 'z') || (last >= '0' && last <= '9'));
+    if (n && word_done && n + 1 < sizeof norm) {
+        norm[n++] = ' ';
+        norm[n] = '\0';
+    }
+    query[0] = '\0';
+    for (const char* c = norm; *c; ++c) add_key(query, *c);
+    return true;
+}
+
 bool is_filler_word(const char* w, size_t n) {
     static const char* const kWords[] = {
         "N", "S", "E", "W", "NE", "NW", "SE", "SW", "NORTH", "SOUTH", "EAST", "WEST",

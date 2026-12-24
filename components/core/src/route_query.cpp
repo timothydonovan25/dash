@@ -693,6 +693,15 @@ Status query(Graph& g, uint32_t vf, const Snap& s, const Snap& t, SearchMem mem,
     return bld.ok() ? Status::Ok : bld.status();
 }
 
+double start_bearing_deg(const Route& r, Point pos, bool fix, uint32_t near_dm, uint32_t look_dm) {
+    if (r.n_pts == 0) return 0.0;
+    const Point a = r.pts[0].p;
+    if (fix && dist_m(pos, a) * 10.0 > near_dm) return bearing_deg(pos, a);
+    uint32_t i = 1;
+    while (i + 1 < r.n_pts && r.pts[i].dist_dm < look_dm) ++i;
+    return i < r.n_pts ? bearing_deg(a, r.pts[i].p) : 0.0;
+}
+
 size_t longest_roads(const Route& r, RoadLabel* out, size_t max) {
     struct Road { uint32_t name_off, total_ds, best_ds, best_mid; };
     // shortcut: 32 distinct roads tracked; past that a new one replaces the

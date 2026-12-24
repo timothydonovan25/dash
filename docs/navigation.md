@@ -167,6 +167,11 @@ Points to know:
   round. Turning round at the first junction ahead costs the same; at the
   one after it nothing (the search has no turn costs), so a short first
   block can still give a U-turn, as an ordinary cue. Below 8 mph there is no course, so no judging.
+  Until 20 m along (`Progress::start`, `wrong_way_dm`) and not turning
+  back, NAV shows the way to set off in place of the first cue
+  (`start_bearing_deg`: to the start from over 30 m off it, else along the
+  first 30 m of the route), as a compass point and, with a course, an
+  arrow relative to the bike (2.42).
 - **Off route.** More than 50 m off the line for 5 s triggers a reroute
   from the bike's position. Reroutes are at most one per 10 s, and a failed
   one keeps the old route. Arrival is within 30 m.
@@ -225,11 +230,9 @@ The picker lists, in order:
 6. **From the phone**: Feed tag `G <lat> <lon> [name]` (radio-and-updates
    §11.1). It goes first in the list and is routed to at once. The dash
    side is built and tested (`parse_go`, `PhoneDest`, `logic_route`); the
-   app sends it from Settings → "Send a destination to the dash"
-   (`~/phone`, `NavProto.kt`). Works phone to bike (2026-11-05). The
-   Sonim has no Google Play services, so no Android Geocoder: the app
-   looks addresses up with OpenStreetMap's Nominatim instead
-   (`NavLookup.kt`; it needs a signal). Typing "lat, lon" needs none.
+   media-player app sent it (2026-11-05, phone to bike). Backpack 0.5 does
+   not: it types into "Where to?" instead (§7.1), so the dash's own map
+   finds the place and no signal is needed.
 
 ### 7.1 Where to? (address search on the dash)
 
@@ -249,6 +252,12 @@ Like an old Garmin, offline from `route/search.idx`, spelled with the pod.
     typing in the digits stays in the digits.
   - DEL and LIST (or GO) are the first two keys of the grid.
   - E presses a key; hold E closes the search.
+- **Or type on the phone** (2.41): Backpack → Settings → "Where to? on the
+  dash" opens the phone's keyboard. Each change goes over as Feed `I`
+  with the whole text, and replaces the query on the dash
+  (`core::route::parse_type`, the same rules as the keys). NAV comes up by
+  itself if the rider is elsewhere. The results are picked on the dash.
+  Not yet run phone to bike.
 - **Results:** nearest first. A town whose whole name was typed comes
   first ("LITTLE ROCK" is the city, not Little Rock Rd 2 mi away).
   Results are listed from 3 letters, or sooner once fewer than 300 match,
@@ -364,9 +373,8 @@ Done since the first cut:
   dim under the trace and fits both), and NAV's route view (§8, 2.7; seen
   in the simulator, not yet on the board);
 - Avoid dirt as a saved setting;
-- the phone's `G` destination, dash side and app side: `~/phone`
-  Settings → "Send a destination to the dash" (`NavProto.kt`, the
-  Geocoder, or "lat, lon" typed in);
+- the phone's `G` destination (dash side; no app sends it now);
+- the phone as a keyboard for **Where to?** (`I`, 2.41; §7.1);
 - a map for the simulator (`tools/routegraph/sim_map.py`, a made-up town
   where the sim bike rides);
 - **Where to?** (§7.1): address, town and place search on the dash, with

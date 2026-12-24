@@ -460,6 +460,10 @@ its own under the distance, as large and in the same colour (2.34.6).
   results come nearest first; a street then takes a house number, or GO
   for the street. It works offline from `route/search.idx`
   (docs/navigation.md §7.1).
+- **Or type it on the phone** (2.41): Backpack → Settings → "Where to? on
+  the dash" opens the phone's keyboard, and each letter goes to this
+  search as it is typed (Feed `I`). NAV comes up by itself from any
+  other screen; the result is picked here, with the pod.
 - Then a destination sent from the phone (Feed `G`, routed to at
   once), the waypoints that are set, the favourites from
   `route/destinations.csv`, the nearest fuel and food, a **Speed limit**
@@ -491,6 +495,12 @@ its own under the distance, as large and in the same colour (2.34.6).
   the route starts behind the bike, it shows a U-turn and "Turn around"
   (2.38.7). On a road over the speed limit, it
   routes along it, and back under the limit once off it (2.6).
+- **Setting off** (2.42): until the bike is 20 m along a new route, NAV
+  shows the compass way to go, big ("NW"), over "head, start on" and the
+  road the route starts on. Over 30 m from the start (a driveway), the way
+  points at the start; nearer, along the first road. Above 8 mph the arrow
+  shows the same way relative to the bike's course. A reroute starts it
+  again. `Nav::start`, `core::route::start_bearing_deg`.
 - Short E switches to the **route view** and back (2.7): the whole route
   fitted to the screen, north up, blue with stretches over the limit amber, the
   destination ringed and the bike a white dot and arrow. The distance and

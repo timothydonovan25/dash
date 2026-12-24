@@ -105,6 +105,7 @@ Progress Follower::update(const Route& r, Point pos, bool fix, uint32_t now_ms,
     if (max_along_dm_ > cfg_.wrong_way_dm) turn_back_ = false;
     else if (heading) turn_back_ = turns_back(course_deg, float(bearing_deg(a.p, b.p)));
     p.turn_back = turn_back_;
+    p.start = max_along_dm_ <= cfg_.wrong_way_dm;
     if (p.turn_back) p.to_cue_dm = 0;
     p.wrong_way = best_against && p.along_dm + cfg_.wrong_way_dm <= max_along_dm_;
     p.off_route = p.xtrack_dm > cfg_.off_route_dm || p.wrong_way;

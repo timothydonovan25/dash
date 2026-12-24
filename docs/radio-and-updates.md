@@ -76,6 +76,7 @@ S 1
 | `N` | Notification | `N<kind> <who>` 0x1F `<text>`, one write — see below |
 | `K` | sos acKnowledge | `K <id> <code>`: the answer to Ctrl's `X` — see below |
 | `G` | Go to | `G <lat> <lon> [name]`: a destination for NAV — see below |
+| `I` | Input | `I [text]`: what the rider has typed so far on the phone's keyboard for NAV's "Where to?" (2.41) — see below |
 | `B` | Button | `B A`..`B E` a short pod press, `B a`..`B e` a long one — see below |
 | `U` | UTC | `U <unix_ms>`: the phone's clock, at each link and every 5 min (2.33) |
 | `Q` | Q fix | `Q <unix_ms> <lat> <lon> <alt_m> <speed_mps> <course_deg> <acc_m>`: the phone's GPS, 1 Hz, only while asked (2.33) |
@@ -176,9 +177,21 @@ Rules the firmware side depends on:
   The dash routes to it at once and lists it first in NAV's picker
   (`core::route::parse_go`, the `PhoneDest` slot, `ble` its writer). One
   write is one destination; resending the same one starts it again.
-  Nothing comes back on Ctrl. The app sends it from Settings → "Send a
-  destination to the dash" (`NavProto.kt`), geocoding with Android's
-  `Geocoder` or taking "lat, lon" typed in.
+  Nothing comes back on Ctrl. The Backpack app no longer sends it (0.5
+  types into "Where to?" with `I` instead); the dash still takes it.
+
+- **`I` is the phone's keyboard for "Where to?"** (2.41, docs/navigation.md
+  §7.1). The whole text typed so far, sent again on every change: `I`
+  alone opens the search empty, `I little r` makes the query "LITTLE R".
+  The dash raises lower case, turns anything not a letter or digit into one
+  space (a trailing one is kept: the next word is coming), keeps 24 keys,
+  and puts the house number's space in as its own keyboard does
+  (`core::route::parse_type`). `ble` writes the `PhoneSearch` slot;
+  `logic` opens the search, or replaces what was typed; `ui::App` brings
+  NAV up if the rider is on another screen. The result is picked on the
+  dash, with the pod or the phone's `B`. Nothing comes back on Ctrl. The
+  app sends it from Settings → "Where to? on the dash" (`typeLine`); a
+  queued `I` is replaced by a newer one.
 
 - **`B` is the pod, from the phone** (2.16), for a dash whose pod cable or
   expander has died. One write is one press, already decoded: upper case

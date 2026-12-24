@@ -4626,5 +4626,28 @@ int main() {
         CHECK(t[0] == '\0');
     }
 
+    CASE("typing on the phone's keyboard brings NAV's Where to? up");
+    {
+        Fixture fx;
+        Screen320x480 s;
+        fx.app.begin(s.canvas);
+        go_to(fx.app, s.canvas, Mode::Stat, 2);
+        CHECK(fx.app.current_id() == ScreenId::Attitude);
+        Frame f = busy_frame();
+        render_task_frame(fx.app, s, f);
+        CHECK(fx.app.current_id() == ScreenId::Attitude);    // no search: stays
+        f.nav.search = core::state::Nav::SearchTyping;
+        render_task_frame(fx.app, s, f);
+        CHECK(fx.app.current_id() == ScreenId::Nav);
+        // The rider leaves with the search still open: no jump back...
+        go_to(fx.app, s.canvas, Mode::Stat, 2);
+        render_task_frame(fx.app, s, f);
+        CHECK(fx.app.current_id() == ScreenId::Attitude);
+        // ...until the phone types again.
+        std::strcpy(f.nav.query, "FER");
+        render_task_frame(fx.app, s, f);
+        CHECK(fx.app.current_id() == ScreenId::Nav);
+    }
+
     return check::report("ui");
 }

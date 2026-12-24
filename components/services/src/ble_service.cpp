@@ -39,6 +39,7 @@
 #include "cover_jpeg.hpp"
 
 #include "core/route/dest.hpp"
+#include "core/route/search.hpp"
 #include "core/ble/pairing.hpp"
 #include "core/hr/hr.hpp"
 #include "core/media/apple.hpp"
@@ -2114,6 +2115,18 @@ void ble_task(void* arg) {
                     }
                     if (phone.line(d, e.data, e.len, now)) {
                         diag.last_tag = static_cast<char>(e.data[0]);
+                        diag_dirty = true;
+                        d.health->report_ok(Dev::Phone, now);
+                        break;
+                    }
+                    char typed[core::route::kKeyLen + 1];
+                    if (core::route::parse_type(reinterpret_cast<const char*>(e.data), e.len, typed)) {
+                        // The phone's keyboard for "Where to?" (`I`): `logic` opens it.
+                        core::state::PhoneSearch ps = d.slots->phone_search.get();
+                        ++ps.seq;
+                        std::memcpy(ps.query, typed, sizeof ps.query);
+                        d.slots->phone_search.publish(ps);
+                        diag.last_tag = 'I';
                         diag_dirty = true;
                         d.health->report_ok(Dev::Phone, now);
                         break;

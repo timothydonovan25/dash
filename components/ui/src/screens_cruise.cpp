@@ -1030,6 +1030,13 @@ void NavScreen::update_guide(const Frame& f) {
     char road[24];
     std::snprintf(road, sizeof road, "%.19s", live ? n.cue_road : n.target);
     road_.set_text(road);
+    if (live && n.start) {
+        // Setting off: the compass way big, the arrow only with a GPS course.
+        static const char* const kPoint[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        arrow_.set(n.cue_kind, n.cue_turn_deg, n.start_rel);
+        dist_.set_text(kPoint[((n.start_deg + 22) % 360) / 45]);
+        dist_unit_.set_text(n.cue_road[0] ? "head, start on" : "head to start");
+    }
     char lim[8] = "";
     if (live && n.limit_mph) std::snprintf(lim, sizeof lim, "%u", unsigned(n.limit_mph));
     limit_cap_.set_text(live && n.limit_mph ? "LIMIT" : "");
