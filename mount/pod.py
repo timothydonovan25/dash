@@ -98,7 +98,8 @@ ANT_BODY_D, ANT_BODY_L = 10.0, 12.0   # MEASURE: bulkhead body and crimp below t
 HOOD_L = 30.0        # visor length from the board's face toward the rider
 HOOD_TILT = 20.0     # degrees up from the screen's normal
 HOOD_T = 2.0         # wall thickness
-HOOD_CHEEK = 16.0    # cheek reach down the sides: stops above FPC1's fold round the right edge (y < 61)
+HOOD_CHEEK = 16.0    # cheek depth down the sides: stops above FPC1's fold round the right edge (y < 61)
+USB_PLUG = (61.8, 74.8, -1.5, 8.0)   # y0, y1, z0, z1: U9's USB-C plug overmold (~12.5 x 6.5) + 0.5 mm
 TIE = (32.5, 28.5, 4.5, 2.5)   # zip-tie slot x, y, w, h: ties U11/CN1-CN3's wires to the frame's bottom edge
 
 BAR_D = 28.6         # MEASURE: handlebar diameter at the clamp (7/8" bar = 22.2)
@@ -191,7 +192,9 @@ def ant_mount():
 
 
 def hood():
-    """Visor from the tray's back face to HOOD_L in front of the board, and the two cheeks."""
+    """Visor from the tray's back face to HOOD_L in front of the board, and the two cheeks: each
+    reaches the visor's tip, tapers back to its deepest point HOOD_CHEEK down the side, and
+    from there is a wall beside the board's edge back to the tray's back face."""
     import math
     t = math.radians(HOOD_TILT)
     tip_y, tip_z = BY1 + HOOD_L * math.sin(t), -HOOD_L * math.cos(t)
@@ -201,11 +204,13 @@ def hood():
                 .polyline([(BY1, 0), (BY1 + HOOD_T, 0), (tip_y + HOOD_T, tip_z), (tip_y, tip_z)])
                 .close().extrude(x1 - x0))
     c = HOOD_CHEEK
-    for xa in (x0, BX1):
+    for xa in (x0, BX1):   # its bottom edge runs straight back to the tray's back face
         v = v.union(cq.Workplane("YZ").workplane(offset=xa)
-                    .polyline([(BY1 + 0.3, 0), (BY1 + 0.3 + c * math.tan(t), -c), (BY1 + 0.3 - c, -c)]).close()
+                    .polyline([(BY1 + 0.3, Z_TRAY1), (BY1 + 0.3, 0), (tip_y + 0.3, tip_z),
+                               (BY1 + 0.3 - c, -c), (BY1 + 0.3 - c, Z_TRAY1)]).close()
                     .extrude(HOOD_T))
-    return v
+    py0, py1, pz0, pz1 = USB_PLUG    # the left wall would cover U9: a window for the plug
+    return v.cut(_box(x0 - 1, BX0 + 0.1, py0, py1, pz0, pz1))
 
 
 def tray():
