@@ -457,7 +457,8 @@ its own under the distance, as large and in the same colour (2.34.6).
 **Picker:**
 - The first row is **Where to?**: spell an address, town or place with the
   pod, as on an old Garmin. Only letters that lead somewhere are offered;
-  results come nearest first; a street then takes a house number, or GO
+  results come nearest first (with no fix, nearest the last fix; with no
+  fix since boot, no distances, 2.42.1); a street then takes a house number, or GO
   for the street. It works offline from `route/search.idx`
   (docs/navigation.md §7.1).
 - **Or type it on the phone** (2.41): Backpack → Settings → "Where to? on

@@ -991,6 +991,8 @@ void NavScreen::update_search(const Frame& f) {
         std::snprintf(st, sizeof st, "Nothing by that name");
     else if (!n.n_hits)
         std::snprintf(st, sizeof st, "%u matches: keep spelling", unsigned(n.matches));
+    else if (n.hits[0].dist_mi < 0.0f)
+        std::snprintf(st, sizeof st, "%u matches (no GPS yet: not by distance)", unsigned(n.matches));
     else
         std::snprintf(st, sizeof st, "%u matches, nearest first", unsigned(n.matches));
     sstatus_.set_text(st);
@@ -999,9 +1001,13 @@ void NavScreen::update_search(const Frame& f) {
         const core::state::Nav::Hit& h = n.hits[i];
         char num[12];
         const char* unit = "";
-        nav_distance(num, sizeof num, &unit, h.dist_mi * 5280.0, units());
         char right[32];   // the table keeps 13 characters of it
-        std::snprintf(right, sizeof right, "%s%s %.6s", num, unit, h.city);
+        if (h.dist_mi >= 0.0f) {
+            nav_distance(num, sizeof num, &unit, h.dist_mi * 5280.0, units());
+            std::snprintf(right, sizeof right, "%s%s %.6s", num, unit, h.city);
+        } else {
+            std::snprintf(right, sizeof right, "%.13s", h.city);
+        }
         table_.set_row(i, h.name, right);
     }
     table_.set_row_count(n_hits_);

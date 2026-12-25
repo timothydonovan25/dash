@@ -258,7 +258,9 @@ Like an old Garmin, offline from `route/search.idx`, spelled with the pod.
   (`core::route::parse_type`, the same rules as the keys). NAV comes up by
   itself if the rider is elsewhere. The results are picked on the dash.
   Not yet run phone to bike.
-- **Results:** nearest first. A town whose whole name was typed comes
+- **Results:** nearest first, measured from the last fix when there is
+  none now (`LogicState::last_here`); with no fix since boot the list
+  shows no distances (`Hit::dist_mi` < 0) (2.42.1). A town whose whole name was typed comes
   first ("LITTLE ROCK" is the city, not Little Rock Rd 2 mi away).
   Results are listed from 3 letters, or sooner once fewer than 300 match,
   so a one-letter search doesn't read half the index.

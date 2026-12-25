@@ -712,7 +712,7 @@ struct Nav {
         char    city[16] = {};
         uint8_t kind = 0;          // core::route::Place
         bool    numbers = false;   // a street with house numbers
-        float   dist_mi = 0.0f;
+        float   dist_mi = 0.0f;    // negative: no fix since boot, so no distance
     };
     uint8_t  search = SearchOff;
     bool     search_ok = false;    // the card has route/search.idx

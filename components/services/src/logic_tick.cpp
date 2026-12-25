@@ -772,7 +772,7 @@ __attribute__((noinline)) void pump_route(Deps& d, LogicState& s, const core::st
         s.search_want = false;
         s.searching = true;
         std::memcpy(box->query, s.query, sizeof box->query);
-        box->near = here;
+        box->near = g.fix ? here : s.last_here;
         box->op = Op::Search;
         box->post();
         return;
@@ -990,7 +990,7 @@ __attribute__((noinline)) void publish_nav(Deps& d, LogicState& s, core::route::
             std::memcpy(h.city, s.hits[i].city, sizeof h.city);
             h.kind = static_cast<uint8_t>(s.hits[i].kind);
             h.numbers = s.hits[i].nums_n != 0;
-            h.dist_mi = s.hits[i].dist_m / 1609.344f;
+            h.dist_mi = s.have_here ? s.hits[i].dist_m / 1609.344f : -1.0f;
         }
         std::memcpy(n.street, s.picked.name, sizeof n.street);
         std::memcpy(n.digits, s.digits, sizeof n.digits);
@@ -1364,6 +1364,10 @@ void logic_tick(Deps& d, LogicState& s, ICommandSource& commands,
     // --- routing ----------------------------------------------------------
     {
         const core::route::Point here = dead_reckon(g, fused, now);
+        if (g.fix) {
+            s.last_here = here;
+            s.have_here = true;
+        }
         RouteMailbox* box = d.route;
         const core::route::Route* live =
             box && box->live < 2 ? &box->data[box->live].route : nullptr;

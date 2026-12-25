@@ -420,6 +420,29 @@ int main() {
         CHECK(std::string(n.hits[0].name) == "Ferry Landing");
         CHECK(std::string(n.hits[0].city) == "Ozark");
         CHECK_NEAR(n.hits[0].dist_mi, 4.0 / 1.609344, 0.05);
+        // The fix lost: still measured from where it was, not from 0,0.
+        {
+            core::state::Gnss lost = r.slots.gnss.get();
+            lost.fix = false;
+            lost.lat = lost.lon = 0.0;
+            r.slots.gnss.publish(lost);
+            r.q.q.emplace_back(CommandId::NavSearchKey, 8);
+            r.q.q.emplace_back(CommandId::NavSearchKey, int32_t('R'));
+            r.run(4);
+            CHECK(r.nav().n_hits == 1);
+            CHECK_NEAR(r.nav().hits[0].dist_mi, 4.0 / 1.609344, 0.05);
+            // No fix since boot: no distance at all.
+            Ride fresh;
+            fresh.card.files = r.card.files;
+            fresh.slots.gnss.publish(lost);
+            fresh.run(3);
+            fresh.q.q.emplace_back(CommandId::NavSearch, 1);
+            for (char c : std::string("FER")) fresh.q.q.emplace_back(CommandId::NavSearchKey, int32_t(c));
+            fresh.run(8);
+            CHECK(fresh.nav().n_hits == 1);
+            CHECK(fresh.nav().hits[0].dist_mi < 0.0f);
+            r.at(kLatA, kLonA);
+        }
         // A typo (the screen would not offer it), then DEL.
         r.q.q.emplace_back(CommandId::NavSearchKey, int32_t('Q'));     // a letter that matches nothing
         r.q.q.emplace_back(CommandId::NavSearchKey, 8);

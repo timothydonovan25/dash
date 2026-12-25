@@ -139,6 +139,10 @@ struct LogicState {
     core::state::NavDest phone_dest;  // and where it was, for the picker
     bool     have_phone_dest = false;
     uint32_t phone_search_seq = 0;    // the last PhoneSearch acted on
+    // Where the bike was at the last fix: "Where to?" measures from it
+    // while there is none (from 0,0 every hit read 6,000 mi away).
+    core::route::Point last_here{};
+    bool     have_here = false;
 
     // Which ticks get a blackbox row. The rate is a setting, so this is not
     // simply every tick.
