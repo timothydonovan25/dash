@@ -179,6 +179,7 @@ void run(char* line) {
     else if (is("log")) {
         for (const char* p = store_log_excerpt(); *p; p += strnlen(p, 200)) out("%.200s", p);
     } else if (is("sim") && parse_sim(w, sig)) { rt_test_signal(sig); out("ok\n"); }
+    else if (is("sim") && parse_sim_lap(w, v)) { g_lap_sim_mph.store(v); out("ok\n"); }
     else if (is("btn") && parse_btn(w, b, ms)) { rt_test_button(b, ms); out("ok\n"); }
     else if (is("set") && parse_set(w, id, v)) {
         settings_set(id, v);
@@ -192,7 +193,7 @@ void run(char* line) {
         abort();
     } else {
         out("dash-next %s\nhist [reset] | health | stat | ride | top | log | set [<key> <value>] | crash\n"
-            "sim [sweep <rpm>] <rpm> [second] [front mph] [rear mph] | sim off | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
+            "sim [sweep <rpm>] <rpm> [second] [front mph] [rear mph] | sim off | sim lap <mph, 0 = off> | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
     }
 }
 void console_task(void*) {

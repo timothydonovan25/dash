@@ -35,6 +35,9 @@ bool parse_sim(const Words& w, TestSignal& s) {
     if (i < w.n && !parse_int(w.v[i++], s.rear_mph)) return false;
     return i == w.n && s.front_mph >= 0 && s.front_mph <= 200 && s.rear_mph >= 0 && s.rear_mph <= 200;
 }
+bool parse_sim_lap(const Words& w, int32_t& mph) {
+    return w.n == 3 && !strcmp(w.v[1], "lap") && parse_int(w.v[2], mph) && mph >= 0 && mph <= 200;
+}
 bool parse_btn(const Words& w, Button& b, uint32_t& hold_ms) {
     int32_t ms = 60;
     if (w.n < 2 || w.n > 3 || strlen(w.v[1]) != 1 || (w.n == 3 && !parse_int(w.v[2], ms)) || ms < 1 || ms > 60'000) return false;

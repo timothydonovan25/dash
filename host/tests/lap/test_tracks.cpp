@@ -318,3 +318,27 @@ TEST(track_checksum) {
         buf[at] ^= 0x80;
     }
 }
+TEST(sim_lap_never_reaches_the_card) {
+    Card card;
+    CardBench b(&card);
+    b.idle(2'000'000);
+    b.set_line(45.0001, 7);                               // a real track, close to the oval
+    b.idle(500'000);
+    const auto real = card.file;
+    CHECK(real.size() == 1);
+    g_lap_sim_mph = 100;
+    b.idle(60'000'000);
+    LapState l = g_lap.get();
+    CHECK(l.phase == LapPhase::Timing && l.count == 4 && l.splits_known && l.delta_valid && l.track == -1);
+    CHECK(l.best_ms > 11'000 && l.best_ms < 14'000);      // 588 m at 45 to 49 m/s
+    CHECK(b.seen.count(PopupKind::SaveFailed) == 0);
+    g_lap_sim_mph = 0;
+    b.idle(100'000);
+    l = g_lap.get();
+    CHECK(l.phase == LapPhase::NoLine && l.count == 0 && b.seen.events.back().kind == LapEvent::Stop);
+    b.fix_at(45.0001, 7);
+    b.idle(1'000'000);
+    b.set_line(45.0001, 7);                               // until the restart nothing is saved
+    b.idle(1'000'000);
+    CHECK(card.file == real);
+}

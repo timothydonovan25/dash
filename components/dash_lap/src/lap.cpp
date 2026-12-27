@@ -7,6 +7,7 @@
 #include "dash/time.h"
 #include "dash/topics.h"
 #include "lap_limits.h"
+#include "lap_sim.h"
 #include "lap_timer.h"
 #include "tracks.h"
 
@@ -54,6 +55,7 @@ struct Lap {
         map_next = 0;
     }
     void drop_line(const RideInput& in);
+    void forget(const RideInput& in);
     void cards(const RideInput& in);
     void loaded(const RideInput& in);
     void changed(int64_t now) { if (!unsaved) unsaved = true, told = false, retry_us = now + RETRY_US; }
@@ -91,11 +93,14 @@ void Lap::set_line(const RideInput& in) {
     popup(in.now_us, PopupKind::LineSet);
 }
 // "Forget track": the line goes, and its file if there is one
-void Lap::drop_line(const RideInput& in) {
+void Lap::forget(const RideInput& in) {
     if (!timer.has_line()) return;
-    if (timer.start_us()) stop_event(in.now_us);
     popup(in.now_us, PopupKind::TrackForgotten, uint8_t(slot));       // 255 = it never was on the card
     if (slot >= 0) tracks.forget(slot);
+    drop_line(in);
+}
+void Lap::drop_line(const RideInput& in) {
+    if (timer.start_us()) stop_event(in.now_us);
     timer.clear_line();
     run.new_line();
     clear_session();
@@ -245,6 +250,8 @@ void Lap::publish(const RideInput& in, bool at_once) {
     g_lap.publish(out);
 }
 Lap s;
+OvalSim s_sim;
+bool s_no_cards;                  // the oval was used: its line and laps must never reach the card
 }  // namespace
 
 void lap_init() {
@@ -252,11 +259,13 @@ void lap_init() {
     static TracePoint* const map = static_cast<TracePoint*>(big_alloc(Trace::CAP * sizeof(TracePoint)));
     static void* const file = big_alloc(Tracks::FILE_MAX);
     s = {};
+    s_sim.restart();
+    s_no_cards = false;
     s.tracks.init(file);
     s.run.init(paths, paths ? paths + Path::CAP : nullptr);
     g_lap_trace.init(map, MAP_UNIT_M, MAP_STEP_M);
 }
-void lap_step(const RideInput& in) {
+static void step(const RideInput& in) {
     if (in.gps_new && timed(in.gps) && in.gps.speed_mph >= COURSE_MIN_MPH) s.course = in.gps.course_deg;
     s.peaks(in);
     if (in.gps_new) s.fix(in);
@@ -269,9 +278,28 @@ void lap_step(const RideInput& in) {
         s.stop_event(in.now_us);
     }
     if (in.has(RideCommand::SetLine)) s.set_line(in);
-    if (in.has(RideCommand::ForgetTrack)) s.drop_line(in);
-    s.cards(in);
+    if (in.has(RideCommand::ForgetTrack)) s.forget(in);
+    if (!s_no_cards) s.cards(in);
     s.map_step();
     s.publish(in, in.commands & 0xF);
+}
+void lap_step(const RideInput& real) {
+    const int32_t mph = g_lap_sim_mph.load(std::memory_order_relaxed);
+    if (mph <= 0 && !s_sim.running()) return step(real);
+    static RideInput in;                                  // the same, with the oval as GPS
+    static GpsState oval;
+    in = real;
+    if (mph <= 0 || !s_sim.running()) {                   // begins or ends: the present line belongs to the other world
+        s_no_cards = true;
+        s.drop_line(in);
+        s.course = -1;
+        s_sim.restart();
+        oval = {};
+        if (mph <= 0) return step(real);
+        in.commands |= 1u << int(RideCommand::SetLine);
+    }
+    in.gps_new = s_sim.fix(in.now_us, float(mph), oval);
+    in.gps = oval;
+    step(in);
 }
 }  // namespace dash
