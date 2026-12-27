@@ -13,7 +13,8 @@ static constexpr float DEAD_AFTER_S = 3.0f;         // a skid is shorter
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
 float Speed::W::limit(int64_t now) const {
-    return total ? pitch_m * 1e6f / float(now - last() + 1) : 0;
+    if (!total) return 0;
+    return now <= last() ? V_MAX : pitch_m * 1e6f / float(now - last());   // an edge may be newer than `now`
 }
 bool Speed::W::silent(int64_t now, float v) const {
     return !total || float(now - last()) * 1e-6f * (v > V_STOP ? v : V_STOP) > 1.5f * pitch_m;

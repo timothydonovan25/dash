@@ -2,6 +2,7 @@
 // The register pointer rests on GPIOA, so a plain two-byte read gives port A, then B, and rests on A again.
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "buttons.h"
 #include "dash/health.h"
 #include "dash/latency.h"
@@ -110,7 +111,9 @@ static void pod_task(void*) {
         }
     };
     int64_t idle_after = 0;                            // without a pod: poll only while a test button acts
+    esp_task_wdt_add(nullptr);
     for (;;) {
+        esp_task_wdt_reset();
         if (up || now_us() < idle_after) {
             if (xTaskDelayUntil(&wake, 1) == pdFALSE) wake = xTaskGetTickCount();   // late: no burst to catch up
         } else {

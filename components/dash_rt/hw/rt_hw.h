@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "dash/parts.h"
 #include "dash/ring.h"
+#include "attitude.h"
 
 namespace dash {
 // ---- lamp_bus.cpp: PCA9955B on I2C0 ----
@@ -31,4 +32,11 @@ void rt_test_mark_used();
 // ---- pod.cpp ----
 void pod_start();
 extern std::atomic<uint32_t> g_pod_errors, g_pod_resets;
+
+// ---- imu.cpp, RT task only ----
+struct ImuSample { int64_t t_us; ImuRaw raw; int16_t temp; };   // chip C = temp / 132.48 + 25
+void imu_init();
+bool imu_poll(int64_t now);                           // each tick: start-up, timeout. True = running
+bool imu_read(ImuSample& out);                        // false = no new sample
+extern std::atomic<uint32_t> g_imu_errors, g_imu_missed;
 }  // namespace dash

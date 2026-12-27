@@ -103,8 +103,8 @@ static IRAM_ATTR bool on_tach(mcpwm_cap_channel_handle_t, const mcpwm_capture_ev
 
 static constexpr int32_t WHEEL_BOUNCE_US = 200;
 static IRAM_ATTR bool on_wheel(mcpwm_cap_channel_handle_t, const mcpwm_capture_event_data_t* e, void* arg) {
-    const int ch = int(intptr_t(arg));
-    Input& in = s_in[ch];
+    Input& in = *static_cast<Input*>(arg);
+    const int ch = int(&in - s_in);
     const int64_t now = now_us(), t = edge_time(e->cap_value, now);
     const bool good = !in.last_any || t - in.last_any >= WHEEL_BOUNCE_US;   // quiet before it: a new contact
     tune_edge(ch == int(Edge::Front) ? TuneType::WheelF : TuneType::WheelR, t, in.last_any, good);
@@ -141,7 +141,8 @@ static IRAM_ATTR bool on_tick(gptimer_handle_t, const gptimer_alarm_event_data_t
         mcpwm_ll_intr_clear_status(MCPWM, MCPWM_LL_EVENT_CAPTURE(ch));
         mask(ch, false);
     }
-    if (s_storm_us && now - s_storm_us < 1'000'000) health_set(Dev::Tach, DevState::Fault, Reason::BadData);
+    if (n % 64) {}                             // health is for people
+    else if (s_storm_us && now - s_storm_us < 1'000'000) health_set(Dev::Tach, DevState::Fault, Reason::BadData);
     else if (s_tach.state().sparks) health_set(Dev::Tach, DevState::Ok);
 
     BaseType_t woken = pdFALSE;
@@ -215,8 +216,9 @@ static bool capture_init() {
     if (best == INT64_MAX) return false;
     if (mcpwm_capture_channel_disable(s_chan[0]) != ESP_OK) return false;
     for (int i = 0; i < 3; i++) {
+        // The driver only takes an argument that points to internal RAM
         cb.on_cap = i ? on_wheel : on_tach;
-        if (mcpwm_capture_channel_register_event_callbacks(s_chan[i], &cb, reinterpret_cast<void*>(intptr_t(i))) != ESP_OK ||
+        if (mcpwm_capture_channel_register_event_callbacks(s_chan[i], &cb, &s_in[i]) != ESP_OK ||
             mcpwm_capture_channel_enable(s_chan[i]) != ESP_OK) return false;
     }
     return true;

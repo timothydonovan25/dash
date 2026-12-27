@@ -25,7 +25,7 @@ std::atomic<uint32_t> g_lamp_errors;
 
 static i2c_dev_t* const HW = &I2C0;
 static constexpr uint32_t ERROR_INTR =
-    I2C_LL_INTR_NACK | I2C_LL_INTR_TIMEOUT | I2C_LL_INTR_ARBITRATION | I2C_LL_INTR_ST_TO;
+    I2C_LL_INTR_NACK | I2C_LL_INTR_TIMEOUT | I2C_LL_INTR_ARBITRATION;
 static constexpr uint8_t AUTO = 0x80;
 enum Reg : uint8_t { MODE1 = 0x00, MODE2 = 0x01, PWM0 = 0x08, IREF0 = 0x18, RAMP0 = 0x28, EFLAG0 = 0x46 };
 
