@@ -2,7 +2,7 @@
 
 namespace dash {
 // Onset: long enough that cranking, a radio burst or one bad read stays silent.
-static constexpr int32_t ONSET_MS[] = {2000, 500, 5000, 1000, 1000, 1000, 2000};
+static constexpr int32_t ONSET_MS[] = {2000, 500, 5000, 1000, 1000, 1000, 2000, 5000};
 static constexpr int32_t CLEAR_MS = 2000;
 static_assert(sizeof ONSET_MS / sizeof *ONSET_MS == int(Alert::Count));
 

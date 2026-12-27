@@ -37,6 +37,7 @@ void log_start();
 void system_start();                     // system.cpp: records the reset reason
 void system_poll();                      // storage task, 1 Hz
 
+void files_poll(bool mounted);            // files.cpp, storage task: does the waiting CardJob
 void store_start();                      // store.cpp
 const char* store_log_excerpt();         // console: start and end of the ride log, read back from the card
 void power_start();                      // power.cpp

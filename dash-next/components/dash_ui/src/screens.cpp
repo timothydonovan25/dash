@@ -1,58 +1,12 @@
 // What each screen shows. Every function describes the complete screen; scene.cpp finds the changes.
-// Conditional parts draw an empty text instead of nothing, so that the items after them keep their
-// place in the list and are not redrawn.
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
 #include "dash/latency.h"
-#include "ui.h"
+#include "widgets.h"
 
 namespace dash {
-static constexpr Color WHITE = rgb(255, 255, 255), GREY = rgb(150, 150, 150), DARK = rgb(40, 40, 40);
-static constexpr Color GREEN = rgb(0, 230, 60), YELLOW = rgb(255, 210, 0), RED = rgb(255, 40, 30);
-static constexpr Color RED_ZONE = rgb(90, 0, 0), SELECT = rgb(0, 70, 160);
-static constexpr Align L = Align::Left, C = Align::Center, R = Align::Right;
-
-struct Text { char s[32]; operator const char*() const { return s; } };
-static Text num(int v) {
-    Text t;
-    if (v == UNKNOWN) snprintf(t.s, sizeof t.s, "--");
-    else snprintf(t.s, sizeof t.s, "%d", v);
-    return t;
-}
-static Text fixed(bool known, double v, int decimals) {      // integers only in printf: no heap, no doubles
-    Text t;
-    static constexpr int P[] = {1, 10, 100, 1000};
-    if (!known || !std::isfinite(v) || std::fabs(v) > 2e6) { snprintf(t.s, sizeof t.s, "--"); return t; }
-    const unsigned a = unsigned(std::llround(std::fabs(v) * P[decimals])), p = unsigned(P[decimals]);
-    const char* sign = v < 0 && a ? "-" : "";
-    if (decimals) snprintf(t.s, sizeof t.s, "%s%u.%0*u", sign, a / p, decimals, a % p);
-    else snprintf(t.s, sizeof t.s, "%s%u", sign, a);
-    return t;
-}
 static Text centi(int cg) { return fixed(cg != UNKNOWN, cg == UNKNOWN ? 0 : cg / 100.0, 2); }
-static Text miles(bool known, uint64_t mm) {                 // cut, not rounded, like any odometer
-    Text t;
-    if (!known) { snprintf(t.s, sizeof t.s, "--"); return t; }
-    const unsigned long long tenths = mm / 160'934;
-    snprintf(t.s, sizeof t.s, "%llu.%llu", tenths / 10, tenths % 10);
-    return t;
-}
-static Text clock_text(const Model& m) {
-    Text t;
-    if (m.hour == UNKNOWN) snprintf(t.s, sizeof t.s, "--:--");
-    else snprintf(t.s, sizeof t.s, "%02d:%02d", m.hour, m.minute);
-    return t;
-}
-static Text gear_text(const Model& m) { return m.gear.gear < 0 ? num(UNKNOWN) : m.gear.gear == 0 ? Text{"N"} : num(m.gear.gear); }
-
 static void lean_gauge(Scene& s, const Model& m, int y, int h) {
-    constexpr int W = Model::LEAN_PX_MAX, MID = 3 + W;
-    s.fill(box(3, y, 2 * W, h), DARK);
-    const int px = m.lean_px == UNKNOWN ? 0 : m.lean_px;
-    s.fill(box(MID, y, std::max(px, 0), h), YELLOW);         // two bars, so that each keeps one fixed end
-    s.fill(box(MID + std::min(px, 0), y, std::max(-px, 0), h), YELLOW);
-    s.fill(box(MID - 1, y - 3, 3, h + 6), WHITE);
+    constexpr int W = Model::LEAN_PX_MAX;
+    centre_bar(s, 3 + W, W, y, h, m.lean_px == UNKNOWN ? 0 : m.lean_px, YELLOW, YELLOW);
 }
 
 static void speed_screen(Scene& s, const Model& m) {
@@ -104,10 +58,6 @@ static void minimal_screen(Scene& s, const Model& m) {
     s.text(FONT_BIG, 240, 240, C, WHITE, clock_text(m));
 }
 
-static void row(Scene& s, int y, const char* label, const char* value, Color c = WHITE) {
-    s.text(FONT_MID, 10, y, L, GREY, label);
-    s.text(FONT_MID, 470, y, R, c, value);
-}
 static void trip_screen(Scene& s, const Model& m) {
     const Totals& t = m.totals;
     row(s, 14, "Odometer", miles(t.valid, t.odo_mm));
@@ -234,7 +184,7 @@ static void latency_screen(Scene& s) {
     s.text(FONT_SMALL, 4, 2, L, GREY, "microseconds");
     for (int i = 0; i < 5; i++) s.text(FONT_SMALL, X[i], 2, R, GREY, HEAD[i]);
     for (int i = 0; i < int(Probe::Count); i++) {
-        const int y = 20 + i * 17;
+        const int y = 20 + i * 16;
         const LatencyHist::Summary h = g_latency[i].summary();
         const uint32_t limit = PROBE[i].target_us;
         const uint32_t v[] = {h.count, h.p50_us, h.p99_us, h.max_us, limit};
@@ -253,7 +203,8 @@ static constexpr int ROWS = 7, ROW_Y = 50, ROW_H = 38;
 static int first_row(int selected, int count) { return std::clamp(selected - ROWS / 2, 0, std::max(0, count - ROWS)); }
 
 static void config_screen(Scene& s, const Model& m, const Nav& n) {
-    static const char* const ACTION[] = {"", "Lamp test", "Calibrate level", "Reset trip B"};
+    static const char* const ACTION[] = {"", "Lamp test", "Calibrate level", "Reset trip B", "Set finish line here", "Clear laps", "Forget track",
+                                         "Calibrate gears", "Filled up", "Service done"};
     const int count = cfg_rows(n.screen), first = first_row(n.row, count);
     s.textf(FONT_MID, 10, 10, L, WHITE, "CONFIG  %s", SCREEN_INFO[int(n.screen)].name);
     s.text(FONT_SMALL, 470, 20, R, GREY, n.editing ? "C / D change, E done" : "E edit, B next group");
@@ -264,7 +215,7 @@ static void config_screen(Scene& s, const Model& m, const Nav& n) {
         s.fill(box(3, y - 5, 474, ROW_H - 2), !sel ? BLACK : n.editing ? RED_ZONE : SELECT);
         if (r.set == SetId::Count) {
             s.text(FONT_MID, 10, y, L, WHITE, ACTION[int(r.action)]);
-            s.text(FONT_MID, 470, y, R, GREY, "E");
+            s.text(FONT_MID, 470, y, R, sel && n.sure ? YELLOW : GREY, sel && n.sure ? "Sure? E" : "E");
         } else {
             const SettingInfo& i2 = SETTING[int(r.set)];
             s.text(FONT_MID, 10, y, L, WHITE, i2.label);
@@ -285,8 +236,77 @@ static void menu_screen(Scene& s, const Nav& n) {
     }
 }
 
+const char* grade_text(StuntGrade g) {
+    static const char* const T[] = {"", "smooth", "ok", "hard", "loop-out"};
+    return T[std::min(int(g), 4)];
+}
+const char* waypoint_name(int id) {
+    static const char* const T[] = {"START", "TRUCK", "CAMP", "FUEL", "MARK"};
+    static_assert(sizeof T / sizeof *T == int(WaypointId::Count));
+    return T[std::clamp(id, 0, int(WaypointId::Count) - 1)];
+}
+const char* perf_name(PerfId id) {
+    static const char* const T[] = {"0-30 mph", "0-60 mph", "60 ft", "330 ft", "1/8 mile", "Brake 30-0", "Brake 60-0"};
+    static_assert(sizeof T / sizeof *T == int(PerfId::Count));
+    return T[std::min(int(id), int(PerfId::Count) - 1)];
+}
+Text perf_text(PerfId id, int32_t v) {
+    Text t;
+    const bool ft = perf_is_distance(id);
+    snprintf(t.s, sizeof t.s, "%.20s %s", fixed(v > 0, ft ? v / 10.0 : v / 1000.0, ft ? 0 : 2).s, ft ? "ft" : "s");
+    return t;
+}
+
+static constexpr Rect STRIP{0, 278, SCREEN_W, 320};
+static void stunt_strip(Scene& s, const Model& m) {
+    const bool live = m.stunt.live.kind != StuntKind::None;
+    const Stunt& t = live ? m.stunt.live : m.stunt.last;
+    const char* name = t.kind == StuntKind::Wheelie ? "WHEELIE" : "STOPPIE";
+    s.fill(STRIP, live ? rgb(0, 90, 40) : SELECT);
+    s.text(FONT_MID, 8, 286, L, WHITE, name);
+    if (live) {
+        s.textf(FONT_MID, 226, 286, R, WHITE, "%d" DEG, m.stunt_deg);
+        s.textf(FONT_MID, 340, 286, R, WHITE, "%s s", fixed(true, t.ms / 1000.0, 1).s);
+        s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
+    } else {
+        s.textf(FONT_SMALL, 158, 298, L, WHITE, "%s" DEG " %s s  %s ft  %s", fixed(true, t.max_deg, 0).s, fixed(true, t.ms / 1000.0, 1).s,
+                fixed(true, t.distance_ft, 0).s, grade_text(t.grade));
+        s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
+    }
+}
+static void popup_strip(Scene& s, const Popup& p) {
+    char t[48];
+    Color c = SELECT;
+    const char* place = waypoint_name(p.arg);
+    switch (p.kind) {
+    case PopupKind::BestLap: snprintf(t, sizeof t, "BEST LAP  %s", lap_text(p.value, 2).s), c = rgb(0, 110, 40); break;
+    case PopupKind::LineSet: snprintf(t, sizeof t, "Finish line set"); break;
+    case PopupKind::LineRefused: snprintf(t, sizeof t, "No line: needs GPS and a ride"), c = rgb(140, 80, 0); break;
+    case PopupKind::TrackFound: snprintf(t, sizeof t, "Track %d found", p.arg + 1); break;
+    case PopupKind::TrackForgotten: snprintf(t, sizeof t, "Track %d forgotten", p.arg + 1); break;
+    case PopupKind::LapsCleared: snprintf(t, sizeof t, "Laps cleared"); break;
+    case PopupKind::PerfBest:
+        snprintf(t, sizeof t, "BEST %s  %s", perf_name(PerfId(p.arg)), perf_text(PerfId(p.arg), p.value).s), c = rgb(0, 110, 40);
+        break;
+    case PopupKind::WaypointSet: snprintf(t, sizeof t, "%s set here", place); break;
+    case PopupKind::WaypointCleared: snprintf(t, sizeof t, "%s cleared", place); break;
+    case PopupKind::WaypointRefused: snprintf(t, sizeof t, "%s not set: no GPS", place), c = rgb(140, 80, 0); break;
+    case PopupKind::GearsSaved: snprintf(t, sizeof t, "Gears saved"); break;
+    case PopupKind::TankFilled: snprintf(t, sizeof t, "Tank full"); break;
+    case PopupKind::ServiceDone: snprintf(t, sizeof t, "Service done"); break;
+    default: snprintf(t, sizeof t, "NOT SAVED"), c = rgb(140, 80, 0); break;
+    }
+    s.fill(STRIP, c);
+    s.text(FONT_MID, 8, 286, L, WHITE, t);
+}
+
 static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
-    if (a.current() == Alert::Count) return;
+    if (a.current() == Alert::Count) {
+        if (!m.set.popups) return;
+        if (m.stunt.live.kind != StuntKind::None || stunt_result_shown(m)) stunt_strip(s, m);
+        else if (m.popup) popup_strip(s, *m.popup);
+        return;
+    }
     char t[48];
     auto dev = [&t](Dev d) { snprintf(t, sizeof t, "%s: %s", dev_name(d), reason_text(health_get(d).reason)); };
     const Text volts = fixed(true, m.power.volts, 1);
@@ -297,21 +317,58 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
     case Alert::ImuLost: dev(Dev::Imu); break;
     case Alert::FrontWheel: dev(Dev::WheelFront); break;
     case Alert::RearWheel: dev(Dev::WheelRear); break;
+    case Alert::ServiceDue: snprintf(t, sizeof t, "SERVICE DUE"); break;
     default: snprintf(t, sizeof t, "CARD STOPPED"); break;
     }
-    s.fill(box(0, 278, SCREEN_W, 42), rgb(200, 0, 0));
+    s.fill(STRIP, rgb(200, 0, 0));
     s.text(FONT_MID, 8, 286, L, WHITE, t);
     s.text(FONT_SMALL, 474, 298, R, WHITE, "E: OK");
 }
 
+static void splash_screen(Scene& s) {
+    for (int i = 0; i < 8; i++) s.fill(box(120 + i * 30, 120, 24, 12), i < 3 ? GREEN : i < 6 ? YELLOW : RED);
+    s.text(FONT_MID, 240, 150, C, WHITE, "DASH");
+}
+
+// Over the top of any screen while a wheel slips: left half = wheelspin, right half = lock-up, growing to the middle.
+// Always the same number of items, so that nothing after them moves in the list. Off = all of them empty.
+static constexpr float SLIP_FULL_PCT = 50;                   // (guess) end of each half
+static void slip_bar(Scene& s, const Model& m) {
+    constexpr int HALF = Model::BAR_W / 2, X0 = 3, X1 = X0 + Model::BAR_W, H = 8;
+    const SlipState& v = m.slip;
+    const bool on = m.set.slip_bar && (v.spin_peak_pct > 0 || v.lock_peak_pct > 0);
+    const auto px = [on](float pct) { return on ? int(std::clamp(pct / SLIP_FULL_PCT, 0.f, 1.f) * (HALF - 6)) / 4 * 4 : 0; };   // steps of 4
+    const int spin = px(v.spin_pct), spin_peak = px(v.spin_peak_pct), lock = px(v.lock_pct), lock_peak = px(v.lock_peak_pct);
+    const Color c = v.lock_front ? RED : rgb(255, 120, 0);   // a locked front wheel is the dangerous one
+    s.fill(on ? box(0, 0, SCREEN_W, H + 2) : Rect{}, DARK);
+    s.fill(box(X0, 0, spin, H), YELLOW);
+    s.fill(spin_peak ? box(X0 + spin_peak, 0, 4, H) : Rect{}, YELLOW);
+    s.fill(box(X1 - lock, 0, lock, H), c);
+    s.fill(lock_peak ? box(X1 - lock_peak - 4, 0, 4, H) : Rect{}, c);
+}
+
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
-    if (n.menu) {
+    if (m.splash) {
+        splash_screen(s);
+    } else if (m.calibrating()) {
+        gear_cal_screen(s, m);
+    } else if (n.menu) {
         menu_screen(s, n);
     } else {
         switch (n.screen) {
         case ScreenId::Speed: speed_screen(s, m); break;
         case ScreenId::Minimal: minimal_screen(s, m); break;
         case ScreenId::Trip: trip_screen(s, m); break;
+        case ScreenId::TripMap: trip_map_screen(s, m); break;
+        case ScreenId::Waypoints: waypoints_screen(s, m, n.row); break;
+        case ScreenId::Fuel: fuel_screen(s, m); break;
+        case ScreenId::Race: race_screen(s, m); break;
+        case ScreenId::Lap: lap_screen(s, m); break;
+        case ScreenId::Laps: laps_screen(s); break;
+        case ScreenId::LapMap: lap_map_screen(s, m); break;
+        case ScreenId::Session: session_screen(s, m); break;
+        case ScreenId::Perf: perf_screen(s); break;
+        case ScreenId::Stunt: stunt_screen(s, m); break;
         case ScreenId::Engine: engine_screen(s, m); break;
         case ScreenId::Imu: imu_screen(s, m); break;
         case ScreenId::DiagDevices: devices_screen(s, m); break;
@@ -321,6 +378,7 @@ void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
         default: config_screen(s, m, n); break;
         }
     }
+    slip_bar(s, m);
     alert_banner(s, m, a);
 }
 }  // namespace dash

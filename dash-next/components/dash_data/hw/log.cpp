@@ -3,11 +3,14 @@
 #include "esp_heap_caps.h"
 #include "esp_task_wdt.h"
 #include "csv.h"
+#include "dash/parts.h"
+#include "dash/ride.h"
 #include "dash/latency.h"
 #include "dash/settings.h"
 #include "dash/time.h"
 #include "dash/topics.h"
 #include "internal.h"
+#include "lap_rows.h"
 
 namespace dash {
 ByteQueue g_csv_queue, g_tune_queue;
@@ -28,9 +31,9 @@ void drain(Ring<TuneRecord, N>& ring, bool keep) {
         if (n < 32) return;
     }
 }
+LapRows s_lap_rows;
 void take_row(int64_t t) {
     static RowInput r;
-    static char text[CSV_ROW_MAX];
     r.t_us = t;
     g_tach.read(r.tach);
     g_lamps.read(r.lamps);
@@ -40,7 +43,20 @@ void take_row(int64_t t) {
     g_gps.read(r.gps);
     g_power.read(r.power);
     probe(Probe::LogRow, now_us() - t);
-    add(g_csv_queue.push(text, uint32_t(csv_row(text, r))) ? s_rows : s_dropped, 1);
+    s_lap_rows.add(r);
+}
+// Rows whose lap is certain become text
+void write_rows(bool logging) {
+    static char text[CSV_ROW_MAX];
+    int64_t decided;
+    if (!g_lap_decided_us.read(decided)) decided = INT64_MAX;
+    LapEvent e;                                           // after `decided`: an event is there before the time that includes it
+    while (s_lap_rows.wants_event() && g_lap_events.pop(e)) s_lap_rows.event(e);
+    if (!logging) s_lap_rows.no_rows();
+    while (const int n = s_lap_rows.next(text, now_us(), decided)) {
+        const bool ok = g_csv_queue.push(text, uint32_t(n));
+        if (s_lap_rows.next_is_row()) add(ok ? s_rows : s_dropped, 1);
+    }
 }
 void log_task(void*) {
     esp_task_wdt_add(nullptr);
@@ -64,6 +80,7 @@ void log_task(void*) {
             take_row(t);
             add(s_dropped, skipped);
         }
+        write_rows(hz > 0);
         // Sleep to the next row, but empty the rings at least every 20 ms (the ISR ring holds 128 edges)
         int64_t wait = 20'000;
         if (clock.next_us()) wait = std::clamp<int64_t>(clock.next_us() - now_us(), 1, wait);
@@ -76,6 +93,7 @@ LogCounts log_counts() { return {s_rows.load(), s_dropped.load(), s_tune_dropped
 void log_start() {
     g_csv_queue.init(static_cast<uint8_t*>(heap_caps_malloc(CSV_QUEUE, MALLOC_CAP_SPIRAM)), CSV_QUEUE);
     g_tune_queue.init(static_cast<uint8_t*>(heap_caps_malloc(TUNE_QUEUE, MALLOC_CAP_SPIRAM)), TUNE_QUEUE);
+    s_lap_rows.init(static_cast<RowInput*>(big_alloc(LapRows::ROWS * sizeof(RowInput))));
     start_task(task::LOG, log_task);
 }
 }  // namespace dash

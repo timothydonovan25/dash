@@ -118,3 +118,130 @@ Changes to the design:
 4. `sim 9000 second`, then `set lead_ms 10` and `set lead_ms 0` once a second for 30 s, `hist`: `tach edge>latch` max unchanged.
 5. `top`: cpu per task and free stack. Send `hist reset` after it, because `top` holds a kernel lock.
 6. Last, `crash`: the old firmware must start (`INSTALL.md` step 6).
+
+# Phase 2
+
+## Architect (done)
+- `DESIGN2.md`, `WORK2.md`; `dash/ride.h`, `trace.h`, `geo.h`, `kv.h`; 14 settings; the ride task with stubs `dash_lap` and `dash_ride`.
+- Real already: snapshot, commands, traces, night limit in the lamp tick, NVS namespace `dn_ride`. Stubs: `lap_*`, `ride_*`, `card_job()`.
+- Host: 6 test programs pass. Board: builds without warnings. **Not run on the board**: the lamp tick changed (night limit), so measure `tach edge>latch` again.
+
+## E. Riding features
+All eight steps are written, one class per feature in `components/dash_ride/src`. Every threshold is in `tuning.h`, guesses are marked. 51 host tests pass.
+Never tried on a ride: stunts, slip, fuel, gear calibration and the start of a timer run.
+
+| Feature | How it works, where the requirement left it open |
+|---|---|
+| Timers | A run starts when the push of the IMU starts, because the wheels show nothing before the first magnet. Without an IMU it starts at the first speed. Braking slower than 0.2 g on average is coasting: no result |
+| A dead wheel | One that dies ends the run. If one wheel was dead before, runs work with the other |
+| Session | Time and distance since power-on. Altitude and trip map take good fixes only (HDOP <= 3, 5 satellites) |
+| Guided gears | Time stands still while something moves. Another ratio for 2 s starts the gear again. Skip after a finished gear skips the next one |
+| Automatic gears | New values are applied at a stop only. One rpm/mph is the smallest step, so a value below 100 never changes |
+| Slip | Under 8 % or 8 mph = 0. The front is ignored in a wheelie, the rear in a stoppie |
+| Waypoints | A drop is written at once, START at the next stop |
+| Fuel | Stored once at the start of each stop. What idles away during that stop is lost at key-off |
+| Service | Unknown hours or an unreadable store: `enabled` = false. Nothing stored: hours count from engine hour 0 |
+| Stunts | `angle_deg` counts in the direction of the trick, so it is positive for a stoppie too. A jump during a trick cancels it |
+| Steep hill that starts suddenly | Looks like a wheelie at first. Found out when the pitch stands still for 3 s or the front wheel speeds up. Until then the live strip shows |
+| Night | Full brightness until sunset, night value from 6 degrees below. At most 0.4 % per second. Off works at once |
+
+*Measured on the board* (35 s, commit 16b5bee with F's build error corrected in a copy and a temporary console command; `sim` signals, 10 Hz GPS):
+`ride step` p50 / p99 / max 25 / 55 / **109 us** (limit 5000), laps included as far as they were then. 6832 bytes of the 8 kB stack stay free.
+`tach edge>latch` max 113 us, `imu sample>attitude` max 456 us, 0 dropped rows, no crash.
+Seen there: a timer run (60 ft in 4.34 s at a constant 10 mph), guided gear 1 to the end, fuel burn, START set by GPS.
+**Not seen on the board**: a write to `dn_ride` (test signals forbid it), stunts, automatic gears, night.
+
+**Board run**, when the console command `ride` of package D exists:
+1. `ride`: perf phase 1 (Staged), fuel valid, 1.60 gal.
+2. `hist reset`, `sim 4200 10 10`, wait 10 s, `ride`: session distance rises, 60 ft has a time near 4.3 s, burn above 0.18.
+3. `sim sweep 5500 9500 second 30 30`, wait 20 s, `hist`: `ride step` max < 1000 us.
+4. New start **without** `sim`, with a GPS fix: START is set. Restart: START is still there (first proof of `dn_ride`).
+
+## D. Laps and the ride log
+All eight steps of package D are written, with 35 lap tests and 10 new data tests. `host/replay` checks the timing error.
+
+| Part | Where | Host tests |
+|---|---|---|
+| Line, crossings | `dash_lap/src/lap_timer` | 10 and 1 Hz, noise, lost fixes, wrong way, beside, slow, stop on the line, date line, GPS clock corrected |
+| Reference lap, delta, splits | `src/course` | against the true delta, a track that crosses itself, off the track, a gap, learnt from a wrong lap |
+| Track memory | `src/tracks`, glue in `src/lap` | power cut at every step, bad or newer files, no card, swapped card, 16 used, forget while writing |
+| Rows and lap lines | `dash_data/src/lap_rows` | 1 Hz with a lost fix, GPS lost for good, 50 Hz for an hour, no memory, log off |
+| Card files | `dash_data/src/card_file`, `hw/files` | `.new` rule, cut at every step. `hw/files` itself is not tested |
+| Bench | console `ride`, `sim lap <mph>` | the oval never reaches the card |
+
+**Measured on the host** (`host/replay`, no position noise, constant GPS delay taken out): worst lap error 0.5 ms at 10 Hz and at 1 Hz; 9.3 ms at 1 Hz with the line
+in a bend of 40 m radius. With 3 ft of noise on each fix (one sigma): 74 ms at 22 m/s. So the receiver's noise decides, not the timer.
+
+Choices that differ from `DESIGN2.md` or add to it:
+- **Crossing**: the way is straight between two fixes, but the speed changes evenly. Without that, braking or accelerating at the line costs up to 20 ms at 1 Hz (*computed*).
+- **Standing on the line** is one crossing: the bike must have been 100 ft away before the line counts again (guess).
+- **A line set while riding** lies where the bike is at the press, not at the last fix. Lap 0 starts there at once.
+- **Best and record.** A lap that misses a split has a time but is never the best. Only a lap without a GPS gap becomes the record and the reference.
+- **Wrong first lap.** If two clean laps miss the splits of a track that no second lap has proven, the splits, the record and the best start over.
+- **A new line, another track or "forget"** also drops the session's laps: they belong to another line. Lap numbers go on, so each appears once in a log file.
+- **Map**: a new reference lap is copied in over up to 0.5 s (48 points per pass).
+- **Core addition**: `g_lap_sim_mph` in `ride.h`, for the console only. From the first `sim lap` until restart no track is read or saved.
+- An existing track file is written again once per session if another track was used after it, so that "not used for longest" is right.
+
+**Measured on the board** (USB power, `sim lap 150`, `sim 9000 second 30 30`, 50 Hz log, 35 s; p50 / p99 / max in us):
+`ride step` 27 / 95 / **519** (limit 5000, whole ride task), `tach edge>latch` 111 / 118 / 118, `imu sample>attitude` 25 / 191 / 382, `log row lateness` 239 / 383 / 493,
+`sd holds spi` 255 / 287 / 602 (max over its target, as in phase 1). 1570 rows, 0 dropped, 0 card errors. The end of the CSV had `Lap` 1, a rising `LapTime` and flag bit 3.
+At 150 mph one turn takes 9 s, less than the minimum lap, so each lap was two turns.
+
+**Not run on the board**: writing, reading back, forgetting and replacing a track file (the bench cannot give a real fix that moves), a card pulled out in a write, a lap line in the CSV
+(it lay between the two parts that `log` prints).
+
+**Board run**
+1. `sim lap 100`, `sim 9000 second 30 30`, `hist reset`, wait 60 s, `ride`, `hist`, `log`. Success: `timing`, 3 to 4 laps of 12 to 15 s, `sectors known`, a delta;
+   `ride step` max < 5000 us; the last rows of `log` have a lap number and flag bit 3 (8, or 12 with a GPS fix).
+2. `sim lap 0`, `ride`. Success: `no line`, `decided all`.
+3. Outdoors, by bike or car, after a restart: ride above 10 mph, hold E on RACE, make two laps, stop. `ride` must show `track 0` or higher. Restart: "track found" within
+   some seconds of the first fix, and `record` as before.
+
+## F. Display
+All nine steps are written, in `components/dash_ui/src`. 59 host tests pass. The screens are in `track_screens.cpp` and `ride_screens.cpp`.
+
+| What | How it works, where the requirement left it open |
+|---|---|
+| Modes | RIDE, TRACK, SPORT, ENGINE, DIAG, CONFIG, in the order of button A |
+| Maps | One view for both maps, two buffers of 8 kB in PSRAM. No antialiasing. The scale follows the trace, not the bike |
+| Delta bar | Left and green = faster. The end is 2 s |
+| Popups | One waits while an alert or a stunt has the strip. After 10 s of waiting it is dropped |
+| Slip bar | Left half wheelspin, right half lock-up. Red = front wheel, orange = rear. The end is 50 % (guess). The small mark is the peak |
+| Calibration | Any screen gives way to it. An alert still shows, and E answers the alert first |
+| "Forget track", "Service done" | E twice. Any other button or a long E means no |
+| Waypoint arrow | From the direction of travel above 3 mph, otherwise north is up |
+| Splash, sweep | They start when the settings are loaded, so SPEED can show for a moment before. Any rpm, speed or button ends them |
+
+**Counted in a host test, wire time computed at 80 ns per pixel** (the panel now runs at 13.33 MHz, 150 ns per pixel: about 1.9 times as long):
+
+| Update | Pixels | Wire time |
+|---|---|---|
+| SPEED: one digit / rpm only / riding, same as phase 1 | 19,422 / 1,796 / 22,319 | 1.58 / 0.19 / 1.91 ms |
+| RACE, rpm only | 264 | 0.05 ms |
+| RACE, rpm and a new tenth and delta | 5,872 | 0.54 ms |
+| Popup appears or goes | 20,160 | 1.64 ms |
+| Slip bar appears or goes | 4,800 | 0.41 ms |
+
+*Measured on the host, with sanitizers*: slowest strip 21 us on SPEED, about 160 us on a map with 2030 points.
+
+*Measured on the board*, `sim sweep 5500 9500 second`, ~10 s each, us, p50 / p99 / max. Wheels at 30 mph for the first two columns:
+
+| | SPEED | RACE | Lap map, `sim lap 60` |
+|---|---|---|---|
+| `rpm>pixel` | 223 / 4607 / **6461** (limit 5000) | 143 / 223 / 2744 | not on this screen |
+| `tach edge>latch` | 111 / 111 / 113 | 111 / 119 / 121 | 111 / 111 / 197 |
+| `imu sample>attitude` | 25 / 191 / 285 | 25 / 191 / 285 | 25 / 191 / 281 |
+
+- SPEED's maximum over the limit is as in phase 1 (6436, `BOARD.md` section 8).
+- `button>pixel` max 546, 6 presses. Full screen 23.4 ms, as before. The UI task has 10,456 bytes of stack free. No crash.
+- **Not seen**: nobody looked at the panel. Popups, slip bar, calibration, splash and sweep were not measured on the board.
+
+Pictures I looked at (`build-host-f/shots`): RACE, LAP, LAPS, MAP, SESSION, PERF, STUNT, TRIP, TRIP MAP, WAYPOINTS, FUEL, five CONFIG groups, jump list,
+alert, popup, live and result strip of a stunt, calibration while measuring, after a gear and at the end, slip bar, splash, sweep.
+
+**Board run**
+1. `hist reset`, `sim sweep 5500 9500 second 30 30`, `btn A` (RACE), wait 10 s, `hist`: `rpm>pixel` max < 5000.
+2. `sim lap 60`, `btn A 700`, `btn A`, `btn E 900`, then `btn B` three times: MAP draws an oval. A new best lap shows a popup.
+3. `set splash 1`, `set start_sweep 1`, restart without `sim`: splash 1 s, then the bar and the lamps on the screen go up and down once.
+4. A person must look at the text sizes on RACE while riding.

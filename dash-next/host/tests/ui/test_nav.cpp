@@ -9,6 +9,8 @@ static NavResult tap(Nav& n, Button b) { hit(n, b, A::Press); return hit(n, b, A
 
 TEST(a_steps_through_modes) {
     Nav n;
+    tap(n, Button::A); CHECK(n.screen == ScreenId::Race);
+    tap(n, Button::A); CHECK(n.screen == ScreenId::Perf);
     tap(n, Button::A); CHECK(n.screen == ScreenId::Engine);
     tap(n, Button::A); CHECK(n.screen == ScreenId::DiagDevices);
     tap(n, Button::A); CHECK(n.screen == ScreenId::CfgEngine);
@@ -18,7 +20,7 @@ TEST(b_c_d_step_through_the_screens_of_a_mode) {
     Nav n;
     tap(n, Button::B); CHECK(n.screen == ScreenId::Minimal);
     tap(n, Button::C); CHECK(n.screen == ScreenId::Speed);
-    tap(n, Button::C); CHECK(n.screen == ScreenId::Trip);      // wraps
+    tap(n, Button::C); CHECK(n.screen == ScreenId::Fuel);      // wraps
     tap(n, Button::D); CHECK(n.screen == ScreenId::Speed);
     hit(n, Button::D, A::Press); hit(n, Button::D, A::Repeat);
     CHECK(n.screen == ScreenId::Minimal);                      // holding does not race through screens
@@ -37,10 +39,10 @@ TEST(long_b_lists_every_screen_and_e_jumps) {
     hit(n, Button::B, A::Press); hit(n, Button::B, A::Long); hit(n, Button::B, A::Release);
     CHECK(n.menu && n.row == int(ScreenId::Trip));             // where the rider was before the press
     hit(n, Button::D, A::Press); hit(n, Button::D, A::Repeat); hit(n, Button::D, A::Release);
-    CHECK(n.row == int(ScreenId::Imu));
+    CHECK(n.row == int(ScreenId::Trip) + 2);
     hit(n, Button::E, A::Press); CHECK(n.menu);                // E acts on release
     hit(n, Button::E, A::Release);
-    CHECK(!n.menu && n.screen == ScreenId::Imu);
+    CHECK(!n.menu && int(n.screen) == int(ScreenId::Trip) + 2);
 }
 TEST(list_can_be_left) {
     for (Button b : {Button::A, Button::B}) {
@@ -57,6 +59,13 @@ TEST(long_e_belongs_to_the_screen_and_its_release_does_nothing) {
     CHECK(hit(n, Button::E, A::Long).kind == NavResult::LongE);
     CHECK(hit(n, Button::E, A::Release).kind == NavResult::None && !n.editing);
     CHECK(hit(n, Button::E, A::Release).kind == NavResult::None && !n.editing);   // release without press
+}
+TEST(short_e_reaches_the_screen_but_not_from_the_list) {
+    Nav n;
+    n.screen = ScreenId::Race;
+    CHECK(tap(n, Button::E).kind == NavResult::TapE);
+    n.menu = true, n.row = int(ScreenId::Lap);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.screen == ScreenId::Lap);
 }
 TEST(config_selects_edits_and_leaves) {
     Nav n;
@@ -79,6 +88,22 @@ TEST(config_selects_edits_and_leaves) {
     CHECK(r.kind == NavResult::Run && r.action == CfgAction::LampTest && !n.editing);
     tap(n, Button::B);
     CHECK(n.screen == ScreenId::CfgSpeed && n.row == 0);
+}
+TEST(forget_track_asks_twice) {
+    Nav n;
+    n.screen = ScreenId::CfgTrack;
+    CHECK(cfg_rows(n.screen) == 6 && cfg_row(n.screen, 3).action == CfgAction::SetLine);
+    tap(n, Button::C);
+    CHECK(cfg_row(n.screen, n.row).action == CfgAction::ForgetTrack);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.sure);
+    CHECK(tap(n, Button::E).action == CfgAction::ForgetTrack && !n.sure);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.sure);
+    tap(n, Button::C); tap(n, Button::D);                      // moving away and back means no
+    CHECK(!n.sure && tap(n, Button::E).kind == NavResult::None && n.sure);
+    hit(n, Button::E, A::Press); hit(n, Button::E, A::Long); hit(n, Button::E, A::Release);
+    CHECK(!n.sure);
+    tap(n, Button::C);
+    CHECK(tap(n, Button::E).action == CfgAction::ClearLaps);   // this one asks once
 }
 TEST(every_setting_is_in_config_once) {
     int seen[int(SetId::Count)]{};

@@ -17,7 +17,9 @@ struct RowInput {                                         // one snapshot of the
     GpsState gps;
     PowerState power;
 };
-int csv_row(char* out, const RowInput& r);                // out holds CSV_ROW_MAX; returns the length
+struct RowLap { bool timing; uint16_t lap; int64_t start_us; };         // the lap that the row is in
+int csv_row(char* out, const RowInput& r, const RowLap& lap = {});      // out holds CSV_ROW_MAX; returns the length
+int csv_lap(char* out, uint16_t lap, int32_t ms);         // the line of a finished lap, the same
 
 // Plans evenly spaced rows. Times are multiples of the period since boot, so they are exact milliseconds.
 class RowClock {

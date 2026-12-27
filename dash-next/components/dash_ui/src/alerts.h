@@ -3,7 +3,7 @@
 #include <cstdint>
 
 namespace dash {
-enum class Alert : uint8_t { BatteryHigh, LampsLost, BatteryLow, ImuLost, FrontWheel, RearWheel, CardStopped, Count };
+enum class Alert : uint8_t { BatteryHigh, LampsLost, BatteryLow, ImuLost, FrontWheel, RearWheel, CardStopped, ServiceDue, Count };
 
 class Alerts {
 public:

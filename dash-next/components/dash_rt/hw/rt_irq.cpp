@@ -8,6 +8,7 @@
 #include "dash/health.h"
 #include "dash/latency.h"
 #include "dash/pins.h"
+#include "dash/ride.h"
 #include "dash/time.h"
 #include "dash/topics.h"
 #include "lamps.h"
@@ -67,9 +68,12 @@ static IRAM_ATTR void show(int64_t now, int64_t edge_us) {
     uint8_t out[LAMP_OUTPUTS]{};
     if (!g_supply_failing.load(std::memory_order_relaxed)) {
         const bool usb = g_usb_power.load(std::memory_order_relaxed);
-        for (int i = 0; i < 8; i++) out[i] = lamp_output(s.pwm[i], s_set.lamp_pct, usb);
+        const int32_t night = g_dim_pct.load(std::memory_order_relaxed);
+        const int32_t lamp_pct = night < s_set.lamp_pct ? night : s_set.lamp_pct;
+        const int32_t light_pct = night < s_set.backlight_pct ? night : s_set.backlight_pct;
+        for (int i = 0; i < 8; i++) out[i] = lamp_output(s.pwm[i], lamp_pct, usb);
         if (s_backlight.load(std::memory_order_relaxed))
-            out[8] = out[9] = out[10] = uint8_t(Lamps::FULL * s_set.backlight_pct / 100);
+            out[8] = out[9] = out[10] = uint8_t(Lamps::FULL * light_pct / 100);
     }
     lamp_bus_set(out, edge_us);                // first, all the rest can wait
     bool changed = s.lit != s_shown.lit || s.flashing != s_shown.flashing;

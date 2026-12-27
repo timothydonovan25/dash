@@ -14,6 +14,13 @@ TEST(command_words) {
     CHECK(w.n == 3 && !strcmp(w.v[1], "9000") && !strcmp(w.v[2], "x"));
     CHECK(words("").n == 0 && words("a b c d e f g h i j").n == Words::MAX);
 }
+TEST(command_sim_lap) {
+    int32_t mph;
+    TestSignal s;
+    CHECK(parse_sim_lap(words("sim lap 90"), mph) && mph == 90 && parse_sim_lap(words("sim lap 0"), mph) && mph == 0);
+    CHECK(!parse_sim_lap(words("sim lap"), mph) && !parse_sim_lap(words("sim lap -1"), mph) && !parse_sim_lap(words("sim lap 201"), mph));
+    CHECK(!parse_sim_lap(words("sim 90 30"), mph) && !parse_sim(words("sim lap 90"), s));
+}
 TEST(command_sim) {
     TestSignal s;
     CHECK(parse_sim(words("sim 9000 second 30 31"), s) && s.rpm == 9000 && s.second_edge && s.front_mph == 30 && s.rear_mph == 31);

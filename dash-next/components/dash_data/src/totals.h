@@ -2,18 +2,11 @@
 // Odometer (0.1 m) and engine seconds share one u64, so one NVS entry saves both atomically.
 #pragma once
 #include <cstdint>
+#include "dash/kv.h"
 #include "dash/settings.h"
 #include "dash/types.h"
 
 namespace dash {
-enum class KvResult : uint8_t { Ok, NotFound, Error };
-struct KvStore {
-    virtual KvResult get(const char* key, uint64_t& v) = 0;
-    virtual bool set(const char* key, uint64_t v) = 0;   // true = it is in flash
-protected:
-    ~KvStore() = default;
-};
-
 inline constexpr int64_t STILL_US = 2'000'000;            // no wheel movement for this long = stopped
 inline constexpr uint32_t ENGINE_SAVE_S = 60;             // idling at a stop: save the engine time this often
 

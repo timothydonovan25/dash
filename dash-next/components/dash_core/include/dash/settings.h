@@ -1,4 +1,4 @@
-// Every phase 1 setting, once. All are int32 so that storage, CONFIG and defaults need no cases.
+// Every setting, once. All are int32 so that storage, CONFIG and defaults need no cases.
 // Flow: CONFIG calls settings_set(). The new copy is published at once; everybody reads
 // g_settings when they use it. The storage task sees the new sequence number and writes NVS
 // (namespace dn_cfg, key = field name) at once if stationary, else at the next stop.
@@ -7,7 +7,7 @@
 #include "dash/topic.h"
 
 namespace dash {
-enum class SetGroup : uint8_t { Engine, Lamps, Speed, Gears, Attitude, Log, System };
+enum class SetGroup : uint8_t { Engine, Lamps, Speed, Gears, Attitude, Log, System, Track, Fuel, Extras };
 
 // X(field = NVS key <= 15 chars, group, label, unit, default, min, max, step)
 #define DASH_SETTINGS(X) \
@@ -37,7 +37,21 @@ enum class SetGroup : uint8_t { Engine, Lamps, Speed, Gears, Attitude, Log, Syst
     X(utc_offset_min, System, "Clock offset", "min", 0, -720, 840, 15) \
     X(diode_mv, System, "Input diode", "mV", 350, 0, 1000, 10) \
     X(batt_low_mv, System, "Battery low", "mV", 11800, 9000, 13000, 100) \
-    X(batt_high_mv, System, "Battery high", "mV", 15200, 14000, 17000, 100)
+    X(batt_high_mv, System, "Battery high", "mV", 15200, 14000, 17000, 100) \
+    X(line_half_ft, Track, "Finish line half", "ft", 50, 10, 200, 5) \
+    X(lap_arm_mph, Track, "Arming speed", "mph", 10, 0, 60, 1) \
+    X(lap_min_s, Track, "Minimum lap", "s", 10, 2, 600, 1) \
+    X(gear_auto, Gears, "Automatic", "", 1, 0, 1, 1) \
+    X(tank_cgal, Fuel, "Tank", "gal/100", 160, 20, 1000, 5) \
+    X(burn_idle_cgph, Fuel, "Burn at idle", "gal/h/100", 18, 1, 200, 1) \
+    X(burn_full_cgph, Fuel, "Burn at full", "gal/h/100", 140, 10, 1000, 5) \
+    X(service_h, Fuel, "Service every", "h", 0, 0, 500, 5) \
+    X(slip_bar, Extras, "Slip bar", "", 1, 0, 1, 1) \
+    X(popups, Extras, "Popups", "", 1, 0, 1, 1) \
+    X(night_dim, Extras, "Night dimming", "", 0, 0, 1, 1) \
+    X(night_pct, Extras, "Night brightness", "%", 30, 5, 100, 5) \
+    X(start_sweep, Extras, "Start sweep", "", 0, 0, 1, 1) \
+    X(splash, Extras, "Splash", "", 0, 0, 1, 1)
 
 struct Settings {
 #define X(f, g, l, u, d, lo, hi, st) int32_t f = d;

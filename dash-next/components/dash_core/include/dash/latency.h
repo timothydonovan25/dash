@@ -52,7 +52,8 @@ private:
     X(GpsUse, "gps end>published", 2000)    /* last byte -> GpsState published */ \
     X(LogRow, "log row lateness", 0)        /* planned row time -> snapshot taken */ \
     X(KeyOffSave, "key-off>saved", 0)       /* threshold crossed -> totals safe */ \
-    X(BootFrame, "boot>first frame", 500000) /* app start -> backlight on; one sample */
+    X(BootFrame, "boot>first frame", 500000) /* app start -> backlight on; one sample */ \
+    X(RideStep, "ride step", 5000)          /* one pass of the ride task, waits included */
 
 enum class Probe : uint8_t {
 #define X(id, name, target) id,

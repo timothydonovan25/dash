@@ -45,7 +45,7 @@ Item* Scene::next(Item::Kind k, uint8_t tag, Color c) {
     if (n_ == MAX) return nullptr;                  // asserts are off on the board: draw without it
     Item* i = &item_[n_++];
     i->kind = k, i->tag = tag, i->color = c;
-    i->x = i->y = 0, i->ref = nullptr, i->count = 0, i->s[0] = 0;
+    i->x = i->y = i->x1 = i->y1 = 0, i->ref = nullptr, i->count = i->version = 0, i->s[0] = 0;
     return i;
 }
 void Scene::fill(const Rect& r, Color c, uint8_t tag) {
@@ -73,6 +73,22 @@ void Scene::sweep(const Sweep& g, int x, int y, int h, Color c) {
     if (!i) return;
     i->r = box(x, y, Sweep::N, h), i->ref = &g, i->count = g.count;
 }
+// Everything a line with this half width can touch.
+static Rect around(int x0, int y0, int x1, int y1, int half) {
+    return {int16_t(std::min(x0, x1) - half), int16_t(std::min(y0, y1) - half), int16_t(std::max(x0, x1) + half + 1),
+            int16_t(std::max(y0, y1) + half + 1)};
+}
+void Scene::line(int x0, int y0, int x1, int y1, int half, Color c) {
+    Item* i = next(Item::Kind::Line, TAG_NONE, c);
+    if (!i) return;
+    i->r = around(x0, y0, x1, y1, half), i->count = uint32_t(half);
+    i->x = int16_t(x0), i->y = int16_t(y0), i->x1 = int16_t(x1), i->y1 = int16_t(y1);
+}
+void Scene::map(const MapView& m, Color c) {
+    Item* i = next(Item::Kind::Map, TAG_NONE, c);
+    if (!i) return;
+    i->r = MapView::AREA, i->ref = &m, i->count = m.count(), i->version = m.version();
+}
 
 void Scene::render(Canvas& c) const {
     c.fill(c.rect(), BLACK);
@@ -93,13 +109,23 @@ void Scene::render(Canvas& c) const {
             }
             break;
         }
+        case Item::Kind::Line: c.line(SCREEN, i.x, i.y, i.x1, i.y1, int(i.count), i.color); break;
+        case Item::Kind::Map: {
+            const TracePoint* p = static_cast<const MapView*>(i.ref)->px();
+            for (uint32_t k = 1; k < i.count; k++) {
+                const TracePoint a = p[k - 1], b = p[k];
+                if (std::max(a.x, b.x) + MapView::HALF < r.x0 || std::min(a.x, b.x) - MapView::HALF >= r.x1) continue;
+                c.line(i.r, a.x, a.y, b.x, b.y, MapView::HALF, i.color);
+            }
+            break;
+        }
         }
     }
 }
 
 static bool same(const Item& a, const Item& b) {
     return a.kind == b.kind && a.color == b.color && a.r == b.r && a.x == b.x && a.y == b.y && a.ref == b.ref &&
-           a.count == b.count && strcmp(a.s, b.s) == 0;
+           a.x1 == b.x1 && a.y1 == b.y1 && a.count == b.count && a.version == b.version && strcmp(a.s, b.s) == 0;
 }
 static void span(Damage& out, const Rect& r, int a, int b, uint8_t tag) {   // columns between a and b
     out.add({int16_t(std::min(a, b)), r.y0, int16_t(std::max(a, b)), r.y1}, tag);
@@ -130,6 +156,12 @@ static void diff_item(const Item& a, const Item& b, Damage& out) {
             const int from = int(a.count % Sweep::N), len = int(b.count - a.count) + Sweep::GAP;
             out.add(intersect(box(b.r.x0 + from, b.r.y0, len, b.r.h()), b.r));
             if (from + len > Sweep::N) out.add(box(b.r.x0, b.r.y0, from + len - Sweep::N, b.r.h()));
+            return;
+        }
+        if (a.kind == Item::Kind::Map && a.version == b.version && b.count - a.count < 64) {   // the line grew
+            const TracePoint* p = static_cast<const MapView*>(b.ref)->px();
+            for (uint32_t k = std::max<uint32_t>(a.count, 1); k < b.count; k++)
+                out.add(intersect(around(p[k - 1].x, p[k - 1].y, p[k].x, p[k].y, MapView::HALF), b.r));
             return;
         }
     }

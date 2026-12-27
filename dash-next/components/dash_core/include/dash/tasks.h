@@ -11,6 +11,7 @@ inline constexpr Spec UI{"ui", 1, 10, 12288};        // drawing; whatever core 1
 inline constexpr Spec POWER{"power", 0, 24, 4096};   // sleeps until key-off; must beat the radio
 inline constexpr Spec GPS{"gps", 0, 12, 4096};
 inline constexpr Spec LOG{"log", 0, 11, 4096};       // takes row snapshots, never touches the card
+inline constexpr Spec RIDE{"ride", 0, 10, 8192};     // laps and riding features, 100 Hz (DESIGN2.md)
 inline constexpr Spec STORE{"store", 0, 5, 8192};    // card, NVS, totals, housekeeping
 inline constexpr Spec CONSOLE{"console", 0, 2, 6144};
 }  // namespace dash::task
