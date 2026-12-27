@@ -51,4 +51,14 @@ inline constexpr int64_t SLIP_HOLD_US = 700'000;
 
 // Waypoints
 inline constexpr int64_t START_KEEP_S = 6 * 3600;     // a younger START of the same day stays
+
+// Fuel estimate: burn = idle + (full - idle) x load. The load model is in OPEN.md
+inline constexpr float FUEL_MASS_KG = 200;            // (guess) bike and rider
+inline constexpr float FUEL_ROLL_N = 40;              // (guess) rolling resistance
+inline constexpr float FUEL_DRAG = 0.4f;              // (guess) half air density x drag area, N per (m/s)^2
+inline constexpr float FUEL_FULL_W = 25'000;          // (guess) wheel power at the full-load rate
+inline constexpr float FUEL_IDLE_RPM = 1800, FUEL_TOP_RPM = 9000;   // (guess)
+inline constexpr float FUEL_RPM_SHARE = 0.2f;         // (guess) share of the load that only turns the engine
+inline constexpr float FUEL_PUSH_S = 0.5f;            // average of the push, or bumps would look like power
+inline constexpr float FUEL_RANGE_MIN_MI = 1;         // no range before this distance
 }  // namespace dash::tune
