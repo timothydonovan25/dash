@@ -57,6 +57,7 @@ private:
     double dist_mm_ = 0;
     bool show_front_ = true;
     int64_t agree_since_ = 0;
+    int64_t lifted_ = 0;                          // last time the front was up, until it turns with the road again
     SpeedState s_{};
 };
 }  // namespace dash

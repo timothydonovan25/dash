@@ -54,6 +54,8 @@ TEST(slip_is_zero_when_it_means_nothing) {
     CHECK(!r.s.state().lock_pct);
     r.tilt = 0;
     r.run(0.1);
+    CHECK(!r.s.state().lock_pct);                         // the front wheel spins up after the landing
+    r.run(0.6);
     CHECK(r.s.state().lock_pct == 50);
     r.to_mph(3, -9);
     r.run(1);

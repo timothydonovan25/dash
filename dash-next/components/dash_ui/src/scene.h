@@ -11,7 +11,7 @@ enum Tag : uint8_t { TAG_NONE = 0, TAG_RPM = 1, TAG_SPEED = 2, TAG_BUTTON = 4 };
 
 struct Dirty { Rect r; uint8_t tags; };
 
-// Rectangles still to be sent, oldest first. Close ones are merged when that costs less wire time.
+// Rectangles still to be sent: rpm first, then speed, then the oldest. Close ones are merged when that costs less wire time.
 class Damage {
 public:
     void add(const Rect& r, uint8_t tags = TAG_NONE);

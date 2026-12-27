@@ -188,6 +188,18 @@ Each check came right after 20 kB of random pixels.
 - An earlier trial (steady 9000 rpm, commit 54f7de4) gave `sd holds spi` max 588. The CSV header and rows were read back from the card.
 - Present firmware afterwards: record ok, running, no crash.
 
+### 9. Soak with phase 2 running (about 5 minutes, ended before 08:17, USB power)
+Written by the coordinator from the last agent's console output; the usage limit ended that agent before it wrote this section.
+
+| In us | p50 / p99 / max | Target |
+|---|---|---|
+| tach edge > latch, 33794 samples | 111 / 111 / 199 | max 1000, met |
+| rpm > pixel, 2543 samples | 175 / 4607 / **8250** | max 5000, **over** (phase 1 soak: 11589) |
+| ride step, 26999 samples | 25 / 79 / 474 | max 5000, met |
+
+- 13941 rows, 0 dropped, 0 tuning drops, 0 card errors, no crash. Present firmware afterwards: record ok, running, GPS ok.
+- The integrator's review was cut off: there is no list of met, partly met and missing phase 2 requirements.
+
 ## To do
 1. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
 2. Key-off, crank dip, pod, real sensors and a card swap: see `REVIEW.md`, "Not checked".

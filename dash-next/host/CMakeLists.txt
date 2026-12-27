@@ -36,6 +36,12 @@ foreach(p core rt ui data lap ride)
   add_part(${p})
 endforeach()
 
+# Complete rides through every logic part at once, from raw sensor values to the features.
+file(GLOB full CONFIGURE_DEPENDS tests/full/*.cpp)
+add_executable(test_full test_main.cpp ${full})
+target_link_libraries(test_full rt lap ride)
+add_test(NAME full COMMAND test_full)
+
 # Package B owns host/shots.cpp: the real drawing code writes PNG files.
 if(EXISTS ${CMAKE_SOURCE_DIR}/shots.cpp)
   add_executable(shots shots.cpp)

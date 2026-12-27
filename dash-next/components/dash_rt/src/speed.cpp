@@ -9,6 +9,7 @@ static constexpr float BRAKE_MAX = 15.0f;           // m/s^2: no bike stops fast
 static constexpr float Q = 0.5f;                    // (m/s)^2 per s: error of the acceleration
 static constexpr float Q_BLIND = 20.0f;             // the same without an IMU
 static constexpr float DEAD_AFTER_S = 3.0f;         // a skid is shorter
+static constexpr int64_t LANDED_MAX_US = 2'000'000; // after a wheelie the front wheel agrees again within this time
 static constexpr float GPS_PROOF = 3.0f;            // m/s: a poor fix wanders slower than this while the bike stands
 
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -44,7 +45,7 @@ bool Speed::suspect(bool rear, int64_t now) const {
     if (!w_[0].alive || !w_[1].alive) return false;
     const float f = w_[0].speed(now), r = w_[1].speed(now);
     if (f == 0 || r == 0 || std::fabs(f - r) < 0.4f + 0.05f * std::fmax(f, r)) return false;
-    const bool wheelie = m_.valid && m_.pitch_deg > 12;         // the front turns freely
+    const bool wheelie = lifted_ != 0;                          // the front turns freely
     const bool braking = m_.valid && m_.accel_mps2 < -1.5f;     // the slower wheel is locking
     const bool front = wheelie || (braking && f < r);
     return front != rear;                                       // otherwise the rear: wheelspin or engine braking
@@ -149,6 +150,10 @@ const SpeedState& Speed::step(int64_t now, const Motion& m) {
     s_.fused_sigma_mph = std::sqrt(p_) * MPH;
     s_.fused_valid = w_[0].alive || w_[1].alive || gps_ok;
     s_.distance_mm = uint64_t(dist_mm_);
+
+    // A front wheel that lands is slower than the road until it has spun up
+    if (wheelie) lifted_ = now;
+    else if (lifted_ && (now - lifted_ > LANDED_MAX_US || (f > 0 && std::fabs(f - r) < 0.4f + 0.05f * std::fmax(f, r)))) lifted_ = 0;
 
     const float off = std::fabs(f - v_);
     if (off > 0.7f + 0.08f * v_) { show_front_ = false; agree_since_ = 0; }

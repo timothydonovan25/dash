@@ -11,5 +11,6 @@ public:
 private:
     SlipState s_{};
     int64_t spin_us_ = 0, lock_us_ = 0;   // time of the peaks
+    int64_t front_up_us_ = 0, rear_up_us_ = 0;   // last time that wheel was up or at rest, 0 = it turns with the road
 };
 }  // namespace dash

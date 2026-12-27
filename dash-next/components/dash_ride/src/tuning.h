@@ -46,7 +46,10 @@ inline constexpr float AUTO_TOTAL = 0.05f;            // most distance from the 
 // Slip bar
 inline constexpr float SLIP_MIN_MPH = 8;              // (guess) below this one magnet more or less looks like slip
 inline constexpr float SLIP_MIN_PCT = 8;              // (guess) less is tyre growth, bends and noise
+inline constexpr float SLIP_LAG_PITCHES = 2.0f;       // (guess) a wheel's speed is this many magnet distances old at most,
+inline constexpr float SLIP_LAG_S = 0.06f;            // or this long: the average in dash_rt/speed
 inline constexpr float SLIP_LIFT_DEG = 8;             // (guess) this far off the road one wheel may turn freely
+inline constexpr int64_t SLIP_LANDED_US = 500'000;    // (guess) a wheel that still slips so long after landing does slip
 inline constexpr int64_t SLIP_HOLD_US = 700'000;
 
 // Waypoints

@@ -283,7 +283,10 @@ static void popup_strip(Scene& s, const Popup& p) {
     case PopupKind::LineSet: snprintf(t, sizeof t, "Finish line set"); break;
     case PopupKind::LineRefused: snprintf(t, sizeof t, "No line: needs GPS and a ride"), c = rgb(140, 80, 0); break;
     case PopupKind::TrackFound: snprintf(t, sizeof t, "Track %d found", p.arg + 1); break;
-    case PopupKind::TrackForgotten: snprintf(t, sizeof t, "Track %d forgotten", p.arg + 1); break;
+    case PopupKind::TrackForgotten:                          // 255: it never was on the card
+        if (p.arg == 255) snprintf(t, sizeof t, "Finish line forgotten");
+        else snprintf(t, sizeof t, "Track %d forgotten", p.arg + 1);
+        break;
     case PopupKind::LapsCleared: snprintf(t, sizeof t, "Laps cleared"); break;
     case PopupKind::PerfBest:
         snprintf(t, sizeof t, "BEST %s  %s", perf_name(PerfId(p.arg)), perf_text(PerfId(p.arg), p.value).s), c = rgb(0, 110, 40);
