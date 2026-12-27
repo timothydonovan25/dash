@@ -50,6 +50,7 @@ public:
         if (dirty_ && readable && ride_store().set(key_, value)) dirty_ = false;
         return !dirty_ && readable;
     }
+    bool saved() const { return !dirty_; }
     bool save_at_stop(uint32_t stop) {
         if (!dirty_) return readable;
         if (!stop || stop == tried_) return false;

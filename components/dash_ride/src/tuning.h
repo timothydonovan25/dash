@@ -42,4 +42,13 @@ inline constexpr int AUTO_STRETCHES = 8;
 inline constexpr float AUTO_AGREE = 0.01f;            // (guess) all of them this close to their mean
 inline constexpr float AUTO_CYCLE = 0.01f;            // most change in one power cycle
 inline constexpr float AUTO_TOTAL = 0.05f;            // most distance from the calibrated value
+
+// Slip bar
+inline constexpr float SLIP_MIN_MPH = 8;              // (guess) below this one magnet more or less looks like slip
+inline constexpr float SLIP_MIN_PCT = 8;              // (guess) less is tyre growth, bends and noise
+inline constexpr float SLIP_LIFT_DEG = 8;             // (guess) this far off the road one wheel may turn freely
+inline constexpr int64_t SLIP_HOLD_US = 700'000;
+
+// Waypoints
+inline constexpr int64_t START_KEEP_S = 6 * 3600;     // a younger START of the same day stays
 }  // namespace dash::tune
