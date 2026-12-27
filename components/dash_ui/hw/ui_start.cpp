@@ -21,8 +21,6 @@ static Ui s_ui;                                         // ~22 kB: two scenes an
 
 // Values without a wake-up (lean, clock, health) are looked at this often. A look costs one layout.
 static constexpr int IDLE_MS = 10;
-// The writer starts this many panel rows ahead of the reader: 1.4 ms to render and queue the first strip.
-static constexpr int LEAD_ROWS = 40;
 
 static void draw(const Dirty& d) {
     const bool full = d.r == SCREEN;

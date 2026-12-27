@@ -1,5 +1,5 @@
 # src/ is plain C++ (host and target), hw/ needs ESP-IDF. After adding a file: idf.py reconfigure.
 file(GLOB srcs src/*.cpp hw/*.cpp)
 idf_component_register(SRCS ${srcs} PRIV_INCLUDE_DIRS src
-    PRIV_REQUIRES dash_core esp_lcd esp_driver_gpio esp_driver_gptimer esp_timer esp_system)
+    PRIV_REQUIRES dash_core dash_rt dash_data esp_lcd esp_driver_gpio esp_driver_gptimer esp_timer esp_system)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra)

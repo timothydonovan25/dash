@@ -19,5 +19,11 @@
 ## A. Real-time
 
 ## B. Display
+1. **TE edge**: the rising edge is assumed to start the blanking, 24 lines before row 0 is read. Wrong values show as a moving split in a full redraw; the constants are in `scan.h`.
+2. **Lamp colours** are not in the brief. The screen copy uses green for lamps 1-3, yellow for 4-6, red for 7-8.
+3. **Alert delays** are chosen: onset 0.5 s (lamps), 1 s (IMU, wheels), 2 s (battery high, card), 5 s (battery low); clear 2 s, with 0.2 V of hysteresis.
+4. **E dismisses an alert first**; the next E reaches the screen. Trip B has no button in the brief, so its reset is in CONFIG SYSTEM. Long E on IMU resets the peaks.
+5. **A long B first acts as a short B.** The list then opens on the screen the rider came from.
+6. Rpm is shown in steps of 50, so that the last digits do not churn.
 
 ## C. Data

@@ -55,7 +55,7 @@ static int tears(const Rect& r, double phase_us, double strip_gap_us) {
     ScanClock c;
     c.te(1);
     const double t0 = 1 + phase_us;
-    StripPlan p(r, c.row(int64_t(t0)) + 40);
+    StripPlan p(r, c.row(int64_t(t0)) + LEAD_ROWS);
     std::vector<double> written(SCREEN_W, -1);        // by panel row
     double t = t0 + 500;                              // first strip rendered
     Rect s, w;

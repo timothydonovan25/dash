@@ -19,6 +19,9 @@ private:
     int32_t period_ = NOMINAL_US;
 };
 
+// The writer starts this many panel rows ahead of the reader: 1.4 ms to render and queue the first strip.
+inline constexpr int LEAD_ROWS = 40;
+
 // Cuts a rectangle into strips. It starts at panel row `start`, runs to the end, then does the part
 // before `start`. The writer is faster than the reader, so it stays ahead of it all the way: every
 // line changes once and there is no wait for TE.
