@@ -20,5 +20,9 @@ inline constexpr float MATCH_AHEAD_M = 30;                // (guess) looks ahead
 inline constexpr float POINT_STEP_M = 1;                  // doubles when the buffer is full
 inline constexpr uint32_t MIN_POINTS = 6;                 // fewer make no reference lap
 inline constexpr int RELEARN_LAPS = 2;                    // (guess) laps that miss the splits of an unproven track: it was learnt from a wrong lap
+// Track memory
+inline constexpr float RECALL_M = 457;                    // 1500 ft: a good fix this close brings a saved track back
+inline constexpr float SAME_M = 91;                       // 300 ft: a line set this close moves the saved one
+inline constexpr int64_t RETRY_US = 10'000'000;           // (guess) after a failed write; and without a card this long the rider is told
 inline constexpr float LEAN_MIN_MPH = 10;                 // peak lean counts above this
 }  // namespace dash::lap

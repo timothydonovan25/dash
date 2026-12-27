@@ -4,11 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "dash/parts.h"
 #include "dash/time.h"
 #include "dash/topics.h"
 #include "synth/ride.h"
 using namespace dash;
 using namespace synth;
+bool dash::card_job(CardJob&) { return false; }            // no card here
 
 int main(int argc, char** argv) {
     Options o;

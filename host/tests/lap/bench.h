@@ -4,10 +4,16 @@
 #include <vector>
 #include "dash/ride.h"
 #include "dash/topics.h"
+#include "synth/card.h"
 #include "synth/ride.h"
 #include "test.h"
 using namespace dash;
 using namespace synth;
+
+// The storage task's side: the job that waits, and the card that is in (null = none). In test_tracks.cpp
+extern CardJob* g_waiting;
+extern Card* g_card;
+void storage_poll();
 
 struct Seen {
     std::vector<LapEvent> events;
@@ -27,6 +33,7 @@ struct Bench : Driver {
         while (g_popups.pop(p)) {}
         g_lap_decided_us.publish(INT64_MAX);
         in.now_us = 1'000'000;
+        g_waiting = nullptr, g_card = nullptr;
         after = [this] { collect(); };
     }
     void collect() {

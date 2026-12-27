@@ -8,6 +8,7 @@
 #include "dash/topics.h"
 #include "lap_limits.h"
 #include "lap_timer.h"
+#include "tracks.h"
 
 namespace dash {
 namespace {
@@ -25,6 +26,12 @@ struct Peaks {
 struct Lap {
     LapTimer timer;
     LapRun run;
+    Tracks tracks;
+    int slot = -1;                // of the present track on the card that is in, -1 = not there (yet)
+    int loading = -1;             // slot asked for; -1 with a load under way = no longer wanted
+    bool unsaved = false;         // the present track is newer than the card
+    bool told = false;            // "save failed" was shown for it
+    int64_t retry_us = 0;         // after a failed write
     LapState out{};
     LapTable table{};
     Peaks lap_peaks, new_peaks;   // of the running lap up to the last fix, and since then
@@ -46,6 +53,10 @@ struct Lap {
         g_lap_trace.restart(timer.lat(), timer.lon());
         map_next = 0;
     }
+    void drop_line(const RideInput& in);
+    void cards(const RideInput& in);
+    void loaded(const RideInput& in);
+    void changed(int64_t now) { if (!unsaved) unsaved = true, told = false, retry_us = now + RETRY_US; }
     void map_step();
     void peaks(const RideInput& in);
     void finished(const RideInput& in, const Result& r, const LapRun::Verdict& v);
@@ -74,7 +85,82 @@ void Lap::set_line(const RideInput& in) {
     run.new_line();
     clear_session();
     new_map();
+    slot = loading = -1;                                  // the place decides which track this is
+    unsaved = false;
+    changed(in.now_us);
     popup(in.now_us, PopupKind::LineSet);
+}
+// "Forget track": the line goes, and its file if there is one
+void Lap::drop_line(const RideInput& in) {
+    if (!timer.has_line()) return;
+    if (timer.start_us()) stop_event(in.now_us);
+    popup(in.now_us, PopupKind::TrackForgotten, uint8_t(slot));       // 255 = it never was on the card
+    if (slot >= 0) tracks.forget(slot);
+    timer.clear_line();
+    run.new_line();
+    clear_session();
+    new_map();
+    slot = loading = -1;
+    unsaved = false;
+}
+void Lap::loaded(const RideInput& in) {
+    const TrackHead h = tracks.head(loading);
+    slot = loading;
+    loading = -1;
+    timer.set_line(h.lat, h.lon, h.heading_deg, in.gps);
+    clear_session();
+    Course c;
+    const uint32_t points = tracks.take_loaded(c, run.reference());
+    run.known(c, points);
+    new_map();
+    unsaved = false;
+    if (!tracks.newest(slot)) changed(in.now_us);         // so that the card knows which track was used last
+    popup(in.now_us, PopupKind::TrackFound, uint8_t(slot));
+}
+void Lap::cards(const RideInput& in) {
+    const auto failed = [&] {
+        retry_us = in.now_us + RETRY_US;
+        if (!told) popup(in.now_us, PopupKind::SaveFailed);
+        told = true;
+    };
+    switch (tracks.step(in.log.mounted)) {
+    case Tracks::Event::Loaded: if (loading >= 0 && !timer.start_us()) loaded(in); else loading = -1; break;
+    case Tracks::Event::LoadFailed: loading = -1, retry_us = in.now_us + RETRY_US; break;
+    case Tracks::Event::Saved: if (!unsaved) told = false; break;
+    case Tracks::Event::SaveFailed: unsaved = timer.has_line(); if (unsaved) failed(); break;
+    case Tracks::Event::RemoveFailed: popup(in.now_us, PopupKind::SaveFailed); break;
+    case Tracks::Event::Ready: retry_us = 0; break;
+    case Tracks::Event::None: break;
+    }
+    if (!tracks.ready()) {
+        slot = loading = -1;
+        if (unsaved && !told && in.now_us > retry_us) failed();       // no card
+        return;
+    }
+    if (!tracks.idle()) return;
+    if (unsaved && (in.now_us >= retry_us || !told)) {
+        if (slot < 0) slot = tracks.choose(timer.lat(), timer.lon());
+        if (slot < 0) return failed();
+        unsaved = false;
+        return tracks.save(slot, timer.lat(), timer.lon(), timer.heading_deg(), run.course(), run.reference());
+    }
+    // Look for a saved track: at each good fix, as long as no lap runs and the present line is far away or not on this card
+    if (!in.gps_new || timer.start_us() || in.now_us < retry_us || !gps_fresh(in.gps, in.now_us) || in.gps.hdop > LINE_MAX_HDOP) return;
+    int found;
+    if (timer.has_line() && geo_distance_m(geo_local(timer.lat(), timer.lon(), in.gps.lat_deg, in.gps.lon_deg)) <= RECALL_M) {
+        if (slot >= 0) return;
+        found = tracks.near(timer.lat(), timer.lon(), SAME_M);        // the card came back, or another one with the same track
+        if (found >= 0 && tracks.head(found).lat == timer.lat() && tracks.head(found).lon == timer.lon() &&
+            tracks.head(found).record_ms == run.course().record_ms) {
+            slot = found;
+            return;
+        }
+    } else {
+        found = tracks.near(in.gps.lat_deg, in.gps.lon_deg, RECALL_M);
+    }
+    if (found < 0) return;
+    loading = found;
+    tracks.load(found);
 }
 // Every step: the fix that ends the lap comes later, so what came after the last fix waits for it
 void Lap::peaks(const RideInput& in) {
@@ -124,6 +210,7 @@ void Lap::fix(const RideInput& in) {
         publish_us = 0;
     }
     new_peaks = {};
+    if (v.changed) changed(in.now_us);
     if (v.new_reference || (r.kind == Result::Start && !run.course().record_ms)) new_map();
     if (!run.course().record_ms && timer.start_us()) g_lap_trace.add(in.gps.lat_deg, in.gps.lon_deg);
 }
@@ -144,7 +231,7 @@ void Lap::publish(const RideInput& in, bool at_once) {
     publish_us = in.now_us + PUBLISH_US;
     out.t_us = in.now_us;
     out.phase = !timer.has_line() ? LapPhase::NoLine : !gps ? LapPhase::NoGps : timer.start_us() ? LapPhase::Timing : LapPhase::Ready;
-    out.track = -1;
+    out.track = int8_t(slot);
     out.start_us = timer.start_us();
     out.line_lat = timer.lat(), out.line_lon = timer.lon(), out.line_heading_deg = timer.heading_deg();
     out.record_ms = run.course().record_ms;
@@ -163,7 +250,9 @@ Lap s;
 void lap_init() {
     static Point* const paths = static_cast<Point*>(big_alloc(2 * Path::CAP * sizeof(Point)));
     static TracePoint* const map = static_cast<TracePoint*>(big_alloc(Trace::CAP * sizeof(TracePoint)));
+    static void* const file = big_alloc(Tracks::FILE_MAX);
     s = {};
+    s.tracks.init(file);
     s.run.init(paths, paths ? paths + Path::CAP : nullptr);
     g_lap_trace.init(map, MAP_UNIT_M, MAP_STEP_M);
 }
@@ -180,6 +269,8 @@ void lap_step(const RideInput& in) {
         s.stop_event(in.now_us);
     }
     if (in.has(RideCommand::SetLine)) s.set_line(in);
+    if (in.has(RideCommand::ForgetTrack)) s.drop_line(in);
+    s.cards(in);
     s.map_step();
     s.publish(in, in.commands & 0xF);
 }
