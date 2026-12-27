@@ -9,6 +9,7 @@
 #include "command.h"
 #include "dash/health.h"
 #include "dash/latency.h"
+#include "dash/ride.h"
 #include "dash/time.h"
 #include "dash/topics.h"
 #include "internal.h"
@@ -106,6 +107,61 @@ void cmd_stat() {
         (unsigned long)y.free_internal, (unsigned long)y.min_free_internal, (unsigned long)y.free_psram, y.core_load_pct[0], y.core_load_pct[1],
         y.reset_reason);
 }
+// Every phase 2 topic. The popups are not here: taking one would hide it from the display
+void cmd_ride() {
+    const int64_t now = now_us();
+    const auto ago_s = [now](int64_t t) { return t ? double(now - t) / 1e6 : -1.0; };
+    const LapState l = g_lap.get();
+    static const char* const PHASE[] = {"no line", "no gps", "ready", "timing"};
+    out("lap     %s track %d count %u running %.2f s  last %ld best %ld ideal %ld record %ld ms%s\n", PHASE[int(l.phase)], l.track, l.count,
+        l.start_us ? ago_s(l.start_us) : 0.0, (long)l.last_ms, (long)l.best_ms, (long)l.ideal_ms, (long)l.record_ms, l.last_is_best ? "  last is best" : "");
+    if (l.delta_valid) out("delta   %+ld ms\n", (long)l.delta_ms);
+    else out("delta   --\n");
+    out("sectors %s now %u  %ld %ld %ld  best %ld %ld %ld ms\n", l.splits_known ? "known" : "unknown", l.sector, (long)l.sector_ms[0],
+        (long)l.sector_ms[1], (long)l.sector_ms[2], (long)l.best_sector_ms[0], (long)l.best_sector_ms[1], (long)l.best_sector_ms[2]);
+    out("line    %.6f %.6f heading %.1f\n", l.line_lat, l.line_lon, double(l.line_heading_deg));
+    int64_t decided;
+    if (g_lap_decided_us.read(decided) && decided != INT64_MAX) out("decided %.3f s ago\n", ago_s(decided));
+    else out("decided all\n");
+    static LapTable t;
+    g_lap_table.read(t);
+    out("table   %u laps\n", t.count);
+    const auto lap = [](const char* name, const LapRecord& r) {
+        out("%s %u  %ld ms  %.1f mph  %u rpm  lean %.0f / %.0f\n", name, r.number, (long)r.ms, double(r.top_mph), r.top_rpm, double(r.lean_left_deg),
+            double(r.lean_right_deg));
+    };
+    if (t.count) lap(" newest", t.lap[0]);
+    if (t.best.ms) lap(" best  ", t.best);
+    const SessionState s = g_session.get();
+    out("session %.2f mi top %.1f avg %.1f mph riding %lu s jumps %u  alt %s %.0f (%.0f to %.0f) ft\n", double(s.distance_mi), double(s.top_mph),
+        double(s.avg_mph), (unsigned long)s.riding_s, s.jumps, s.alt_known ? "ok" : "--", double(s.alt_ft), double(s.alt_min_ft), double(s.alt_max_ft));
+    const PerfState p = g_perf.get();
+    out("perf    phase %d %.0f ft  last/best", int(p.phase), double(p.distance_ft));
+    for (int i = 0; i < int(PerfId::Count); i++) out(" %ld/%ld", (long)p.last[i], (long)p.best[i]);
+    out("  trap %.1f/%.1f\n", double(p.last_trap_mph), double(p.best_trap_mph));
+    const StuntState u = g_stunt.get();
+    out("stunt   live %d angle %.1f  last %d grade %d %ld pts %ld ms max %.0f deg  score %ld count %u\n", int(u.live.kind), double(u.angle_deg),
+        int(u.last.kind), int(u.last.grade), (long)u.last.points, (long)u.last.ms, double(u.last.max_deg), (long)u.score, u.count);
+    const GearCalState c = g_gear_cal.get();
+    out("gearcal phase %d wait %d gear %u steady %u ms ", int(c.phase), int(c.wait), c.gear, c.steady_ms);
+    for (int i = 0; i < 5; i++) out(" %.1f (%+.1f%%)", double(c.measured[i]), double(c.error_pct[i]));
+    out("\n");
+    const FuelState f = g_fuel.get();
+    out("fuel    %s left %.2f used %.2f gal  %.2f gal/h  range %.0f mi\n", f.valid ? "valid" : "--", double(f.left_gal), double(f.used_gal),
+        double(f.burn_gph), double(f.range_mi));
+    const ServiceState v = g_service.get();
+    out("service %s%s left %.1f h\n", v.enabled ? "on" : "off", v.due ? " DUE" : "", double(v.left_h));
+    const SlipState k = g_slip.get();
+    out("slip    spin %.1f peak %.1f  lock %.1f peak %.1f %s\n", double(k.spin_pct), double(k.spin_peak_pct), double(k.lock_pct),
+        double(k.lock_peak_pct), k.lock_front ? "front" : "rear");
+    const GuideState g = g_guide.get();
+    out("guide   %s", g.valid ? "ok" : "--");
+    for (const Waypoint& w : g.w) {
+        if (w.set) out("  %.0f m %.0f deg", double(w.distance_m), double(w.bearing_deg));
+        else out("  -");
+    }
+    out("\ndim     %ld %%\n", (long)g_dim_pct.load());
+}
 void run(char* line) {
     const Words w = split_words(line);
     if (!w.n) return;
@@ -119,6 +175,7 @@ void run(char* line) {
     else if (is("health")) cmd_health();
     else if (is("stat")) cmd_stat();
     else if (is("top")) cmd_top();
+    else if (is("ride")) cmd_ride();
     else if (is("log")) {
         for (const char* p = store_log_excerpt(); *p; p += strnlen(p, 200)) out("%.200s", p);
     } else if (is("sim") && parse_sim(w, sig)) { rt_test_signal(sig); out("ok\n"); }
@@ -134,7 +191,7 @@ void run(char* line) {
         usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
         abort();
     } else {
-        out("dash-next %s\nhist [reset] | health | stat | top | log | set [<key> <value>] | crash\n"
+        out("dash-next %s\nhist [reset] | health | stat | ride | top | log | set [<key> <value>] | crash\n"
             "sim [sweep <rpm>] <rpm> [second] [front mph] [rear mph] | sim off | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
     }
 }
