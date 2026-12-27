@@ -65,3 +65,13 @@
 5. **The rider's own gear value that equals an old automatic one** is taken for the automatic one. The calibrated value then stays the base.
 6. **Sunrise test times** (London, New York, Sydney) were written from memory. Published times agree within 1 minute for Sydney (Time Out, same day)
    and London (Diamond Geezer, solstice 2026). New York was not confirmed. The formula agrees with all six to 0.25 degrees.
+
+## D. Laps and the ride log
+1. **All limits marked (guess)** are in `dash_lap/src/lap_limits.h`. None has seen a real ride.
+2. **Another track is looked for only while no lap runs.** If you leave a track, tap E, or a lap ends by itself after 2 h.
+3. **The same place with two layouts** is one track. The record belongs to the layout that was learnt first; laps on the other one that miss a split
+   show a time but no best. Set the line again to start over.
+4. **`LapTime` in the CSV** is the running time in seconds with milliseconds, and `Lap` is 0 while no lap is timed. The brief does not say. Compare with a file
+   of the old firmware before you rely on an overlay.
+5. **TrackForgotten with slot 255** means that the line never was on the card.
+6. **A card that changes hands within 0.5 s** would not be noticed. The storage task waits 1 s before it mounts again, so this cannot happen now.

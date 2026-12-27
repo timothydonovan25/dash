@@ -156,3 +156,44 @@ Seen there: a timer run (60 ft in 4.34 s at a constant 10 mph), guided gear 1 to
 2. `hist reset`, `sim 4200 10 10`, wait 10 s, `ride`: session distance rises, 60 ft has a time near 4.3 s, burn above 0.18.
 3. `sim sweep 5500 9500 second 30 30`, wait 20 s, `hist`: `ride step` max < 1000 us.
 4. New start **without** `sim`, with a GPS fix: START is set. Restart: START is still there (first proof of `dn_ride`).
+
+## D. Laps and the ride log
+All eight steps of package D are written, with 35 lap tests and 10 new data tests. `host/replay` checks the timing error.
+
+| Part | Where | Host tests |
+|---|---|---|
+| Line, crossings | `dash_lap/src/lap_timer` | 10 and 1 Hz, noise, lost fixes, wrong way, beside, slow, stop on the line, date line, GPS clock corrected |
+| Reference lap, delta, splits | `src/course` | against the true delta, a track that crosses itself, off the track, a gap, learnt from a wrong lap |
+| Track memory | `src/tracks`, glue in `src/lap` | power cut at every step, bad or newer files, no card, swapped card, 16 used, forget while writing |
+| Rows and lap lines | `dash_data/src/lap_rows` | 1 Hz with a lost fix, GPS lost for good, 50 Hz for an hour, no memory, log off |
+| Card files | `dash_data/src/card_file`, `hw/files` | `.new` rule, cut at every step. `hw/files` itself is not tested |
+| Bench | console `ride`, `sim lap <mph>` | the oval never reaches the card |
+
+**Measured on the host** (`host/replay`, no position noise, constant GPS delay taken out): worst lap error 0.5 ms at 10 Hz and at 1 Hz; 9.3 ms at 1 Hz with the line
+in a bend of 40 m radius. With 3 ft of noise on each fix (one sigma): 74 ms at 22 m/s. So the receiver's noise decides, not the timer.
+
+Choices that differ from `DESIGN2.md` or add to it:
+- **Crossing**: the way is straight between two fixes, but the speed changes evenly. Without that, braking or accelerating at the line costs up to 20 ms at 1 Hz (*computed*).
+- **Standing on the line** is one crossing: the bike must have been 100 ft away before the line counts again (guess).
+- **A line set while riding** lies where the bike is at the press, not at the last fix. Lap 0 starts there at once.
+- **Best and record.** A lap that misses a split has a time but is never the best. Only a lap without a GPS gap becomes the record and the reference.
+- **Wrong first lap.** If two clean laps miss the splits of a track that no second lap has proven, the splits, the record and the best start over.
+- **A new line, another track or "forget"** also drops the session's laps: they belong to another line. Lap numbers go on, so each appears once in a log file.
+- **Map**: a new reference lap is copied in over up to 0.5 s (48 points per pass).
+- **Core addition**: `g_lap_sim_mph` in `ride.h`, for the console only. From the first `sim lap` until restart no track is read or saved.
+- An existing track file is written again once per session if another track was used after it, so that "not used for longest" is right.
+
+**Measured on the board** (USB power, `sim lap 150`, `sim 9000 second 30 30`, 50 Hz log, 35 s; p50 / p99 / max in us):
+`ride step` 27 / 95 / **519** (limit 5000, whole ride task), `tach edge>latch` 111 / 118 / 118, `imu sample>attitude` 25 / 191 / 382, `log row lateness` 239 / 383 / 493,
+`sd holds spi` 255 / 287 / 602 (max over its target, as in phase 1). 1570 rows, 0 dropped, 0 card errors. The end of the CSV had `Lap` 1, a rising `LapTime` and flag bit 3.
+At 150 mph one turn takes 9 s, less than the minimum lap, so each lap was two turns.
+
+**Not run on the board**: writing, reading back, forgetting and replacing a track file (the bench cannot give a real fix that moves), a card pulled out in a write, a lap line in the CSV
+(it lay between the two parts that `log` prints).
+
+**Board run**
+1. `sim lap 100`, `sim 9000 second 30 30`, `hist reset`, wait 60 s, `ride`, `hist`, `log`. Success: `timing`, 3 to 4 laps of 12 to 15 s, `sectors known`, a delta;
+   `ride step` max < 5000 us; the last rows of `log` have a lap number and flag bit 3 (8, or 12 with a GPS fix).
+2. `sim lap 0`, `ride`. Success: `no line`, `decided all`.
+3. Outdoors, by bike or car, after a restart: ride above 10 mph, hold E on RACE, make two laps, stop. `ride` must show `track 0` or higher. Restart: "track found" within
+   some seconds of the first fix, and `record` as before.
