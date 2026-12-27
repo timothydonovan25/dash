@@ -3,7 +3,7 @@
 #include <cmath>
 
 namespace dash {
-int Steady::show(bool known, float v) {
+int ShownNumber::show(bool known, float v) {
     if (!known || !std::isfinite(v)) return shown_ = UNKNOWN;
     if (shown_ == UNKNOWN || std::fabs(v - float(shown_) * step_) > limit_)
         shown_ = int(std::lround(std::clamp(v / step_, -1e6f, 1e6f)));
@@ -36,7 +36,7 @@ void Model::read(int64_t now_us) {
     lean = lean_.show(att_known, att.lean_deg);
     lean_px = lean_bar_.show(att_known, std::clamp(att.lean_deg * 2.5f, -float(LEAN_PX_MAX), float(LEAN_PX_MAX)));
     pitch = pitch_.show(att_known, att.pitch_deg);
-    auto cg = [this](Steady& s, float g) { const int v = s.show(att_known, g); return v == UNKNOWN ? v : v * 5; };
+    auto cg = [this](ShownNumber& s, float g) { const int v = s.show(att_known, g); return v == UNKNOWN ? v : v * 5; };
     fwd_cg = cg(fwd_, att.fwd_g), lat_cg = cg(lat_, att.lat_g), vert_cg = cg(vert_, att.vert_g);
 
     g_lap.read(lap);

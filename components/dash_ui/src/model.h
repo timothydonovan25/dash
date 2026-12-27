@@ -12,9 +12,9 @@ namespace dash {
 inline constexpr int UNKNOWN = INT_MIN;     // drawn as "--"
 
 // A shown number. It changes only when the value is clearly closer to another step.
-class Steady {
+class ShownNumber {
 public:
-    explicit constexpr Steady(float step = 1, float band = 0.2f) : step_(step), limit_(step * (0.5f + band)) {}
+    explicit constexpr ShownNumber(float step = 1, float band = 0.2f) : step_(step), limit_(step * (0.5f + band)) {}
     int show(bool known, float v);          // in units of `step`, or UNKNOWN
 private:
     float step_, limit_;
@@ -60,9 +60,9 @@ struct Model {
 
     static constexpr int BAR_W = 474, LEAN_PX_MAX = 150, HISTORY_H = 190;
 private:
-    Steady mph_, rpm_{50, 0.3f}, bar_{1, 0.3f}, lean_, lean_bar_{1, 0.3f}, pitch_;
-    Steady fwd_{0.05f}, lat_{0.05f}, vert_{0.05f};
-    Steady delta_{100, 0.2f}, course_{5}, stunt_;
+    ShownNumber mph_, rpm_{50, 0.3f}, bar_{1, 0.3f}, lean_, lean_bar_{1, 0.3f}, pitch_;
+    ShownNumber fwd_{0.05f}, lat_{0.05f}, vert_{0.05f};
+    ShownNumber delta_{100, 0.2f}, course_{5}, stunt_;
     int64_t next_history_us_ = 0;
 };
 }  // namespace dash

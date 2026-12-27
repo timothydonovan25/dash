@@ -70,7 +70,7 @@ static void lean(Bench& b, float deg) {
 }
 
 TEST(shown_number_does_not_flicker) {
-    Steady s;
+    ShownNumber s;
     int changes = 0, last = s.show(true, 47.45f);
     for (int i = 0; i < 1000; i++) {
         const int v = s.show(true, 47.5f + (i & 1 ? 0.15f : -0.15f));   // noise around the rounding point
