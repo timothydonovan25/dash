@@ -160,6 +160,23 @@ Soak, 273 s measured: the sweep, both wheels, tuning log, 50 Hz log, GPS with a 
 - Free memory was the same at 12 s and at 285 s: internal 394347, lowest 390131, PSRAM 31667476 bytes. Load 5 % and 10 %.
 - `rpm > pixel` over 5 ms comes with a full redraw (23 ms). In a sweep, gears also change, which redraws the large gear digit.
 
+### 7. Panel clock: 13.33 MHz (divider 6), was 10 MHz
+The bus cannot be read back. What can be measured: command 44h moves the TE pulse to a given line, so its two data bytes can be checked by time.
+Each check came right after 20 kB of random pixels.
+
+| Clock | 10 | 13.33 | 16 | 20 | 26.67 | 40 MHz |
+|---|---|---|---|---|---|---|
+| Checks | 169 | 178 | 183 | 182 | 182 | 188 |
+| Wrong bytes | 0 | 0 | 0 | 0 | 0 | 0 |
+
+(All pulses were within 1.5 lines of the right place, at every clock. A wrong bit moves it by 2 lines or more, but a wrong lowest bit only by 1.)
+
+- Full screen: 31.1 ms > **23.4 ms**.
+- **This proves commands, not stored pixels.** So the step is small: 75 ns per byte, slower than the ~15 MHz limit in the brief. Three times that clock still
+  decoded commands.
+- A person must look, cold and warm: SPEED upright and not mirrored; red lamps red; no speckles or shifted rows on SPEED and DIAG; no diagonal split
+  while `btn B` changes screens (film at 240 fps). If the picture is clean, try divider 5 and 4. If it speckles, go back to 8.
+
 ## To do
 1. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
 2. An independent review of all three packages. None has been done.

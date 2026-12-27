@@ -58,9 +58,9 @@ Choices that differ from `DESIGN.md`:
 
 | Divider | Real clock | Full frame (computed, wire only) | Note |
 |---|---|---|---|
-| 8 | 10 MHz | 30.7 ms | ST7365 now |
+| 8 | 10 MHz | 30.7 ms | ST7365 until 2026-12-27 |
 | 7 | 11.43 MHz | 26.9 ms | |
-| 6 | 13.33 MHz | 23.0 ms | |
+| 6 | 13.33 MHz | 23.0 ms | ST7365 now; 23.4 ms *measured on the board* |
 | 5 | 16 MHz | 19.2 ms | |
 | 4 | 20 MHz | 15.4 ms | |
 | 3 | 26.67 MHz | 11.5 ms | ILI9488; 37.5 ns per byte, its datasheet asks 40 |
@@ -79,7 +79,7 @@ See every screen: `cmake --build build-host --target shots && build-host/shots <
 3. `btn A 700` goes to SPEED. `btn B 700` opens the list.
 4. Film `btn B` at 240 fps. Success: one clean change per refresh, no diagonal split. If a split moves, the scan runs the other way (OPEN B1).
 5. After a power-on `boot>first frame` < 500 ms. After a restart it is 64 ms (*measured on the board*).
-6. Step `ST7365_CLOCK_DIV` 8, 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
+6. Step `ST7365_CLOCK_DIV` 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
 
 ## C. Data
 Steps 1-9 are written and build. The logic is tested on the host and all of it runs on the board, except key-off.

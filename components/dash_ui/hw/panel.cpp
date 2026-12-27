@@ -72,7 +72,7 @@ static const InitCmd ST7365[] = {
 };
 // Pixel clock = 80 MHz / clock_div, exactly; there is nothing in between.
 // 8 = 10 MHz, 7 = 11.43, 6 = 13.33, 5 = 16, 4 = 20, 3 = 26.67. Below 10 MHz a full redraw tears.
-static constexpr int ST7365_CLOCK_DIV = 8;             // bench setting: step it down until the picture speckles
+static constexpr int ST7365_CLOCK_DIV = 6;             // commands arrive right even at 2 (BOARD.md); pixels: step down until the picture speckles
 static constexpr int ILI9488_CLOCK_DIV = 3;
 struct Panel { const char* name; int wr, dc, clock_div, lines, blank; const InitCmd* init; int n; };   // lines, blank: ScanClock
 static const Panel PANEL[] = {
