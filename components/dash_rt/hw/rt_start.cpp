@@ -15,6 +15,8 @@ static void rt_task(void*) {
             next_s = now + 1'000'000;
             BusErrors e{};
             e.lamp_i2c = g_lamp_errors.load(std::memory_order_relaxed);
+            e.pod_i2c = g_pod_errors.load(std::memory_order_relaxed);
+            e.pod_resets = g_pod_resets.load(std::memory_order_relaxed);
             g_bus_errors.publish(e);
         }
     }
@@ -22,9 +24,9 @@ static void rt_task(void*) {
 void rt_start() {
     spi_init();
     xTaskCreatePinnedToCore(rt_task, task::RT.name, task::RT.stack, nullptr, task::RT.priority, nullptr, task::RT.core);
+    pod_start();
 }
 void rt_command(RtCommand c) {
     if (c == RtCommand::LampTest) rt_lamp_test();
 }
-void rt_test_button(Button, uint32_t) {}
 }  // namespace dash
