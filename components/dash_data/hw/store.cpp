@@ -255,6 +255,7 @@ void store_task(void*) {
             system_poll();
         }
         card_step(now);
+        files_poll(s_mounted);
         read_excerpt();
         vTaskDelay(pdMS_TO_TICKS(20));
     }
