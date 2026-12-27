@@ -64,8 +64,6 @@ Changes to the design:
 - Reads release the bus during the card's access time, with a fallback for cards that refuse.
 - `tools/otadata.py` is an extra file. The first start needs the state NEW: the bootloader aborts an entry written as PENDING_VERIFY.
 
-Open: `SystemState.imu_c` is always 0, because no topic carries the IMU temperature. DIAG must not show it as a reading.
-
 **Board run** (last `data:` commit). `set` writes flash only while the wheels stand still, so use `sim` without speeds for the flash test.
 1. `health`, `stat`: SUPPLY ok, `kind 1` (USB), ~4-5 V. TOTALS ok. CARD ok and `mounted 1` within ~2 s. GPS ok, `baud 115200 rate 10 Hz`, `bad` no longer rising.
 2. `hist reset`, `set tune_log 1`, `set log_hz 50`, `sim 9000 second 30 30`, wait 60 s, `hist`, `stat`: `sd holds spi` p99 < 300 us, `gps end>published` max < 2 ms,

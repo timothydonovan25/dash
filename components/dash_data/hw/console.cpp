@@ -102,7 +102,7 @@ void cmd_stat() {
     out("bus    lamp_i2c %lu pod_i2c %lu pod_resets %lu imu_spi %lu imu_missed %lu\n", (unsigned long)b.lamp_i2c, (unsigned long)b.pod_i2c,
         (unsigned long)b.pod_resets, (unsigned long)b.imu_spi, (unsigned long)b.imu_missed);
     const SystemState y = g_system.get();
-    out("system chip %.0f C  internal free %lu min %lu  psram free %lu  load %u%% %u%%  reset reason %u\n", double(y.chip_c),
+    out("system chip %.0f C imu %.0f C  internal free %lu min %lu  psram free %lu  load %u%% %u%%  reset reason %u\n", double(y.chip_c), double(y.imu_c),
         (unsigned long)y.free_internal, (unsigned long)y.min_free_internal, (unsigned long)y.free_psram, y.core_load_pct[0], y.core_load_pct[1],
         y.reset_reason);
 }

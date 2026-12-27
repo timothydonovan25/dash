@@ -49,6 +49,7 @@ void system_poll() {
     s.min_free_internal = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     s.free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     s.reset_reason = s_reason;
+    s.imu_c = g_imu_temp_c.load(std::memory_order_relaxed);
 
     static uint32_t idle_before[2];
     static int64_t before;
