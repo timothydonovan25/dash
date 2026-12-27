@@ -200,6 +200,17 @@ TEST(speed_both_dead_with_gps) {
         CHECK(b.o.shown_source == SpeedSource::None && !b.o.fused_valid);
     }
 }
+TEST(speed_wandering_fix_at_standstill) {          // under trees or just after a cold start
+    Bike b;
+    b.ms(5000);
+    for (int i = 0; i < 100; i++) {
+        b.ms(100);
+        GpsState g{};
+        g.fix = true, g.rx_us = b.now, g.fix_us = b.now - 100'000, g.hdop = 6, g.speed_mph = 5;
+        b.s.gps(g);
+    }
+    CHECK(b.o.front.alive && b.o.rear.alive && b.o.shown_mph == 0 && b.o.distance_mm == 0);
+}
 TEST(speed_gps_lost_changes_nothing) {
     Bike b;
     b.has_gps = true;

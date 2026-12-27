@@ -80,6 +80,27 @@ TEST(tach_extra_spark) {
         CHECK(r.t.state().rejected == 1);
     }
 }
+TEST(tach_extra_spark_just_before_the_real_one) {   // the real one then comes within the refractory time of the extra one
+    for (int rpm : {7000, 9000, 11000})
+        for (int64_t at = Tach::REFRACTORY_US + 50, p = 60'000'000 / rpm; at < p * 3 / 4; at += 100) {
+            Run r;
+            r.sparks(20, p);
+            r.reset();
+            const int64_t s = r.now;
+            r.spark(s + at);
+            r.spark(s + p);
+            r.sparks(5, p);
+            CHECK_NEAR(r.low, rpm, 20);
+            CHECK_NEAR(r.high, rpm, 20);
+        }
+}
+TEST(tach_setting_changed_then_signal_lost) {
+    Run r;
+    r.sparks(20, 10000);
+    r.t.configure(2, 5);
+    r.to(r.now + 1'000'000);
+    CHECK(r.rpm() == 0);
+}
 TEST(tach_sudden_real_jump) {                   // two alike periods are believed
     Run r;
     r.sparks(10, 40000);
