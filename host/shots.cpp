@@ -198,6 +198,9 @@ int main(int argc, char** argv) {
     g_gear_cal.publish({GearCalState::Review, GearCalState::None, 5, 0, {418.2f, 291.4f, 0, 166.1f, 128.7f}, {0.4f, -0.5f, 0, -0.7f, 1.0f}});
     save("48_cal_review");
     g_gear_cal.publish({});
+    g_slip.publish({22, 34, 9, 18, true});
+    save("49_slip_bar");
+    g_slip.publish({});
     t.live = {StuntKind::Wheelie, StuntGrade::None, 15, 1240, 2300, 41, 88}, t.angle_deg = 38;
     save("44_stunt_live", true, &t);
     t.last = t.live, t.last.grade = StuntGrade::Smooth, t.last_us = s_now, t.live = {};

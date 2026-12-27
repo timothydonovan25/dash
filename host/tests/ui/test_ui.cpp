@@ -279,6 +279,33 @@ TEST(calibration_takes_the_screen_and_the_buttons) {
     CHECK(b.exact() && strcmp(b.ui->scene()[0].s, "GEAR CALIBRATION") != 0);
     CHECK(ends({A::Press, A::Release}, Button::A) == 0 && b.ui->nav.screen == ScreenId::Speed);
 }
+TEST(slip_bar_shows_only_while_there_is_a_peak) {
+    Bench b;
+    tach(b, 7000); speed(b, 47); lean(b, 10); b.step(); b.flush();
+    const std::vector<Color> before = b.panel;
+    const int items = b.ui->scene().size();
+    SlipState v{};
+    v.spin_pct = 24, v.spin_peak_pct = 31;
+    g_slip.publish(v);
+    speed(b, 47); lean(b, 10); b.step(); b.flush();
+    printf("  slip bar appears: %6d px, %.2f ms of wire (computed)\n", b.pixels, b.wire_ms());
+    CHECK(b.pixels == 480 * 10 && b.exact() && b.ui->scene().size() == items);
+    v.spin_pct = 0, v.lock_pct = 100, v.lock_peak_pct = 100, v.lock_front = true;
+    g_slip.publish(v);
+    speed(b, 47); lean(b, 10); b.step(); b.flush();
+    CHECK(b.exact() && b.pixels <= 480 * 10);
+    v.spin_pct = 900, v.spin_peak_pct = 900;                 // a wheel spinning at standstill
+    g_slip.publish(v);
+    speed(b, 47); lean(b, 10); b.step(); b.flush();
+    CHECK(b.exact());
+    settings_set(SetId::slip_bar, 0);
+    speed(b, 47); lean(b, 10); b.step(); b.flush();
+    CHECK(b.panel == before);
+    settings_set(SetId::slip_bar, 1);
+    g_slip.publish({});
+    speed(b, 47); lean(b, 10); b.step(); b.flush();
+    CHECK(b.panel == before && b.pixels == 0);
+}
 TEST(e_clears_perf) {
     Bench b;
     b.ui->nav.screen = ScreenId::Perf;

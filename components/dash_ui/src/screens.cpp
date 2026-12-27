@@ -324,6 +324,23 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
     s.text(FONT_SMALL, 474, 298, R, WHITE, "E: OK");
 }
 
+// Over the top of any screen while a wheel slips: left half = wheelspin, right half = lock-up, growing to the middle.
+// Always the same number of items, so that nothing after them moves in the list. Off = all of them empty.
+static constexpr float SLIP_FULL_PCT = 50;                   // (guess) end of each half
+static void slip_bar(Scene& s, const Model& m) {
+    constexpr int HALF = Model::BAR_W / 2, X0 = 3, X1 = X0 + Model::BAR_W, H = 8;
+    const SlipState& v = m.slip;
+    const bool on = m.set.slip_bar && (v.spin_peak_pct > 0 || v.lock_peak_pct > 0);
+    const auto px = [on](float pct) { return on ? int(std::clamp(pct / SLIP_FULL_PCT, 0.f, 1.f) * (HALF - 6)) / 4 * 4 : 0; };   // steps of 4
+    const int spin = px(v.spin_pct), spin_peak = px(v.spin_peak_pct), lock = px(v.lock_pct), lock_peak = px(v.lock_peak_pct);
+    const Color c = v.lock_front ? RED : rgb(255, 120, 0);   // a locked front wheel is the dangerous one
+    s.fill(on ? box(0, 0, SCREEN_W, H + 2) : Rect{}, DARK);
+    s.fill(box(X0, 0, spin, H), YELLOW);
+    s.fill(spin_peak ? box(X0 + spin_peak, 0, 4, H) : Rect{}, YELLOW);
+    s.fill(box(X1 - lock, 0, lock, H), c);
+    s.fill(lock_peak ? box(X1 - lock_peak - 4, 0, 4, H) : Rect{}, c);
+}
+
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
     if (m.calibrating()) {
         gear_cal_screen(s, m);
@@ -350,6 +367,7 @@ void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
         default: config_screen(s, m, n); break;
         }
     }
+    slip_bar(s, m);
     alert_banner(s, m, a);
 }
 }  // namespace dash

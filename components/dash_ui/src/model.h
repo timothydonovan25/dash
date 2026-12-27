@@ -38,6 +38,7 @@ struct Model {
     LapState lap;
     StuntState stunt;
     GearCalState cal;
+    SlipState slip;
     const Popup* popup = nullptr;                 // message for the bottom strip
     bool speed_known, att_known, gps_known, log_seen;
 

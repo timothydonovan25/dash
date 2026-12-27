@@ -46,6 +46,7 @@ void Model::read(int64_t now_us) {
     if (course != UNKNOWN) course = course * 5 % 360;
 
     g_gear_cal.read(cal);
+    g_slip.read(slip);
     g_stunt.read(stunt);
     stunt_deg = stunt_.show(true, stunt.live.kind == StuntKind::None ? 0 : stunt.angle_deg);
 
