@@ -19,4 +19,5 @@ bool storage_get(const char* key, uint64_t& v);   // other values in dn_tot
 bool storage_set(const char* key, uint64_t v);
 
 void store_start();                      // store.cpp
+void power_start();                      // power.cpp
 }  // namespace dash
