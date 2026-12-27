@@ -182,17 +182,23 @@ TEST(course_map) {
     const Track t = oval();
     Options o;
     o.laps = 2;
-    const Ride r = make(t, o);
+    Ride r = make(t, o);
+    for (size_t i = 50; i < r.gps.size(); i += 70) r.gps[i].fix = false, r.gps[i].lat_deg = 0;      // reports without a fix draw nothing
     Bench b;
     auto pts = std::make_unique<TracePoint[]>(Trace::CAP);
     Trace::View v{};
     b.line_at(r);
     uint32_t running = 0;
+    int16_t south = 0;
     b.after = [&] {
         b.collect();
-        if (g_lap.get().count == 0 && g_lap_trace.copy(pts.get(), v)) running = v.count;
+        if (g_lap.get().count == 0 && g_lap_trace.copy(pts.get(), v)) {
+            running = v.count;
+            for (uint32_t i = 0; i < v.count; i++) south = std::min(south, pts[i].y);
+        }
     };
     b.ride(r);
+    CHECK(south > -10);
     CHECK(running > 100);                                 // the first lap draws itself
     CHECK(g_lap_trace.copy(pts.get(), v) && v.count > 200);
     CHECK_NEAR(v.lat0, r.line_lat, 1e-6);

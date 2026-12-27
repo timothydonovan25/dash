@@ -217,7 +217,7 @@ void Lap::fix(const RideInput& in) {
     new_peaks = {};
     if (v.changed) changed(in.now_us);
     if (v.new_reference || (r.kind == Result::Start && !run.course().record_ms)) new_map();
-    if (!run.course().record_ms && timer.start_us()) g_lap_trace.add(in.gps.lat_deg, in.gps.lon_deg);
+    if (!run.course().record_ms && timer.start_us() && timer.before().t_us) g_lap_trace.add(in.gps.lat_deg, in.gps.lon_deg);
 }
 void Lap::map_step() {
     if (!run.course().record_ms) return;
