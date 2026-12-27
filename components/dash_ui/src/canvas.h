@@ -30,6 +30,8 @@ public:
     Canvas(Color* px, const Rect& r) : px_(px), r_(r) {}   // px holds r.area() pixels
     const Rect& rect() const { return r_; }
     void fill(const Rect& r, Color c);
+    // Line of 2 * half + 1 pixels, half >= 1, inside clip. No antialiasing. Ends within +-8000.
+    void line(const Rect& clip, int x0, int y0, int x1, int y1, int half, Color c);
     void text(const Font& f, int x, int y, const char* s, Color c);  // y = top of capitals
 private:
     Color* column(int x) const { return px_ + (r_.x1 - 1 - x) * r_.h(); }

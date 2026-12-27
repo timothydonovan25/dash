@@ -3,6 +3,7 @@
 // widget has to remember what it drew. The list is also the frozen state from which strips are drawn.
 #pragma once
 #include "canvas.h"
+#include "map.h"
 
 namespace dash {
 // What a changed item shows, for the latency probes.
@@ -37,13 +38,15 @@ struct Sweep {
 enum class Align : uint8_t { Left, Center, Right };
 
 struct Item {
-    enum class Kind : uint8_t { Fill, Text, Sweep } kind;
+    enum class Kind : uint8_t { Fill, Text, Sweep, Line, Map } kind;
     uint8_t tag;
     Color color;
     Rect r;                   // everything the item can touch
-    int16_t x, y;             // text: start of the first glyph, top of capitals
-    const void* ref;          // Font or Sweep
-    uint32_t count;           // Sweep::count when recorded
+    int16_t x, y;             // text: start of the first glyph, top of capitals. Line: start
+    int16_t x1, y1;           // Line: end
+    const void* ref;          // Font, Sweep or MapView
+    uint32_t count;           // Sweep::count or MapView::count when recorded. Line: half width
+    uint32_t version;         // MapView::version when recorded
     char s[48];
 };
 
@@ -55,11 +58,13 @@ public:
     void textf(const Font& f, int x, int y, Align a, Color c, const char* fmt, ...)
         __attribute__((format(printf, 7, 8)));
     void sweep(const Sweep& g, int x, int y, int h, Color c);
+    void line(int x0, int y0, int x1, int y1, int half, Color c);
+    void map(const MapView& m, Color c);
     void render(Canvas& c) const;
     static void diff(const Scene& before, const Scene& after, Damage& out);
     int size() const { return n_; }
     const Item& operator[](int i) const { return item_[i]; }
-    static constexpr int MAX = 128;
+    static constexpr int MAX = 144;
 private:
     Item* next(Item::Kind k, uint8_t tag, Color c);
     Item item_[MAX];

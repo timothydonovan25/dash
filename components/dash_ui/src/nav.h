@@ -4,9 +4,9 @@
 #include "dash/types.h"
 
 namespace dash {
-enum class Mode : uint8_t { Ride, Engine, Diag, Config, Count };
+enum class Mode : uint8_t { Ride, Track, Engine, Diag, Config, Count };
 enum class ScreenId : uint8_t {
-    Speed, Minimal, Trip, Engine, Imu, DiagDevices, DiagSensors, DiagSystem, DiagLatency,
+    Speed, Minimal, Trip, Race, Lap, Laps, LapMap, Session, Engine, Imu, DiagDevices, DiagSensors, DiagSystem, DiagLatency,
     CfgEngine, CfgLamps, CfgSpeed, CfgGears, CfgAttitude, CfgLog, CfgSystem, CfgTrack, CfgFuel, CfgExtras, Count
 };
 struct ScreenInfo { Mode mode; const char* name; };
@@ -21,7 +21,7 @@ int cfg_rows(ScreenId s);                   // 0 outside CONFIG
 CfgRow cfg_row(ScreenId s, int row);
 
 struct NavResult {
-    enum Kind : uint8_t { None, Step, Run, LongE } kind = None;
+    enum Kind : uint8_t { None, Step, Run, TapE /* not in CONFIG or the list */, LongE } kind = None;
     int steps = 0;                          // Step: change the selected setting
     CfgAction action = CfgAction::None;     // Run
 };

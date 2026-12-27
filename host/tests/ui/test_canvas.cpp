@@ -16,6 +16,9 @@ static void paint(Canvas& c) {
     c.text(FONT_HUGE, -30, 60, "0123", rgb(255, 255, 255));
     c.text(FONT_MID, 201, 33, "Agj|_ 32" DEG, rgb(255, 200, 0));
     c.text(FONT_SMALL, 440, 311, "clipped", rgb(0, 200, 255));
+    c.line(SCREEN, 20, 300, 140, 200, 1, rgb(255, 255, 0));
+    c.line(SCREEN, 150, 310, 153, 190, 2, rgb(255, 255, 0));
+    c.line(box(200, 200, 60, 60), 4000, 230, -4000, 100, 1, rgb(0, 255, 255));
 }
 static Image draw(int w, int h) {
     Image im(SCREEN_W * SCREEN_H, 0xdead);
@@ -41,6 +44,25 @@ TEST(fill_covers_exactly_its_rectangle) {
     CHECK(im[29 * SCREEN_W + 0] == rgb(10, 10, 10));
     CHECK(im[300 * SCREEN_W + 479] == rgb(0, 255, 0));
     CHECK(im[299 * SCREEN_W + 479] == rgb(10, 10, 10));
+}
+TEST(line_has_no_gap_at_any_angle_and_stays_in_its_clip) {
+    std::vector<Color> px(100 * 100);
+    for (int deg = 0; deg < 360; deg += 5) {
+        std::fill(px.begin(), px.end(), 0);
+        Canvas c(px.data(), box(0, 0, 100, 100));
+        const float a = float(deg) * 0.0174533f;
+        const int x = 50 + int(std::lround(std::cos(a) * 40)), y = 50 + int(std::lround(std::sin(a) * 40));
+        c.line(SCREEN, 50, 50, x, y, 1, 1);
+        const auto at = [&](int cx, int cy) { return px[(99 - cx) * 100 + cy]; };
+        bool whole = true;
+        for (int i = 0; i <= 40; i++) whole &= at(50 + int(std::lround((x - 50) * i / 40.0)), 50 + int(std::lround((y - 50) * i / 40.0))) == 1;
+        CHECK(whole && at(49, 49) == 1 && at(51, 51) == 1);
+        int n = 0;
+        for (Color p : px) n += p;
+        CHECK(n > 110 && n < 260);
+    }
+    const Image im = draw(SCREEN_W, SCREEN_H);
+    CHECK(im[230 * SCREEN_W + 199] != rgb(0, 255, 255));
 }
 TEST(memory_is_in_panel_order) {   // rightmost column first, top to bottom
     Color px[6]{};

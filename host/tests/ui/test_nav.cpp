@@ -9,6 +9,7 @@ static NavResult tap(Nav& n, Button b) { hit(n, b, A::Press); return hit(n, b, A
 
 TEST(a_steps_through_modes) {
     Nav n;
+    tap(n, Button::A); CHECK(n.screen == ScreenId::Race);
     tap(n, Button::A); CHECK(n.screen == ScreenId::Engine);
     tap(n, Button::A); CHECK(n.screen == ScreenId::DiagDevices);
     tap(n, Button::A); CHECK(n.screen == ScreenId::CfgEngine);
@@ -37,10 +38,10 @@ TEST(long_b_lists_every_screen_and_e_jumps) {
     hit(n, Button::B, A::Press); hit(n, Button::B, A::Long); hit(n, Button::B, A::Release);
     CHECK(n.menu && n.row == int(ScreenId::Trip));             // where the rider was before the press
     hit(n, Button::D, A::Press); hit(n, Button::D, A::Repeat); hit(n, Button::D, A::Release);
-    CHECK(n.row == int(ScreenId::Imu));
+    CHECK(n.row == int(ScreenId::Trip) + 2);
     hit(n, Button::E, A::Press); CHECK(n.menu);                // E acts on release
     hit(n, Button::E, A::Release);
-    CHECK(!n.menu && n.screen == ScreenId::Imu);
+    CHECK(!n.menu && int(n.screen) == int(ScreenId::Trip) + 2);
 }
 TEST(list_can_be_left) {
     for (Button b : {Button::A, Button::B}) {
@@ -57,6 +58,13 @@ TEST(long_e_belongs_to_the_screen_and_its_release_does_nothing) {
     CHECK(hit(n, Button::E, A::Long).kind == NavResult::LongE);
     CHECK(hit(n, Button::E, A::Release).kind == NavResult::None && !n.editing);
     CHECK(hit(n, Button::E, A::Release).kind == NavResult::None && !n.editing);   // release without press
+}
+TEST(short_e_reaches_the_screen_but_not_from_the_list) {
+    Nav n;
+    n.screen = ScreenId::Race;
+    CHECK(tap(n, Button::E).kind == NavResult::TapE);
+    n.menu = true, n.row = int(ScreenId::Lap);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.screen == ScreenId::Lap);
 }
 TEST(config_selects_edits_and_leaves) {
     Nav n;

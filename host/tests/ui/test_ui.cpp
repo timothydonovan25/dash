@@ -132,6 +132,88 @@ TEST(wire_time_of_updates_on_speed) {
     lean(b, 12); speed(b, 49); b.step(); b.flush();
     CHECK(b.pixels == 0);                                    // nothing changed: nothing sent
 }
+TEST(wire_time_of_updates_on_race) {
+    Bench b;
+    b.ui->nav.screen = ScreenId::Race;
+    LapState l{};
+    l.phase = LapPhase::Timing, l.start_us = b.t - 83'000'000, l.delta_valid = true, l.delta_ms = -300;
+    g_lap.publish(l);
+    g_gear.publish({3, false});
+    tach(b, 7000); b.step(); b.flush();
+    tach(b, 7130); b.step(); b.flush();
+    printf("  RACE rpm only: %6d px, %d windows, %.2f ms of wire (computed)\n", b.pixels, b.rects, b.wire_ms());
+    CHECK(b.pixels > 0 && b.pixels <= 20 * 44);              // only the columns between the two values
+    l.delta_ms = -400;
+    g_lap.publish(l);
+    tach(b, 7300); b.step(80); b.flush();
+    printf("  RACE tenth:    %6d px, %d windows, %.2f ms\n", b.pixels, b.rects, b.wire_ms());
+    CHECK(b.wire_ms() <= 1);
+    CHECK(b.exact());
+    g_lap.publish({});
+}
+TEST(e_on_race_arms_and_sets_the_line) {
+    Bench b;
+    for (ScreenId s : {ScreenId::Speed, ScreenId::Laps, ScreenId::Race}) {
+        b.ui->nav.screen = s;
+        g_ride_commands = 0;
+        b.ui->button({b.t, Button::E, ButtonAction::Press});
+        b.ui->button({b.t, Button::E, ButtonAction::Release});
+        CHECK(g_ride_commands == (s == ScreenId::Race ? 1u << int(RideCommand::ArmLap) : 0));
+        g_ride_commands = 0;
+        b.ui->button({b.t, Button::E, ButtonAction::Press});
+        b.ui->button({b.t, Button::E, ButtonAction::Long});
+        b.ui->button({b.t, Button::E, ButtonAction::Release});
+        CHECK(g_ride_commands == (s == ScreenId::Race ? 1u << int(RideCommand::SetLine) : 0));
+    }
+    g_ride_commands = 0;
+}
+TEST(last_lap_blinks_only_for_five_seconds) {
+    Bench b;
+    b.ui->nav.screen = ScreenId::Race;
+    LapState l{};
+    l.phase = LapPhase::Ready, l.last_ms = l.best_ms = 83'450, l.finish_us = b.t, l.last_is_best = true;
+    g_lap.publish(l);
+    int changes = 0;
+    b.step(); b.flush();
+    for (int i = 0; i < 480; i++) { b.step(); b.flush(); changes += b.pixels > 0; }
+    CHECK(changes >= 18 && changes <= 20);
+    b.step(300); b.flush();
+    for (int i = 0; i < 100; i++) { b.step(); b.flush(); CHECK(b.pixels == 0); }
+    g_lap.publish({});
+}
+TEST(map_grows_by_small_pieces_and_rescales_at_most_once_per_second) {
+    static TracePoint buf[Trace::CAP];
+    static Bench& b = *new Bench;                            // its buffers live for good, as on the board
+    b.ui->model.map.init();
+    b.ui->nav.screen = ScreenId::LapMap;
+    g_lap_trace.init(buf, 1, 5);
+    g_lap_trace.restart(42, 179.9999);                       // across the date line
+    b.step(); b.flush();
+    const MapView& m = b.ui->model.map;
+    uint32_t version = m.version();
+    int64_t changed = 0;
+    int full = 0, early = 0, bad = 0, most = 0;
+    for (int i = 0; i < 30'000; i++) {                       // a growing spiral; the buffer is thinned out as well
+        const double a = i * 0.0002, lon = 179.9999 + a * std::cos(a * 9);
+        g_lap_trace.add(42 + a * std::sin(a * 9), lon > 180 ? lon - 360 : lon);
+        b.step(); b.flush();
+        if (m.version() != version) {
+            early += b.t - changed < 990'000;
+            version = m.version(), changed = b.t, full++;
+        } else if (i > 100) {
+            most = std::max(most, b.pixels);
+        }
+        if (i % 97 == 0) bad += !b.exact();
+    }
+    printf("  map: %d redraws, otherwise at most %d px\n", full, most);
+    CHECK(early <= 3);                                      // the first points, and a thinned buffer
+    CHECK(bad == 0 && full > 3 && full < 60 && most < 5000 && m.count() > 500);
+    int x, y;
+    CHECK(m.place(42, 179.9999, x, y) && !m.place(43, 179.9999, x, y));
+    g_lap_trace.restart(10, 10);                             // another place: nothing of the old line stays
+    b.step(); b.flush();
+    CHECK(m.count() == 0 && b.exact());
+}
 TEST(render_time_per_strip) {
     using Clock = std::chrono::steady_clock;
     Bench b;
@@ -200,12 +282,22 @@ TEST(diag_text_refreshes_four_times_per_second) {
 }
 TEST(every_text_fits_the_screen_and_its_font) {
     Bench b;
+    LapState l{};
+    l.phase = LapPhase::Timing, l.track = 15, l.start_us = b.t - 754'000'000, l.finish_us = b.t, l.last_ms = l.best_ms = l.ideal_ms = l.record_ms = 754'560;
+    l.count = 199, l.delta_valid = true, l.delta_ms = 99'900, l.splits_known = true;
+    for (int i = 0; i < 3; i++) l.sector_ms[i] = l.best_sector_ms[i] = 754'560;
+    g_lap.publish(l);
+    LapTable table{};
+    table.count = LapTable::N, table.best = {199, 14950, 754'560, 128, 61, 62};
+    for (LapRecord& r : table.lap) r = table.best;
+    g_lap_table.publish(table);
+    g_session.publish({1234.5f, 128, 88, 360'000, 1234, true, 12'345, -1234, 13'999});
     tach(b, 14950); speed(b, 128); lean(b, -58); b.step(300);
     for (int i = 0; i < int(ScreenId::Count); i++) {
         b.ui->nav.screen = ScreenId(i), b.ui->nav.row = 0;
         tach(b, 14950); speed(b, 128); lean(b, -58); b.step(300);
         const Scene& s = b.ui->scene();
-        CHECK(s.size() > 0 && s.size() < Scene::MAX - 3);            // room for the alert
+        CHECK(s.size() > 0 && s.size() < Scene::MAX - 8);            // room for the alert
         for (int k = 0; k < s.size(); k++) {
             const Item& it = s[k];
             const bool inside = it.r.empty() || (it.r.x0 >= -FONT_OVERHANG && it.r.x1 <= SCREEN_W + FONT_OVERHANG &&

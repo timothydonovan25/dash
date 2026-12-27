@@ -1,58 +1,12 @@
 // What each screen shows. Every function describes the complete screen; scene.cpp finds the changes.
-// Conditional parts draw an empty text instead of nothing, so that the items after them keep their
-// place in the list and are not redrawn.
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
 #include "dash/latency.h"
-#include "ui.h"
+#include "widgets.h"
 
 namespace dash {
-static constexpr Color WHITE = rgb(255, 255, 255), GREY = rgb(150, 150, 150), DARK = rgb(40, 40, 40);
-static constexpr Color GREEN = rgb(0, 230, 60), YELLOW = rgb(255, 210, 0), RED = rgb(255, 40, 30);
-static constexpr Color RED_ZONE = rgb(90, 0, 0), SELECT = rgb(0, 70, 160);
-static constexpr Align L = Align::Left, C = Align::Center, R = Align::Right;
-
-struct Text { char s[32]; operator const char*() const { return s; } };
-static Text num(int v) {
-    Text t;
-    if (v == UNKNOWN) snprintf(t.s, sizeof t.s, "--");
-    else snprintf(t.s, sizeof t.s, "%d", v);
-    return t;
-}
-static Text fixed(bool known, double v, int decimals) {      // integers only in printf: no heap, no doubles
-    Text t;
-    static constexpr int P[] = {1, 10, 100, 1000};
-    if (!known || !std::isfinite(v) || std::fabs(v) > 2e6) { snprintf(t.s, sizeof t.s, "--"); return t; }
-    const unsigned a = unsigned(std::llround(std::fabs(v) * P[decimals])), p = unsigned(P[decimals]);
-    const char* sign = v < 0 && a ? "-" : "";
-    if (decimals) snprintf(t.s, sizeof t.s, "%s%u.%0*u", sign, a / p, decimals, a % p);
-    else snprintf(t.s, sizeof t.s, "%s%u", sign, a);
-    return t;
-}
 static Text centi(int cg) { return fixed(cg != UNKNOWN, cg == UNKNOWN ? 0 : cg / 100.0, 2); }
-static Text miles(bool known, uint64_t mm) {                 // cut, not rounded, like any odometer
-    Text t;
-    if (!known) { snprintf(t.s, sizeof t.s, "--"); return t; }
-    const unsigned long long tenths = mm / 160'934;
-    snprintf(t.s, sizeof t.s, "%llu.%llu", tenths / 10, tenths % 10);
-    return t;
-}
-static Text clock_text(const Model& m) {
-    Text t;
-    if (m.hour == UNKNOWN) snprintf(t.s, sizeof t.s, "--:--");
-    else snprintf(t.s, sizeof t.s, "%02d:%02d", m.hour, m.minute);
-    return t;
-}
-static Text gear_text(const Model& m) { return m.gear.gear < 0 ? num(UNKNOWN) : m.gear.gear == 0 ? Text{"N"} : num(m.gear.gear); }
-
 static void lean_gauge(Scene& s, const Model& m, int y, int h) {
-    constexpr int W = Model::LEAN_PX_MAX, MID = 3 + W;
-    s.fill(box(3, y, 2 * W, h), DARK);
-    const int px = m.lean_px == UNKNOWN ? 0 : m.lean_px;
-    s.fill(box(MID, y, std::max(px, 0), h), YELLOW);         // two bars, so that each keeps one fixed end
-    s.fill(box(MID + std::min(px, 0), y, std::max(-px, 0), h), YELLOW);
-    s.fill(box(MID - 1, y - 3, 3, h + 6), WHITE);
+    constexpr int W = Model::LEAN_PX_MAX;
+    centre_bar(s, 3 + W, W, y, h, m.lean_px == UNKNOWN ? 0 : m.lean_px, YELLOW, YELLOW);
 }
 
 static void speed_screen(Scene& s, const Model& m) {
@@ -104,10 +58,6 @@ static void minimal_screen(Scene& s, const Model& m) {
     s.text(FONT_BIG, 240, 240, C, WHITE, clock_text(m));
 }
 
-static void row(Scene& s, int y, const char* label, const char* value, Color c = WHITE) {
-    s.text(FONT_MID, 10, y, L, GREY, label);
-    s.text(FONT_MID, 470, y, R, c, value);
-}
 static void trip_screen(Scene& s, const Model& m) {
     const Totals& t = m.totals;
     row(s, 14, "Odometer", miles(t.valid, t.odo_mm));
@@ -312,6 +262,11 @@ void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
         case ScreenId::Speed: speed_screen(s, m); break;
         case ScreenId::Minimal: minimal_screen(s, m); break;
         case ScreenId::Trip: trip_screen(s, m); break;
+        case ScreenId::Race: race_screen(s, m); break;
+        case ScreenId::Lap: lap_screen(s, m); break;
+        case ScreenId::Laps: laps_screen(s); break;
+        case ScreenId::LapMap: lap_map_screen(s, m); break;
+        case ScreenId::Session: session_screen(s, m); break;
         case ScreenId::Engine: engine_screen(s, m); break;
         case ScreenId::Imu: imu_screen(s, m); break;
         case ScreenId::DiagDevices: devices_screen(s, m); break;

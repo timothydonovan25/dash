@@ -14,7 +14,7 @@ CAP = 0.714  # capital height / em
 ASCII = "".join(map(chr, range(32, 127))) + "\x7f"  # 0x7f is drawn as the degree sign
 FONTS = [  # name, face, capital height in pixels, characters
     ("HUGE", "CondensedBold", 160, "-0123456789"),
-    ("BIG", "CondensedBold", 58, "-.:0123456789N"),
+    ("BIG", "CondensedBold", 58, "+-.:0123456789N"),
     ("MID", "SemiCondensedBold", 25, ASCII),
     ("SMALL", "SemiCondensedSemiBold", 13, ASCII),
 ]

@@ -10,6 +10,8 @@ int Steady::show(bool known, float v) {
     return shown_;
 }
 
+static constexpr float COURSE_MIN_MPH = 3;     // slower, GPS noise turns the course
+
 void Model::read(int64_t now_us) {
     now = now_us;
     g_settings.read(set);
@@ -36,6 +38,12 @@ void Model::read(int64_t now_us) {
     pitch = pitch_.show(att_known, att.pitch_deg);
     auto cg = [this](Steady& s, float g) { const int v = s.show(att_known, g); return v == UNKNOWN ? v : v * 5; };
     fwd_cg = cg(fwd_, att.fwd_g), lat_cg = cg(lat_, att.lat_g), vert_cg = cg(vert_, att.vert_g);
+
+    g_lap.read(lap);
+    delta = delta_.show(lap.phase == LapPhase::Timing && lap.delta_valid, float(lap.delta_ms));
+    lap_ms = lap.phase == LapPhase::Timing ? std::max<int64_t>((now - lap.start_us) / 1000, 1) : 0;
+    course = course_.show(gps_known && gps.speed_mph >= COURSE_MIN_MPH, gps.course_deg);
+    if (course != UNKNOWN) course = course * 5 % 360;
 
     hour = minute = UNKNOWN;
     if (clock.valid) {

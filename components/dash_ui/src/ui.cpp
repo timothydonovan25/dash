@@ -44,7 +44,11 @@ void Ui::button(const ButtonEvent& e) {
         if (r.action == CfgAction::CalibrateLevel) rt_command(RtCommand::CalibrateLevel);
         if (r.action == CfgAction::ResetTripB) data_command(DataCommand::ResetTripB);
         break;
+    case NavResult::TapE:
+        if (nav.screen == ScreenId::Race || nav.screen == ScreenId::Lap) ride_command(RideCommand::ArmLap);
+        break;
     case NavResult::LongE:
+        if (nav.screen == ScreenId::Race || nav.screen == ScreenId::Lap) ride_command(RideCommand::SetLine);
         if (nav.screen == ScreenId::Trip) data_command(DataCommand::ResetTripA);
         if (nav.screen == ScreenId::Imu) rt_command(RtCommand::ResetPeaks);
         break;
@@ -60,6 +64,7 @@ void Ui::update(int64_t now) {
     if (slow && !forced_ && !all_ && now < next_slow_us_) return;   // numbers that churn cannot be read
     if (slow) next_slow_us_ = now + 250'000;
     forced_ = false;
+    if (nav.screen == ScreenId::LapMap && !nav.menu) model.map.update(g_lap_trace, now);
 
     Scene& next = scene_[front_ ^ 1];
     next.clear();

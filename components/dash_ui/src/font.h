@@ -26,7 +26,7 @@ inline constexpr int FONT_OVERHANG = 3;   // ink may leave its advance width by 
 #define DEG "\x7f"
 
 extern const Font FONT_HUGE;  // 160 px: digits and '-'
-extern const Font FONT_BIG;   // 58 px: digits and "-.:N"
+extern const Font FONT_BIG;   // 58 px: digits and "+-.:N"
 extern const Font FONT_MID;   // 25 px: ASCII and DEG
 extern const Font FONT_SMALL; // 13 px: ASCII and DEG
 int text_width(const Font& f, const char* s);

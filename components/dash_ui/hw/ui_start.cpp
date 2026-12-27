@@ -59,6 +59,7 @@ static void ui_task(void*) {
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+    s_ui.model.map.init();
     bool shown = false, lit = false;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, s_ui.damage.empty() ? pdMS_TO_TICKS(IDLE_MS) : 0);

@@ -23,6 +23,21 @@ void Canvas::fill(const Rect& in, Color c) {
     for (int x = r.x0; x < r.x1; x++) std::fill_n(column(x) + (r.y0 - r_.y0), r.h(), c);
 }
 
+// A square brush moved along the line, as one vertical run per column: the order of the memory.
+void Canvas::line(const Rect& clip, int x0, int y0, int x1, int y1, int half, Color c) {
+    if (x0 > x1) std::swap(x0, x1), std::swap(y0, y1);
+    const Rect r = intersect(clip, r_);
+    if (r.empty()) return;
+    const int dx = x1 - x0, dy = y1 - y0;
+    const auto y_at = [=](int x2) { return y0 + std::clamp(x2 - 2 * x0, 0, 2 * dx) * dy / (2 * dx); };   // x2: half pixels
+    const int end = std::min(x1 + half + 1, int(r.x1));
+    for (int x = std::max(x0 - half, int(r.x0)); x < end; x++) {
+        const auto [lo, hi] = std::minmax({dx ? y_at(2 * x - 2 * half - 1) : y0, dx ? y_at(2 * x + 2 * half + 1) : y1});
+        const int a = std::max(lo - half, int(r.y0)), b = std::min(hi + half + 1, int(r.y1));
+        if (a < b) std::fill_n(column(x) + (a - r_.y0), b - a, c);
+    }
+}
+
 // Red and blue in the low half, green in the high half, with room for a 4-bit factor above each.
 static constexpr uint32_t SPLIT = 0x07E0F81F;
 static inline uint32_t split(Color c) { return (c | uint32_t(c) << 16) & SPLIT; }
