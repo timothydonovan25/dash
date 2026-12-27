@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["Read(//home/kao/code/dash/**)", "Edit(//home/kao/code/dash/**)", "Bash(git push *)", "Bash(idf.py * flash*)", "Bash(esptool*)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "hooks": [{ "type": "command", "command": "python3 /home/kao/code/dash-next/tools/usage_gate.py hook", "timeout": 90 }] }
+    ]
+  }
+}
