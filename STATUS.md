@@ -118,3 +118,10 @@ Changes to the design:
 4. `sim 9000 second`, then `set lead_ms 10` and `set lead_ms 0` once a second for 30 s, `hist`: `tach edge>latch` max unchanged.
 5. `top`: cpu per task and free stack. Send `hist reset` after it, because `top` holds a kernel lock.
 6. Last, `crash`: the old firmware must start (`INSTALL.md` step 6).
+
+# Phase 2
+
+## Architect (done)
+- `DESIGN2.md`, `WORK2.md`; `dash/ride.h`, `trace.h`, `geo.h`, `kv.h`; 14 settings; the ride task with stubs `dash_lap` and `dash_ride`.
+- Real already: snapshot, commands, traces, night limit in the lamp tick, NVS namespace `dn_ride`. Stubs: `lap_*`, `ride_*`, `card_job()`.
+- Host: 6 test programs pass. Board: builds without warnings. **Not run on the board**: the lamp tick changed (night limit), so measure `tach edge>latch` again.

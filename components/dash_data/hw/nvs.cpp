@@ -1,4 +1,4 @@
-// The only file that touches NVS. Namespaces dn_tot and dn_cfg; the rest belongs to the old firmware.
+// The only file that touches NVS. Namespaces dn_tot, dn_cfg and dn_ride; the rest belongs to the old firmware.
 #include <atomic>
 #include <mutex>
 #include "nvs.h"
@@ -13,7 +13,7 @@
 
 namespace dash {
 namespace {
-struct Nvs final : KvStore {
+struct Nvs : KvStore {
     nvs_handle_t h = 0;
     KvResult get(const char* key, uint64_t& v) override {
         if (!h) return KvResult::Error;
@@ -25,6 +25,10 @@ struct Nvs final : KvStore {
     }
 };
 Nvs s_tot, s_cfg;
+struct RideNvs final : Nvs {
+    bool set(const char* key, uint64_t v) override { return !g_supply_failing && !rt_test_used() && Nvs::set(key, v); }
+};
+RideNvs s_ride;
 // Held across a write as well: NVS would make the key-off save wait just as long, and the order stays right.
 // FreeRTOS mutexes inherit priority, so the power task lifts the storage task.
 std::mutex s_lock;
@@ -46,10 +50,11 @@ void report(bool ok) {
 }  // namespace
 
 void storage_load() {
-    // Any error leaves both handles 0: defaults, totals invalid, no writes. Never an erase.
+    // Any error leaves the handles 0: defaults, totals invalid, no writes. Never an erase.
     if (nvs_flash_init() == ESP_OK) {
         if (nvs_open("dn_cfg", NVS_READWRITE, &s_cfg.h) != ESP_OK) s_cfg.h = 0;
         if (nvs_open("dn_tot", NVS_READWRITE, &s_tot.h) != ESP_OK) s_tot.h = 0;
+        if (nvs_open("dn_ride", NVS_READWRITE, &s_ride.h) != ESP_OK) s_ride.h = 0;
     }
     s_saved = settings_read(s_cfg);
     settings_load(s_saved);
@@ -83,6 +88,7 @@ bool storage_save_key_off() {
     update_locked();
     return s_totals.save_key_off(s_tot);
 }
+KvStore& ride_store() { return s_ride; }
 bool storage_get(const char* key, uint64_t& v) { return s_tot.get(key, v) == KvResult::Ok; }
 bool storage_set(const char* key, uint64_t v) { return s_tot.set(key, v); }
 

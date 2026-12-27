@@ -48,3 +48,9 @@
 6. **Card formats**: FAT16 and FAT32 only. exFAT (most cards above 32 GB) needs a reformat.
 7. **Session numbers** continue above every log on the card, also those of the old firmware.
 8. **The board's bootloader** is assumed to have rollback on. `INSTALL.md` step 6 proves it.
+
+## Phase 2, architect
+1. **Night dimming applies to lamps and screen** alike. The brief does not say which.
+2. **The start sweep moves the screen only.** The lamp test in `dash_rt` hides live rpm, and live data must win.
+3. **Automatic gear calibration is on by default**, because the requirement says "can be off". The service interval is 0 (off).
+4. **PERF and STUNT** sit in a mode of their own, SPORT. The requirement names no mode.

@@ -1,6 +1,8 @@
 // The calls between the three parts. Everything else goes through topics.h, settings.h, health.h.
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include "dash/kv.h"
 #include "dash/types.h"
 
 namespace dash {
@@ -41,6 +43,26 @@ void ui_wake_from_isr();                // the same from the real-time interrupt
 void data_start();                      // loads settings and totals, starts its tasks, returns
 enum class DataCommand : uint8_t { ResetTripA, ResetTripB };
 void data_command(DataCommand c);       // any task, returns at once
+
+// Stored values of phase 2 (NVS namespace dn_ride). Ride task only. set() returns false when the write failed, the supply
+// is failing or test signals were used: keep the value and try again at the next stop, not in a loop. Write at a stop or on
+// the rider's request. After get() == Error never set() that key.
+KvStore& ride_store();
+
+// A whole small file below dn/ on the card. The storage task does it between two log writes; the caller looks at `state`.
+// One job at a time. The caller must not touch the job or its buffer while Busy.
+struct CardJob {
+    enum Op : uint8_t { Read, Write, Remove } op;
+    enum State : uint8_t { Idle, Busy, Ok, NotFound, Failed /* also: no card */ };
+    char path[24];                      // "dn/track03.bin"
+    void* buf;
+    uint32_t bytes;                     // Write: length. Read: room in buf, then the length read (a longer file is cut)
+    std::atomic<State> state;
+};
+bool card_job(CardJob& j);              // ride task. False = another job is running, nothing changed
+
+// Zeroed memory in PSRAM, for good. Null = none left: that feature stays off. Tasks only, after the start of the scheduler.
+void* big_alloc(uint32_t bytes);
 
 // ---- Shared SPI bus (dash_rt/hw/spi_bus.cpp), used by the IMU and the SD driver ----
 // One IDF device without chip select on SPI2. Chip selects are plain GPIOs. All transfers are

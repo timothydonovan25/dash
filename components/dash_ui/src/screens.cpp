@@ -234,7 +234,7 @@ static void latency_screen(Scene& s) {
     s.text(FONT_SMALL, 4, 2, L, GREY, "microseconds");
     for (int i = 0; i < 5; i++) s.text(FONT_SMALL, X[i], 2, R, GREY, HEAD[i]);
     for (int i = 0; i < int(Probe::Count); i++) {
-        const int y = 20 + i * 17;
+        const int y = 20 + i * 16;
         const LatencyHist::Summary h = g_latency[i].summary();
         const uint32_t limit = PROBE[i].target_us;
         const uint32_t v[] = {h.count, h.p50_us, h.p99_us, h.max_us, limit};

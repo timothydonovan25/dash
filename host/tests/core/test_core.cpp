@@ -1,10 +1,14 @@
 #include <atomic>
+#include <memory>
 #include <thread>
 #include "dash/health.h"
 #include "dash/latency.h"
+#include "dash/ride.h"
 #include "dash/ring.h"
 #include "dash/settings.h"
+#include "dash/time.h"
 #include "dash/topic.h"
+#include "dash/topics.h"
 #include "test.h"
 using namespace dash;
 
@@ -81,4 +85,63 @@ TEST(health_counts_transitions) {
     health_set(Dev::Imu, DevState::Ok);
     health_set(Dev::Imu, DevState::Fault, Reason::NoReply);
     CHECK(health_get(Dev::Imu).faults == 2 && health_get(Dev::Lamps).state == DevState::Starting);
+}
+TEST(geo_distance_bearing_and_date_line) {
+    const Local e = geo_local(42, -71, 42, -70.99), s = geo_local(42, -71, 41.99, -71);
+    CHECK(std::fabs(geo_distance_m(e) - 826.3f) < 1 && std::fabs(geo_bearing_deg(e) - 90) < 0.01f);
+    CHECK(std::fabs(geo_distance_m(s) - 1112) < 1 && std::fabs(geo_bearing_deg(s) - 180) < 0.01f);
+    CHECK(std::fabs(geo_local(0, 179.999, 0, -179.999).x_m - 222.4f) < 1);
+}
+TEST(trace_grows_halves_and_restarts) {
+    auto buf = std::make_unique<TracePoint[]>(Trace::CAP), out = std::make_unique<TracePoint[]>(Trace::CAP);
+    Trace t;
+    Trace::View v{};
+    t.add(42, -71);                                                 // no buffer: nothing happens
+    CHECK(t.copy(out.get(), v) && v.count == 0);
+    t.init(buf.get(), 1, 5);
+    t.restart(42, -71);
+    auto north = [&](int i) { t.add(42 + i * 10 / M_PER_DEG, -71); };   // 10 m per point
+    north(0), north(0), north(1);
+    CHECK(t.copy(out.get(), v) && v.count == 2 && out[1].y == 10 && out[1].x == 0 && v.lat0 == 42);
+    const uint32_t before = v.generation;
+    for (int i = 2; i < int(Trace::CAP); i++) north(i);
+    CHECK(t.copy(out.get(), v) && v.count == Trace::CAP && v.generation == before);   // only the tail was copied
+    north(int(Trace::CAP));
+    CHECK(t.copy(out.get(), v) && v.count == Trace::CAP / 2 + 1 && v.generation != before);
+    CHECK(out[1].y == 20 && out[v.count - 1].y == int(Trace::CAP) * 10);
+    t.restart(43, -71);
+    CHECK(t.copy(out.get(), v) && v.count == 0 && v.lat0 == 43);
+}
+TEST(trace_copy_never_shows_a_torn_line) {                          // x == y in every good point
+    auto buf = std::make_unique<TracePoint[]>(Trace::CAP), out = std::make_unique<TracePoint[]>(Trace::CAP);
+    static Trace t;
+    t.init(buf.get(), 1, 0);
+    t.restart(0, 0);
+    std::atomic<bool> stop{false};
+    std::thread w([&] {
+        for (int i = 0; !stop; i = (i + 1) % 30000) {
+            if (!i) t.restart(0, 0);
+            t.add(i / M_PER_DEG, i / M_PER_DEG);
+        }
+    });
+    Trace::View v{};
+    for (int i = 0; i < 20000; i++) {
+        if (!t.copy(out.get(), v)) continue;
+        for (uint32_t k = 1; k < v.count; k++)
+            if (out[k].x != out[k].y || out[k].x < out[k - 1].x) { CHECK(!"torn"); i = 20000; break; }
+    }
+    stop = true;
+    w.join();
+}
+TEST(ride_input_takes_commands_and_new_fixes_once) {
+    static RideInput in;
+    ride_command(RideCommand::SetLine);
+    ride_command(RideCommand::ClearWaypoint + WaypointId::Mark);
+    g_gps.publish({});
+    host_set_time_us(5'000);
+    ride_input_read(in);
+    CHECK(in.has(RideCommand::SetLine) && in.has(RideCommand::ClearWaypoint + WaypointId::Mark) && !in.has(RideCommand::ArmLap));
+    CHECK(in.gps_new && in.now_us == 5'000 && in.gear.gear == -1 && in.set.line_half_ft == 50);
+    ride_input_read(in);
+    CHECK(!in.gps_new && !in.commands);
 }

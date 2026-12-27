@@ -7,7 +7,7 @@ namespace dash {
 enum class Mode : uint8_t { Ride, Engine, Diag, Config, Count };
 enum class ScreenId : uint8_t {
     Speed, Minimal, Trip, Engine, Imu, DiagDevices, DiagSensors, DiagSystem, DiagLatency,
-    CfgEngine, CfgLamps, CfgSpeed, CfgGears, CfgAttitude, CfgLog, CfgSystem, Count
+    CfgEngine, CfgLamps, CfgSpeed, CfgGears, CfgAttitude, CfgLog, CfgSystem, CfgTrack, CfgFuel, CfgExtras, Count
 };
 struct ScreenInfo { Mode mode; const char* name; };
 extern const ScreenInfo SCREEN_INFO[int(ScreenId::Count)];

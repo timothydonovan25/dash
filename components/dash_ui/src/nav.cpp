@@ -8,12 +8,13 @@ const ScreenInfo SCREEN_INFO[int(ScreenId::Count)] = {
     {Mode::Diag, "DEVICES"}, {Mode::Diag, "SENSORS"}, {Mode::Diag, "SYSTEM"}, {Mode::Diag, "LATENCY"},
     {Mode::Config, "ENGINE"}, {Mode::Config, "LAMPS"}, {Mode::Config, "SPEED"}, {Mode::Config, "GEARS"},
     {Mode::Config, "ATTITUDE"}, {Mode::Config, "LOG"}, {Mode::Config, "SYSTEM"},
+    {Mode::Config, "TRACK"}, {Mode::Config, "FUEL"}, {Mode::Config, "EXTRAS"},
 };
 const char* const MODE_NAME[int(Mode::Count)] = {"RIDE", "ENGINE", "DIAG", "CONFIG"};
 
 static constexpr int N = int(ScreenId::Count);
 static SetGroup group_of(ScreenId s) { return SetGroup(int(s) - int(ScreenId::CfgEngine)); }
-static_assert(int(ScreenId::CfgSystem) - int(ScreenId::CfgEngine) == int(SetGroup::System));
+static_assert(int(ScreenId::CfgExtras) - int(ScreenId::CfgEngine) == int(SetGroup::Extras));
 
 static CfgAction action_of(ScreenId s) {
     switch (s) {
