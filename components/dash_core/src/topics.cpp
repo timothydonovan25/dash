@@ -16,6 +16,7 @@ Topic<SystemState> g_system;
 Topic<BusErrors> g_bus_errors;
 std::atomic<bool> g_supply_failing{false};
 std::atomic<bool> g_usb_power{true};
+std::atomic<float> g_imu_temp_c{0};
 Ring<TuneRecord, 128> g_tune_isr;
 Ring<TuneRecord, 512> g_tune_rt;
 std::atomic<bool> g_tune_on{false};

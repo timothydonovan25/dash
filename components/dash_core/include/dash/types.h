@@ -127,6 +127,10 @@ struct TuneRecord {
     int16_t v[7];
 };
 static_assert(sizeof(TuneRecord) == 20);
+// v[0] of an Event record; v[1] is the argument
+enum class EventId : int16_t {
+    Takeoff = 1, Landing /* airtime ms */, Gear /* gear */, LampErrors, PodErrors, ImuErrors /* new count */
+};
 
 enum class Button : uint8_t { A, B, C, D, E };
 enum class ButtonAction : uint8_t { Press, Repeat, Long, Release };

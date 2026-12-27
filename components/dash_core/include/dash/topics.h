@@ -27,6 +27,9 @@ extern std::atomic<bool> g_supply_failing;
 // True on USB power: the lamp code caps PWM at 96. Starts true (the safe side). Writer: power task.
 extern std::atomic<bool> g_usb_power;
 
+// IMU chip temperature. Writer: RT task, 1 Hz. The storage task copies it into SystemState.imu_c.
+extern std::atomic<float> g_imu_temp_c;
+
 // Tuning records. Two rings because a ring has one producer. Consumer: storage task (>= 20 Hz).
 // Producers push only while g_tune_on; a failed push increments g_tune_lost.
 extern Ring<TuneRecord, 128> g_tune_isr;   // real-time interrupt: tach and wheel edges
