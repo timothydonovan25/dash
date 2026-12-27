@@ -13,11 +13,13 @@
 #include "dash/pins.h"
 
 namespace dash {
-static StaticSemaphore_t s_mutex_mem;
-static SemaphoreHandle_t s_mutex;
+// Not a mutex: with inheritance the storage task would keep the priority of the RT task for as long as it holds any
+// other mutex, and FatFs holds one for a whole 16 kB write. GPS and log rows then came up to 9 ms late.
+static StaticSemaphore_t s_free_mem;
+static SemaphoreHandle_t s_free;
 static spi_device_handle_t s_dev;
 static spi_dev_t* const HW = SPI_LL_GET_HW(SPI2_HOST);
-static uint32_t s_hz;                   // clock now set in the hardware; guarded by the mutex
+static uint32_t s_hz;                   // clock now set in the hardware; guarded by the semaphore
 static constexpr uint32_t FIFO = 64;
 
 static int s_cs = -1;                   // chip select that is low now
@@ -39,7 +41,8 @@ static bool set_clock(uint32_t hz) {
 }
 
 bool spi_init() {
-    s_mutex = xSemaphoreCreateMutexStatic(&s_mutex_mem);
+    s_free = xSemaphoreCreateBinaryStatic(&s_free_mem);
+    xSemaphoreGive(s_free);
     // Both chips deselected before the clock can move
     gpio_set_level(gpio_num_t(pin::IMU_CS), 1);
     gpio_set_level(gpio_num_t(pin::SD_CS), 1);
@@ -106,7 +109,7 @@ IRAM_ATTR bool spi_xfer(const void* tx, void* rx, uint32_t bytes, uint32_t hz) {
 }
 
 SpiGuard::SpiGuard(int cs_pin) : cs_(cs_pin) {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    xSemaphoreTake(s_free, portMAX_DELAY);
     gpio_set_level(gpio_num_t(cs_), 0);
     s_cs = cs_;
 }
@@ -114,6 +117,6 @@ SpiGuard::~SpiGuard() {
     gpio_set_level(gpio_num_t(cs_), 1);
     s_cs = -1;
     if (cs_ == pin::SD_CS) spi_xfer(nullptr, nullptr, 1, s_hz ? s_hz : 20'000'000);  // the card lets go of MISO after 8 clocks
-    xSemaphoreGive(s_mutex);
+    xSemaphoreGive(s_free);
 }
 }  // namespace dash

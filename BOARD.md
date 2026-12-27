@@ -83,10 +83,28 @@ Measured with probes on this panel:
 - Start-up values work 5 ms after SLPOUT: a frame rate written then (B1h) was kept.
 - Only a restart can be tested through `tools/board.py`. A real power-on is not measured (computed: ~130 ms after app start).
 
+### 3. SD bus, late GPS and log rows
+Same load before and after: `sim 9000 second 30 30`, 50 Hz log, tuning log, ~15 s. All in us.
+
+| | Before p50 / p99 / max | After p50 / p99 / max |
+|---|---|---|
+| sd holds spi | 8 / 287 / 901 | 255 / 287 / 583 |
+| gps end > published | 43 / 59 / 5807 | 39 / 47 / 49 |
+| log row lateness | 191 / 7167 / 9553 | 255 / 447 / 494 |
+| imu sample > attitude | 25 / 191 / 509 | 25 / 191 / 287 |
+| IMU samples missed since the start | 11-17 | 1-2 |
+| Dropped rows | 1-4 | 0 |
+
+Causes, found by sampling core 0 every 50 us:
+- **Late rows and GPS**: the storage task ran at the priority of the RT task for a whole 16 kB write. It had inherited it over the SPI mutex. FreeRTOS
+  takes it back only when the task holds no mutex at all, and FatFs holds one. The bus lock is now a semaphore without inheritance.
+- **Long holds**: card *reads*. This card damages a read when the bus is given away before the data (first byte 00 or C0), so
+  the driver keeps the bus for the access time, 0.16-0.9 ms. FatFs read the same few sectors for every cluster and every sync. A 32 kB cache now answers those.
+- A read of a sector that is not in the cache still holds the bus up to 0.9 ms: at the start, and computed once per 4 MB of log.
+- `free 0 MB` was a bug in the display of a value, not of the card: the free space was first read 5 s after the mount. It is now read at the mount.
+
 ## To do
-1. SD hold up to 912 us and the 16 missed IMU samples (package C, with A).
-2. GPS and log lateness of 4-10 ms on core 0: find what blocks it (package C).
-3. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
-4. `sim` with changing rpm, for enough `rpm>pixel` samples.
-5. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
-6. An independent review of all three packages. None has been done.
+1. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
+2. `sim` with changing rpm, for enough `rpm>pixel` samples.
+3. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
+4. An independent review of all three packages. None has been done.

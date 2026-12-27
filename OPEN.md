@@ -38,6 +38,7 @@
 9. **ST7365 start-up values** are sent 5 ms after SLPOUT, not the manufacturer's 120 ms. One of them was proven to arrive. If colours or contrast are wrong after a cold start, wait the full 120 ms first.
 
 ## C. Data
+0. **The card on the bench does not accept a pause inside a read** (OPEN Architect 4 is about writes, which work). Other cards may.
 1. **CSV details that the brief does not give**: `Time` counts from power-on; `GpsUtc` is Unix seconds with milliseconds; `SlipPct` is the rear wheel;
    `Gear` is 0 for neutral and unknown; decimals are chosen. Compare one row with a file of the old firmware before you rely on an overlay.
 2. **Odometer starts at 0** in `dn_tot`. The old firmware's total is not read.

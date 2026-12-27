@@ -97,7 +97,7 @@ Steps 1-9 are written and build. The logic is tested on the host. Nothing has ru
 | Install | `INSTALL.md`, `tools/otadata.py` | `python3 host/tests/data/test_otadata.py` |
 
 Numbers:
-- SD bus hold: 223 us per block (*computed* by the simulated card: 20 MHz, 2 us per call).
+- SD bus hold: 255 us per block, p99 287 us (*measured on the board*); up to 0.9 ms for a read that is not in the sector cache.
 - Key-off flag: 3 ms after the supply stops at 12.6 V (*computed*, 1.8 ms input filter).
 - CSV row: 154 bytes, ~1 us (*measured on the host*, with sanitizers).
 - `GpsUse` starts when the task has the byte. The UART interrupt and the task switch before it are not included.

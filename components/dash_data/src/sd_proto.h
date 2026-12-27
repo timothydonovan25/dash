@@ -37,7 +37,8 @@ private:
     uint8_t command(uint8_t cmd, uint32_t arg, uint8_t* ext = nullptr, int ext_n = 0);   // one whole hold
     SdError read_data(uint8_t cmd, uint32_t arg, uint8_t* dst, uint32_t n, bool held);
     SdError read_retry(uint8_t cmd, uint32_t arg, uint8_t* dst, uint32_t n);
-    SdError send_block(uint8_t token, const uint8_t* data, uint16_t crc);   // inside a hold
+    void pack(uint8_t token, const uint8_t* data);        // block -> frame_
+    SdError send_block();                                 // frame_, inside a hold
     SdError write_multi(uint32_t sector, const uint8_t* src, uint32_t n);
     SdError write_single(uint32_t sector, const uint8_t* src, uint32_t n);
     SdError wait_ready();
@@ -47,6 +48,7 @@ private:
 
     SdBus& bus_;
     uint8_t buf_[16];                                     // bytes clocked in ahead of the parser
+    uint8_t frame_[515];                                  // token, block, checksum
     uint32_t have_ = 0, pos_ = 0;
     uint32_t sectors_ = 0;
     bool high_capacity_ = false, multi_ok_ = true, held_reads_ = false;

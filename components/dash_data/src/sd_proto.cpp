@@ -192,12 +192,18 @@ SdError SdCard::wait_ready() {
         if (i >= 3) bus_.sleep_ms(1);
     }
 }
-SdError SdCard::send_block(uint8_t token, const uint8_t* data, uint16_t crc) {
-    const uint8_t tail[3] = {uint8_t(crc >> 8), uint8_t(crc), 0xFF};
-    uint8_t r[3];
-    if (!bus_.xfer(&token, nullptr, 1) || !bus_.xfer(data, nullptr, 512) || !bus_.xfer(tail, r, 3)) return SdError::NoReply;
+// Copies the block out of slow memory and adds token and checksum, before the bus is taken.
+void SdCard::pack(uint8_t token, const uint8_t* data) {
+    const uint16_t crc = sd_crc16(data, 512);
+    frame_[0] = token;
+    memcpy(frame_ + 1, data, 512);
+    frame_[513] = uint8_t(crc >> 8);
+    frame_[514] = uint8_t(crc);
+}
+SdError SdCard::send_block() {
+    if (!bus_.xfer(frame_, nullptr, sizeof frame_)) return SdError::NoReply;
     pos_ = have_ = 0;
-    uint8_t a = r[2];
+    uint8_t a = next();
     for (int i = 0; i < 8 && (a & 0x11) != 0x01; i++) a = next();
     if ((a & 0x11) != 0x01) return SdError::NoReply;
     a &= 0x1F;
@@ -221,7 +227,7 @@ SdError SdCard::check() {
 SdError SdCard::write_multi(uint32_t sector, const uint8_t* src, uint32_t n) {
     static constexpr uint8_t stop[2] = {TOKEN_STOP, 0xFF};
     for (uint32_t i = 0; i < n; i++, src += 512) {
-        const uint16_t crc = sd_crc16(src, 512);          // outside the hold
+        pack(TOKEN_MULTI, src);
         bus_.wait_supply();
         const int64_t t0 = bus_.time_us();
         bus_.select();
@@ -245,7 +251,7 @@ SdError SdCard::write_multi(uint32_t sector, const uint8_t* src, uint32_t n) {
                 bus_.busy_was(bus_.time_us() - t0);
             }
         }
-        const SdError e = send_block(TOKEN_MULTI, src, crc);
+        const SdError e = send_block();
         bus_.release();
         if (e != SdError::None) return e;
     }
@@ -258,7 +264,7 @@ SdError SdCard::write_multi(uint32_t sector, const uint8_t* src, uint32_t n) {
 }
 SdError SdCard::write_single(uint32_t sector, const uint8_t* src, uint32_t n) {
     for (; n; n--, sector++, src += 512) {
-        const uint16_t crc = sd_crc16(src, 512);
+        pack(TOKEN_SINGLE, src);
         bus_.wait_supply();
         bus_.select();
         const uint8_t r = send(24, addr(sector));
@@ -266,7 +272,7 @@ SdError SdCard::write_single(uint32_t sector, const uint8_t* src, uint32_t n) {
         if (e == SdError::None) {
             const uint8_t gap = 0xFF;
             bus_.xfer(&gap, nullptr, 1);
-            e = send_block(TOKEN_SINGLE, src, crc);
+            e = send_block();
         }
         bus_.release();
         if (e == SdError::None) e = wait_ready();

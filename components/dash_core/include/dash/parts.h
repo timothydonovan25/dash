@@ -45,7 +45,7 @@ void data_command(DataCommand c);       // any task, returns at once
 // One IDF device without chip select on SPI2. Chip selects are plain GPIOs. All transfers are
 // polled. Tasks only. Hold the bus for ONE bounded piece: an IMU burst, or one SD command, or
 // one 512-byte SD block. During card busy: raise CS, send 8 clocks, release, sleep, try again.
-struct SpiGuard {                       // priority-inheriting mutex, unlocked by the destructor
+struct SpiGuard {                       // unlocked by the destructor. No priority inheritance
     explicit SpiGuard(int cs_pin);      // waits, then drives cs_pin low
     ~SpiGuard();                        // drives cs_pin high, sends 8 clocks for SD, unlocks
     SpiGuard(const SpiGuard&) = delete;
