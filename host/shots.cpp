@@ -120,6 +120,15 @@ static void publish_ride() {
     for (int i = 0; i < 8; i++) t.lap[i] = {uint16_t(7 - i), uint16_t(9100 + i * 37), 83'450 + i * i * 170 + (i == 0) * 670, 71.f + i, 38.f + i, 41.f - i};
     t.best = t.lap[1];
     g_lap_table.publish(t);
+    PerfState p{};
+    const int32_t last[] = {2840, 6910, 2650, 6480, 9950, 412, 1580}, record[] = {2710, 6910, 2610, 6480, 9820, 398, 0};
+    for (int i = 0; i < 7; i++) p.last[i] = last[i], p.best[i] = record[i];
+    p.last[6] = 0, p.last_trap_mph = 71.3f, p.best_trap_mph = 72.1f, p.phase = PerfState::Staged;
+    g_perf.publish(p);
+    StuntState st{};
+    st.last = {StuntKind::Wheelie, StuntGrade::Smooth, 15, 1240, 2300, 41, 88}, st.last_us = s_now - 8'000'000;
+    st.best_wheelie = st.last, st.best_stoppie = {StuntKind::Stoppie, StuntGrade::Hard, 10, 310, 900, 27, 22}, st.score = 4180, st.count = 6;
+    g_stunt.publish(st);
     g_session.publish({18.4f, 78, 41, 1640, 6, true, 640, 580, 910});
 }
 static void press(Ui& ui, Button b, ButtonAction a) { ui.button({s_now, b, a}); }
@@ -145,9 +154,10 @@ int main(int argc, char** argv) {
     static Ui ui;
     ui.model.map.init();
     bool ok = true;
-    auto save = [&](const std::string& name, bool live = true) {
+    auto save = [&](const std::string& name, bool live = true, const StuntState* trick = nullptr) {
         s_now += 300'000;          // DIAG refreshes 4 times per second
         if (live) publish();       // older values would be shown as unknown
+        if (trick) g_stunt.publish(*trick);
         ok &= write_png(dir + "/" + name + ".png", shoot(ui));
     };
     save("00_boot_unknown", false);
@@ -181,12 +191,16 @@ int main(int argc, char** argv) {
     g_popups.push({s_now, PopupKind::BestLap, 0, 83'450});
     save("43_popup");
     StuntState t{};
+    g_gear_cal.publish({GearCalState::Measuring, GearCalState::SpeedMoves, 3, 6300, {}, {}});
+    save("46_cal_measuring");
+    g_gear_cal.publish({GearCalState::GearDone, GearCalState::None, 3, 10'000, {}, {}});
+    save("47_cal_done");
+    g_gear_cal.publish({GearCalState::Review, GearCalState::None, 5, 0, {418.2f, 291.4f, 0, 166.1f, 128.7f}, {0.4f, -0.5f, 0, -0.7f, 1.0f}});
+    save("48_cal_review");
+    g_gear_cal.publish({});
     t.live = {StuntKind::Wheelie, StuntGrade::None, 15, 1240, 2300, 41, 88}, t.angle_deg = 38;
-    g_stunt.publish(t);
-    save("44_stunt_live");
+    save("44_stunt_live", true, &t);
     t.last = t.live, t.last.grade = StuntGrade::Smooth, t.last_us = s_now, t.live = {};
-    g_stunt.publish(t);
-    save("45_stunt_result");
-    g_stunt.publish({});
+    save("45_stunt_result", true, &t);
     return ok ? 0 : 1;
 }

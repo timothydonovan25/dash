@@ -37,6 +37,7 @@ struct Model {
     LogState log;
     LapState lap;
     StuntState stunt;
+    GearCalState cal;
     const Popup* popup = nullptr;                 // message for the bottom strip
     bool speed_known, att_known, gps_known, log_seen;
 
@@ -46,6 +47,7 @@ struct Model {
     int rpm_scale;                                // right end of the rpm bar
     int delta;                                    // tenths of a second, or UNKNOWN
     int64_t lap_ms;                               // running lap, 0 = none
+    bool calibrating() const { return cal.phase != GearCalState::Idle; }
     int stunt_deg;                                // angle of the trick, 0 without one
     int course;                                   // degrees in steps of 5, UNKNOWN when slow
     Sweep rpm_history;

@@ -325,7 +325,9 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
 }
 
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
-    if (n.menu) {
+    if (m.calibrating()) {
+        gear_cal_screen(s, m);
+    } else if (n.menu) {
         menu_screen(s, n);
     } else {
         switch (n.screen) {
@@ -337,6 +339,8 @@ void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
         case ScreenId::Laps: laps_screen(s); break;
         case ScreenId::LapMap: lap_map_screen(s, m); break;
         case ScreenId::Session: session_screen(s, m); break;
+        case ScreenId::Perf: perf_screen(s); break;
+        case ScreenId::Stunt: stunt_screen(s, m); break;
         case ScreenId::Engine: engine_screen(s, m); break;
         case ScreenId::Imu: imu_screen(s, m); break;
         case ScreenId::DiagDevices: devices_screen(s, m); break;

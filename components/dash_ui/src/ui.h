@@ -24,6 +24,7 @@ public:
     const Scene& scene() const { return scene_[front_]; }
 private:
     void check_alerts();
+    void calibration_button(NavResult::Kind k, GearCalState::Phase p);
     Scene scene_[2];
     int front_ = 0;
     bool all_ = true, forced_ = true;       // redraw everything; rebuild a slow screen now

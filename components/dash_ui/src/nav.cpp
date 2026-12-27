@@ -5,13 +5,14 @@ namespace dash {
 const ScreenInfo SCREEN_INFO[int(ScreenId::Count)] = {
     {Mode::Ride, "SPEED"}, {Mode::Ride, "MINIMAL"}, {Mode::Ride, "TRIP"},
     {Mode::Track, "RACE"}, {Mode::Track, "LAP"}, {Mode::Track, "LAPS"}, {Mode::Track, "MAP"}, {Mode::Track, "SESSION"},
+    {Mode::Sport, "PERF"}, {Mode::Sport, "STUNT"},
     {Mode::Engine, "ENGINE"}, {Mode::Engine, "IMU"},
     {Mode::Diag, "DEVICES"}, {Mode::Diag, "SENSORS"}, {Mode::Diag, "SYSTEM"}, {Mode::Diag, "LATENCY"},
     {Mode::Config, "ENGINE"}, {Mode::Config, "LAMPS"}, {Mode::Config, "SPEED"}, {Mode::Config, "GEARS"},
     {Mode::Config, "ATTITUDE"}, {Mode::Config, "LOG"}, {Mode::Config, "SYSTEM"},
     {Mode::Config, "TRACK"}, {Mode::Config, "FUEL"}, {Mode::Config, "EXTRAS"},
 };
-const char* const MODE_NAME[int(Mode::Count)] = {"RIDE", "TRACK", "ENGINE", "DIAG", "CONFIG"};
+const char* const MODE_NAME[int(Mode::Count)] = {"RIDE", "TRACK", "SPORT", "ENGINE", "DIAG", "CONFIG"};
 
 static constexpr int N = int(ScreenId::Count);
 static SetGroup group_of(ScreenId s) { return SetGroup(int(s) - int(ScreenId::CfgEngine)); }
@@ -55,6 +56,11 @@ void Nav::move(int step, int count) { row = (row + step + count) % count; }
 NavResult Nav::button(const ButtonEvent& e) {
     const bool press = e.action == ButtonAction::Press, held = e.action == ButtonAction::Long;
     if (e.button != Button::E && press) sure = false;       // anything but a second E means no
+    if (overlay && e.button != Button::E) {
+        before_b_ = screen;                                 // if B stays down, its long press opens the list from here
+        if (e.button == Button::B && press) return {NavResult::Cancel, 0, CfgAction::None};
+        return {};
+    }
     switch (e.button) {
     case Button::A:
         if (held) go(ScreenId::Speed);
@@ -90,6 +96,7 @@ NavResult Nav::button(const ButtonEvent& e) {
             const bool accept = e_accepts(e);
             e_down_ = false;
             if (!accept) break;
+            if (overlay) return {NavResult::TapE, 0, CfgAction::None};
             if (menu) {
                 go(ScreenId(row));
             } else if (is_config(screen)) {

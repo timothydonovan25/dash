@@ -10,6 +10,7 @@ static NavResult tap(Nav& n, Button b) { hit(n, b, A::Press); return hit(n, b, A
 TEST(a_steps_through_modes) {
     Nav n;
     tap(n, Button::A); CHECK(n.screen == ScreenId::Race);
+    tap(n, Button::A); CHECK(n.screen == ScreenId::Perf);
     tap(n, Button::A); CHECK(n.screen == ScreenId::Engine);
     tap(n, Button::A); CHECK(n.screen == ScreenId::DiagDevices);
     tap(n, Button::A); CHECK(n.screen == ScreenId::CfgEngine);

@@ -45,6 +45,7 @@ void Model::read(int64_t now_us) {
     course = course_.show(gps_known && gps.speed_mph >= COURSE_MIN_MPH, gps.course_deg);
     if (course != UNKNOWN) course = course * 5 % 360;
 
+    g_gear_cal.read(cal);
     g_stunt.read(stunt);
     stunt_deg = stunt_.show(true, stunt.live.kind == StuntKind::None ? 0 : stunt.angle_deg);
 

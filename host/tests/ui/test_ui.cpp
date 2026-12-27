@@ -240,6 +240,52 @@ TEST(config_actions_reach_the_ride_task) {
         CHECK(g_ride_commands.exchange(0) == 1u << int(c.command));
     }
 }
+TEST(calibration_takes_the_screen_and_the_buttons) {
+    Bench b;
+    b.ui->nav.screen = ScreenId::CfgGears;
+    const auto ends = [&b](std::initializer_list<ButtonAction> acts, Button k) {
+        g_ride_commands = 0;
+        for (ButtonAction a : acts) b.ui->button({b.t, k, a});
+        return g_ride_commands.exchange(0);
+    };
+    const auto bit = [](RideCommand c) { return 1u << int(c); };
+    using A = ButtonAction;
+    for (auto p : {GearCalState::Ready, GearCalState::Measuring, GearCalState::GearDone, GearCalState::Review}) {
+        GearCalState c{};
+        c.phase = p, c.gear = 5, c.steady_ms = 10'000, c.wait = GearCalState::RatioMoves;
+        for (int i = 0; i < 5; i++) c.measured[i] = i == 2 ? 0 : 888.8f, c.error_pct[i] = -88.8f;
+        g_gear_cal.publish(c);
+        const bool review = p == GearCalState::Review;
+        CHECK(ends({A::Press, A::Release}, Button::E) == bit(review ? RideCommand::GearCalAccept : RideCommand::GearCalNext));
+        CHECK(ends({A::Press, A::Long, A::Release}, Button::E) == (review ? 0 : bit(RideCommand::GearCalSkip)));
+        CHECK(ends({A::Press, A::Release}, Button::B) == bit(RideCommand::GearCalCancel));
+        CHECK(ends({A::Press, A::Long, A::Release}, Button::A) == 0);
+        CHECK(ends({A::Press, A::Repeat, A::Release}, Button::D) == 0);
+        CHECK(b.ui->nav.screen == ScreenId::CfgGears && !b.ui->nav.menu && b.ui->nav.row == 0 && !b.ui->nav.editing);
+        tach(b, 14950); speed(b, 128); b.step(); b.flush();
+        CHECK(b.exact());
+        const Scene& s = b.ui->scene();
+        CHECK(strcmp(s[0].s, "GEAR CALIBRATION") == 0);
+        for (int i = 0; i < s.size(); i++) CHECK(s[i].r.empty() || (s[i].r.x0 >= -FONT_OVERHANG && s[i].r.x1 <= SCREEN_W + FONT_OVERHANG));
+    }
+    for (int w = 0; w <= int(GearCalState::RatioMoves); w++) {
+        g_gear_cal.publish({GearCalState::Measuring, GearCalState::Wait(w), 3, 5000, {}, {}});
+        b.step();
+        const Scene& s = b.ui->scene();
+        for (int i = 0; i < s.size(); i++) CHECK(s[i].r.x1 <= SCREEN_W + FONT_OVERHANG);
+    }
+    g_gear_cal.publish({});
+    b.step(); b.flush();
+    CHECK(b.exact() && strcmp(b.ui->scene()[0].s, "GEAR CALIBRATION") != 0);
+    CHECK(ends({A::Press, A::Release}, Button::A) == 0 && b.ui->nav.screen == ScreenId::Speed);
+}
+TEST(e_clears_perf) {
+    Bench b;
+    b.ui->nav.screen = ScreenId::Perf;
+    b.ui->button({b.t, Button::E, ButtonAction::Press});
+    b.ui->button({b.t, Button::E, ButtonAction::Release});
+    CHECK(g_ride_commands.exchange(0) == 1u << int(RideCommand::ClearPerf));
+}
 TEST(last_lap_blinks_only_for_five_seconds) {
     Bench b;
     b.ui->nav.screen = ScreenId::Race;
@@ -365,6 +411,14 @@ TEST(every_text_fits_the_screen_and_its_font) {
     for (LapRecord& r : table.lap) r = table.best;
     g_lap_table.publish(table);
     g_session.publish({1234.5f, 128, 88, 360'000, 1234, true, 12'345, -1234, 13'999});
+    PerfState p{};
+    for (int i = 0; i < int(PerfId::Count); i++) p.last[i] = p.best[i] = 59'990;
+    p.last_trap_mph = p.best_trap_mph = 128.8f;
+    g_perf.publish(p);
+    StuntState st{};
+    st.last = st.best_wheelie = st.best_stoppie = {StuntKind::Wheelie, StuntGrade::LoopOut, 40, 99'999, 25'600, 71, 12'345};
+    st.score = 9'999'999, st.count = 1234;
+    g_stunt.publish(st);
     tach(b, 14950); speed(b, 128); lean(b, -58); b.step(300);
     for (int i = 0; i < int(ScreenId::Count); i++) {
         b.ui->nav.screen = ScreenId(i), b.ui->nav.row = 0;
