@@ -18,6 +18,13 @@ bool storage_save_key_off();             // power task: the odometer entry; true
 bool storage_get(const char* key, uint64_t& v);   // other values in dn_tot
 bool storage_set(const char* key, uint64_t v);
 
+// sd.cpp, storage task only. After sd_mount() the card is the default FatFs drive.
+bool sd_card_in();
+bool sd_mount();
+void sd_unmount();
+bool sd_check();                         // asks the card for its status
+uint32_t sd_errors();
+
 void store_start();                      // store.cpp
 void power_start();                      // power.cpp
 void console_start();                    // console.cpp
