@@ -211,5 +211,12 @@ int main(int argc, char** argv) {
     save("44_stunt_live", true, &t);
     t.last = t.live, t.last.grade = StuntGrade::Smooth, t.last_us = s_now, t.live = {};
     save("45_stunt_result", true, &t);
+    Settings intro;                // a second start, with the splash and the sweep on
+    intro.splash = intro.start_sweep = 1;
+    g_settings.publish(intro), g_tach.publish({}), g_speed.publish({}), g_lamps.publish({});
+    static Ui again;
+    ok &= write_png(dir + "/50_splash.png", shoot(again));
+    s_now += 1'000'000, shoot(again), s_now += 400'000;
+    ok &= write_png(dir + "/51_sweep.png", shoot(again));
     return ok ? 0 : 1;
 }

@@ -197,3 +197,51 @@ At 150 mph one turn takes 9 s, less than the minimum lap, so each lap was two tu
 2. `sim lap 0`, `ride`. Success: `no line`, `decided all`.
 3. Outdoors, by bike or car, after a restart: ride above 10 mph, hold E on RACE, make two laps, stop. `ride` must show `track 0` or higher. Restart: "track found" within
    some seconds of the first fix, and `record` as before.
+
+## F. Display
+All nine steps are written, in `components/dash_ui/src`. 59 host tests pass. The screens are in `track_screens.cpp` and `ride_screens.cpp`.
+
+| What | How it works, where the requirement left it open |
+|---|---|
+| Modes | RIDE, TRACK, SPORT, ENGINE, DIAG, CONFIG, in the order of button A |
+| Maps | One view for both maps, two buffers of 8 kB in PSRAM. No antialiasing. The scale follows the trace, not the bike |
+| Delta bar | Left and green = faster. The end is 2 s |
+| Popups | One waits while an alert or a stunt has the strip. After 10 s of waiting it is dropped |
+| Slip bar | Left half wheelspin, right half lock-up. Red = front wheel, orange = rear. The end is 50 % (guess). The small mark is the peak |
+| Calibration | Any screen gives way to it. An alert still shows, and E answers the alert first |
+| "Forget track", "Service done" | E twice. Any other button or a long E means no |
+| Waypoint arrow | From the direction of travel above 3 mph, otherwise north is up |
+| Splash, sweep | They start when the settings are loaded, so SPEED can show for a moment before. Any rpm, speed or button ends them |
+
+**Counted in a host test, wire time computed at 80 ns per pixel** (the panel now runs at 13.33 MHz, 150 ns per pixel: about 1.9 times as long):
+
+| Update | Pixels | Wire time |
+|---|---|---|
+| SPEED: one digit / rpm only / riding, same as phase 1 | 19,422 / 1,796 / 22,319 | 1.58 / 0.19 / 1.91 ms |
+| RACE, rpm only | 264 | 0.05 ms |
+| RACE, rpm and a new tenth and delta | 5,872 | 0.54 ms |
+| Popup appears or goes | 20,160 | 1.64 ms |
+| Slip bar appears or goes | 4,800 | 0.41 ms |
+
+*Measured on the host, with sanitizers*: slowest strip 21 us on SPEED, about 160 us on a map with 2030 points.
+
+*Measured on the board*, `sim sweep 5500 9500 second`, ~10 s each, us, p50 / p99 / max. Wheels at 30 mph for the first two columns:
+
+| | SPEED | RACE | Lap map, `sim lap 60` |
+|---|---|---|---|
+| `rpm>pixel` | 223 / 4607 / **6461** (limit 5000) | 143 / 223 / 2744 | not on this screen |
+| `tach edge>latch` | 111 / 111 / 113 | 111 / 119 / 121 | 111 / 111 / 197 |
+| `imu sample>attitude` | 25 / 191 / 285 | 25 / 191 / 285 | 25 / 191 / 281 |
+
+- SPEED's maximum over the limit is as in phase 1 (6436, `BOARD.md` section 8).
+- `button>pixel` max 546, 6 presses. Full screen 23.4 ms, as before. The UI task has 10,456 bytes of stack free. No crash.
+- **Not seen**: nobody looked at the panel. Popups, slip bar, calibration, splash and sweep were not measured on the board.
+
+Pictures I looked at (`build-host-f/shots`): RACE, LAP, LAPS, MAP, SESSION, PERF, STUNT, TRIP, TRIP MAP, WAYPOINTS, FUEL, five CONFIG groups, jump list,
+alert, popup, live and result strip of a stunt, calibration while measuring, after a gear and at the end, slip bar, splash, sweep.
+
+**Board run**
+1. `hist reset`, `sim sweep 5500 9500 second 30 30`, `btn A` (RACE), wait 10 s, `hist`: `rpm>pixel` max < 5000.
+2. `sim lap 60`, `btn A 700`, `btn A`, `btn E 900`, then `btn B` three times: MAP draws an oval. A new best lap shows a popup.
+3. `set splash 1`, `set start_sweep 1`, restart without `sim`: splash 1 s, then the bar and the lamps on the screen go up and down once.
+4. A person must look at the text sizes on RACE while riding.
