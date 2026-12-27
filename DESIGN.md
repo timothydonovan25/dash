@@ -166,7 +166,7 @@ output age. With it, movement → attitude is ~0.85 ms. INT_ASYNC_RESET must be 
 ### 2.5 GPS
 
 At 9600 baud one character lasts 1.04 ms. An idle timeout alone would cost ~2 ms. So the receive threshold is
-one byte: 960 interrupts/s, core 0. At 115200 use 8 bytes plus a 2-character timeout (0.17 ms).
+one byte: 960 interrupts/s, core 0. At the running rate, 57600, use 8 bytes plus a 2-character timeout (0.35 ms).
 The RT task looks at `g_gps` every 1 ms. The larger delay is inside the receiver; `fix_us` corrects for
 it with the smallest arrival delay seen against UTC.
 

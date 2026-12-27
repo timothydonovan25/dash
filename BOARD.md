@@ -54,6 +54,18 @@ Found in dash-next:
 
 Open: the present firmware printed one crash dump at the restart after this trial. Cause unknown, dump not saved. Later restarts were clean.
 
+## 2026-12-27, bench session: fixes one by one, `tools/board.py`, warm restart, USB power
+
+### 1. GPS speed (57600 baud)
+| | Before (115200) | After (57600) |
+|---|---|---|
+| Present firmware after our trial | "GPS absent" until power is removed | "GPS ok, stuck at 1 Hz", in 5 of 5 trials |
+| dash-next | 115200 baud, 10 Hz | 57600 baud, 10 Hz, found at the first or second rate |
+
+- The answer is real: the present firmware now counts sentences from the module. "Stuck at 1 Hz" is its own reading and was not checked further.
+- The first trial found the module at 115200 and moved it. Later trials found it at 57600 within 1.8 s of the start.
+- The module had a fix during these trials, so GPS speed is a real source next to `sim`.
+
 ## To do
 1. SD hold up to 912 us and the 16 missed IMU samples (package C, with A).
 2. GPS and log lateness of 4-10 ms on core 0: find what blocks it (package C).

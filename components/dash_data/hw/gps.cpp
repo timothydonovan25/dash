@@ -29,7 +29,7 @@ bool open_port() {
 void set_baud(uint32_t baud) {
     uart_wait_tx_done(PORT, pdMS_TO_TICKS(100));          // the command that asked for it
     uart_set_baudrate(PORT, baud);
-    // Slow: every byte wakes us, because one character of waiting costs 1 ms. Fast: 8 bytes or 0.17 ms of silence.
+    // Slow: every byte wakes us, because one character of waiting costs 1 ms. Fast: 8 bytes or 0.35 ms of silence.
     uart_set_rx_full_threshold(PORT, baud < GPS_FAST_BAUD ? 1 : 8);
     uart_set_rx_timeout(PORT, 2);
     uart_flush_input(PORT);

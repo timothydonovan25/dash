@@ -108,7 +108,7 @@ struct Module {
             }
             const auto a = l.step(now, good, rate);
             if (a.send && port == baud && !deaf) {
-                if (strstr(a.send, "PMTK251,115200")) baud = 115200;
+                if (strstr(a.send, "PMTK251,57600*2C")) baud = 57600;
                 else if (strstr(a.send, "PMTK220,100") && lost-- <= 0) hz = 10;
             }
             if (a.baud) port = a.baud, bauds_tried++;
@@ -120,18 +120,18 @@ TEST(gps_link_cold_start) {
     GpsLink l;
     int64_t now = S;
     m.run(l, now, 5);
-    CHECK(m.baud == 115200 && m.port == 115200 && m.hz == 10 && l.locked());
+    CHECK(m.baud == 57600 && m.port == 57600 && m.hz == 10 && l.locked());
     m.baud = 9600, m.hz = 1;                                         // it lost power
     m.run(l, now, 12);
-    CHECK(m.port == 115200 && m.hz == 10);
+    CHECK(m.port == 57600 && m.hz == 10);
 }
 TEST(gps_link_already_fast_and_lost_command) {
     Module m;
-    m.baud = 115200, m.lost = 1;
+    m.baud = 57600, m.lost = 1;
     GpsLink l;
     int64_t now = S;
     m.run(l, now, 20);
-    CHECK(m.port == 115200 && m.hz == 10);
+    CHECK(m.port == 57600 && m.hz == 10);
 }
 TEST(gps_link_deaf_module_stays) {
     Module m;
@@ -145,12 +145,12 @@ TEST(gps_link_deaf_module_stays) {
     CHECK(m.bauds_tried == tried && m.port == 9600);                 // no more experiments
 }
 TEST(gps_link_other_rates) {
-    for (uint32_t b : {38400u, 57600u, 4800u}) {
+    for (uint32_t b : {38400u, 115200u, 4800u}) {
         Module m;
         m.baud = b;
         GpsLink l;
         int64_t now = S;
         m.run(l, now, 16);
-        CHECK(m.port == 115200 && m.hz == 10);
+        CHECK(m.port == 57600 && m.hz == 10);
     }
 }
