@@ -54,3 +54,14 @@
 2. **The start sweep moves the screen only.** The lamp test in `dash_rt` hides live rpm, and live data must win.
 3. **Automatic gear calibration is on by default**, because the requirement says "can be off". The service interval is 0 (off).
 4. **PERF and STUNT** sit in a mode of their own, SPORT. The requirement names no mode.
+
+## E. Riding features
+1. **Fuel load model.** burn = idle rate + (full rate - idle rate) x load. load = 0.2 x (rpm - 1800) / 7200 + 0.8 x power / 25 kW, each part limited to 0-1.
+   power = (200 kg x push of the IMU + 40 N rolling + 0.4 x v2 drag) x v. The push contains slope and acceleration. All numbers are guesses.
+   Correct it with the two burn settings: compare "used" with a refill.
+2. **A new store means a full tank** and a service at engine hour 0.
+3. **Stunts**: points, landing limits (40 and 100 degrees per second) and the slope filter are guesses. So is every slip limit.
+4. **Pitch comes from the IMU filter of phase 1.** Its error in a long wheelie is unknown.
+5. **The rider's own gear value that equals an old automatic one** is taken for the automatic one. The calibrated value then stays the base.
+6. **Sunrise test times** (London, New York, Sydney) were written from memory. Published times agree within 1 minute for Sydney (Time Out, same day)
+   and London (Diamond Geezer, solstice 2026). New York was not confirmed. The formula agrees with all six to 0.25 degrees.

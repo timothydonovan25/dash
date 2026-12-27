@@ -125,3 +125,34 @@ Changes to the design:
 - `DESIGN2.md`, `WORK2.md`; `dash/ride.h`, `trace.h`, `geo.h`, `kv.h`; 14 settings; the ride task with stubs `dash_lap` and `dash_ride`.
 - Real already: snapshot, commands, traces, night limit in the lamp tick, NVS namespace `dn_ride`. Stubs: `lap_*`, `ride_*`, `card_job()`.
 - Host: 6 test programs pass. Board: builds without warnings. **Not run on the board**: the lamp tick changed (night limit), so measure `tach edge>latch` again.
+
+## E. Riding features
+All eight steps are written, one class per feature in `components/dash_ride/src`. Every threshold is in `tuning.h`, guesses are marked. 51 host tests pass.
+Never tried on a ride: stunts, slip, fuel, gear calibration and the start of a timer run.
+
+| Feature | How it works, where the requirement left it open |
+|---|---|
+| Timers | A run starts when the push of the IMU starts, because the wheels show nothing before the first magnet. Without an IMU it starts at the first speed. Braking slower than 0.2 g on average is coasting: no result |
+| A dead wheel | One that dies ends the run. If one wheel was dead before, runs work with the other |
+| Session | Time and distance since power-on. Altitude and trip map take good fixes only (HDOP <= 3, 5 satellites) |
+| Guided gears | Time stands still while something moves. Another ratio for 2 s starts the gear again. Skip after a finished gear skips the next one |
+| Automatic gears | New values are applied at a stop only. One rpm/mph is the smallest step, so a value below 100 never changes |
+| Slip | Under 8 % or 8 mph = 0. The front is ignored in a wheelie, the rear in a stoppie |
+| Waypoints | A drop is written at once, START at the next stop |
+| Fuel | Stored once at the start of each stop. What idles away during that stop is lost at key-off |
+| Service | Unknown hours or an unreadable store: `enabled` = false. Nothing stored: hours count from engine hour 0 |
+| Stunts | `angle_deg` counts in the direction of the trick, so it is positive for a stoppie too. A jump during a trick cancels it |
+| Steep hill that starts suddenly | Looks like a wheelie at first. Found out when the pitch stands still for 3 s or the front wheel speeds up. Until then the live strip shows |
+| Night | Full brightness until sunset, night value from 6 degrees below. At most 0.4 % per second. Off works at once |
+
+*Measured on the board* (35 s, commit 16b5bee with F's build error corrected in a copy and a temporary console command; `sim` signals, 10 Hz GPS):
+`ride step` p50 / p99 / max 25 / 55 / **109 us** (limit 5000), laps included as far as they were then. 6832 bytes of the 8 kB stack stay free.
+`tach edge>latch` max 113 us, `imu sample>attitude` max 456 us, 0 dropped rows, no crash.
+Seen there: a timer run (60 ft in 4.34 s at a constant 10 mph), guided gear 1 to the end, fuel burn, START set by GPS.
+**Not seen on the board**: a write to `dn_ride` (test signals forbid it), stunts, automatic gears, night.
+
+**Board run**, when the console command `ride` of package D exists:
+1. `ride`: perf phase 1 (Staged), fuel valid, 1.60 gal.
+2. `hist reset`, `sim 4200 10 10`, wait 10 s, `ride`: session distance rises, 60 ft has a time near 4.3 s, burn above 0.18.
+3. `sim sweep 5500 9500 second 30 30`, wait 20 s, `hist`: `ride step` max < 1000 us.
+4. New start **without** `sim`, with a GPS fix: START is set. Restart: START is still there (first proof of `dn_ride`).
