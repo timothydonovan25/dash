@@ -24,11 +24,15 @@ public:
     const Scene& scene() const { return scene_[front_]; }
 private:
     void check_alerts();
+    void intro();
     void calibration_button(NavResult::Kind k, GearCalState::Phase p);
     Scene scene_[2];
     int front_ = 0;
     bool all_ = true, forced_ = true;       // redraw everything; rebuild a slow screen now
     bool was_recording_ = false;
+    enum class Intro : uint8_t { Waiting /* for the settings */, Splash, Sweep, Done } intro_ = Intro::Waiting;
+    int64_t intro_us_ = 0;                  // start of the present part
+    bool rpm_faked_ = false;                // the last picture had a rev bar that is not the engine's
     int64_t next_slow_us_ = 0, pressed_us_ = 0;
 };
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a);   // screens.cpp

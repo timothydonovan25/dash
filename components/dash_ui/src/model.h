@@ -40,6 +40,7 @@ struct Model {
     GearCalState cal;
     SlipState slip;
     ServiceState service;
+    bool splash = false;                          // the start picture hides everything
     const Popup* popup = nullptr;                 // message for the bottom strip
     bool speed_known, att_known, gps_known, log_seen;
 

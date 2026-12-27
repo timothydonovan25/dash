@@ -325,6 +325,11 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
     s.text(FONT_SMALL, 474, 298, R, WHITE, "E: OK");
 }
 
+static void splash_screen(Scene& s) {
+    for (int i = 0; i < 8; i++) s.fill(box(120 + i * 30, 120, 24, 12), i < 3 ? GREEN : i < 6 ? YELLOW : RED);
+    s.text(FONT_MID, 240, 150, C, WHITE, "DASH");
+}
+
 // Over the top of any screen while a wheel slips: left half = wheelspin, right half = lock-up, growing to the middle.
 // Always the same number of items, so that nothing after them moves in the list. Off = all of them empty.
 static constexpr float SLIP_FULL_PCT = 50;                   // (guess) end of each half
@@ -343,7 +348,9 @@ static void slip_bar(Scene& s, const Model& m) {
 }
 
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
-    if (m.calibrating()) {
+    if (m.splash) {
+        splash_screen(s);
+    } else if (m.calibrating()) {
         gear_cal_screen(s, m);
     } else if (n.menu) {
         menu_screen(s, n);

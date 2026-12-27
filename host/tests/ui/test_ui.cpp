@@ -367,6 +367,81 @@ TEST(both_maps_share_one_view) {
     }
     CHECK(bad == 0);
 }
+static void start_with(Bench& b, int splash, int sweep) {
+    Settings s;
+    s.splash = splash, s.start_sweep = sweep;
+    g_settings.publish(s);
+    g_tach.publish({}), g_speed.publish({}), g_lamps.publish({}), g_attitude.publish({});
+    b.step(); b.flush();
+}
+TEST(splash_and_sweep_are_off_by_default) {
+    Bench b;
+    start_with(b, 0, 0);
+    const std::vector<Color> first = b.panel;
+    for (int i = 0; i < 300; i++) { b.step(); b.flush(); CHECK(b.pixels == 0); }
+    CHECK(b.panel == first);
+}
+TEST(splash_then_sweep_then_the_real_picture) {
+    Bench plain, b;
+    start_with(plain, 0, 0);
+    start_with(b, 1, 1);
+    CHECK(strcmp(b.ui->scene()[8].s, "DASH") == 0);
+    int top = 0;
+    for (int i = 0; i < 99; i++) { b.step(); b.flush(); CHECK(b.ui->model.splash); }
+    for (int i = 0; i < 100; i++) {
+        b.step(); b.flush();
+        CHECK(!b.ui->model.splash && b.exact());
+        top = std::max(top, b.ui->model.rpm_px);
+    }
+    CHECK(top == Model::BAR_W);
+    b.step(); b.flush();
+    CHECK(b.ui->model.rpm_px == 0 && b.panel == plain.panel);
+    CHECK(b.ui->rpm_us == 0);                                // the sweep is not a latency sample
+}
+TEST(live_data_or_a_button_ends_the_intro) {
+    {
+        Bench b;
+        start_with(b, 1, 1);
+        tach(b, 1500); b.step(); b.flush();
+        CHECK(!b.ui->model.splash && b.ui->model.rpm == 1500 && b.exact());
+        g_tach.publish({});
+        b.step(); CHECK(b.ui->model.rpm_px == 0);            // and it does not come back
+    }
+    {
+        Bench b;
+        start_with(b, 0, 1);
+        b.step(300); CHECK(b.ui->model.rpm_px > 200);
+        speed(b, 5); b.step(); CHECK(b.ui->model.rpm_px == 0);
+    }
+    {
+        Bench b;
+        start_with(b, 1, 0);
+        b.ui->button({b.t, Button::B, ButtonAction::Press});
+        b.step(); b.flush();
+        CHECK(!b.ui->model.splash && b.ui->nav.screen == ScreenId::Minimal && b.exact());
+    }
+    g_settings.publish(Settings{});
+}
+TEST(map_render_time_per_strip) {
+    using Clock = std::chrono::steady_clock;
+    static TracePoint buf[Trace::CAP];
+    static Bench& b = *new Bench;
+    b.ui->model.map.init();
+    b.ui->nav.screen = ScreenId::LapMap;
+    g_lap_trace.init(buf, 1, 5);
+    g_lap_trace.restart(42, -71);
+    for (int i = 0; i < 2040; i++) g_lap_trace.add(42 + 0.01 * std::sin(i * 0.05) * std::cos(i * 0.003), -71 + 0.013 * std::cos(i * 0.05));
+    b.step();
+    std::vector<Color> px(STRIP_PX);
+    double worst = 0;
+    for (int x = 0; x < SCREEN_W; x += 32) {
+        const auto t0 = Clock::now();
+        for (int i = 0; i < 50; i++) { Canvas c(px.data(), box(x, 0, 32, SCREEN_H)); b.ui->render(c); }
+        worst = std::max(worst, std::chrono::duration<double, std::micro>(Clock::now() - t0).count() / 50);
+    }
+    printf("  slowest MAP strip %.0f us with %u points (host, with sanitizers)\n", worst, unsigned(b.ui->model.map.count()));
+    CHECK(b.ui->model.map.count() > 1500);
+}
 TEST(e_clears_perf) {
     Bench b;
     b.ui->nav.screen = ScreenId::Perf;

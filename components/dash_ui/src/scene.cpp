@@ -160,7 +160,7 @@ static void diff_item(const Item& a, const Item& b, Damage& out) {
         }
         if (a.kind == Item::Kind::Map && a.version == b.version && b.count - a.count < 64) {   // the line grew
             const TracePoint* p = static_cast<const MapView*>(b.ref)->px();
-            for (uint32_t k = std::max(a.count, 1u); k < b.count; k++)
+            for (uint32_t k = std::max<uint32_t>(a.count, 1); k < b.count; k++)
                 out.add(intersect(around(p[k - 1].x, p[k - 1].y, p[k].x, p[k].y, MapView::HALF), b.r));
             return;
         }
