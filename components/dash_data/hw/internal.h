@@ -1,8 +1,10 @@
 // Calls between the driver files of this package.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "byte_queue.h"
 #include "dash/tasks.h"
 
 namespace dash {
@@ -22,10 +24,17 @@ bool storage_set(const char* key, uint64_t v);
 bool sd_card_in();
 bool sd_mount();
 void sd_unmount();
-bool sd_check();                         // asks the card for its status
 uint32_t sd_errors();
 
+// log.cpp. Takes rows and tuning records into PSRAM queues; never touches the card.
+extern ByteQueue g_csv_queue, g_tune_queue;               // producer: log task, consumer: storage task
+extern std::atomic<bool> g_take_rows;                     // false = no card: rows are not made, so not "dropped"
+struct LogCounts { uint32_t rows, dropped_rows, tune_dropped; };
+LogCounts log_counts();
+void log_start();
+
 void store_start();                      // store.cpp
+const char* store_log_excerpt();         // console: start and end of the ride log, read back from the card
 void power_start();                      // power.cpp
 void console_start();                    // console.cpp
 }  // namespace dash

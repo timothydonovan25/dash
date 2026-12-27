@@ -57,6 +57,7 @@ bool s_ready;
 uint32_t s_errors;
 
 DRESULT done(SdError e) {
+    esp_task_wdt_reset();                                 // a scan of a large FAT is thousands of quick reads
     if (e == SdError::None) return RES_OK;
     s_errors++;
     return RES_ERROR;
@@ -110,6 +111,5 @@ void sd_unmount() {
     f_mount(nullptr, "", 0);
     s_ready = false;
 }
-bool sd_check() { return s_ready && s_card.check() == SdError::None; }
 uint32_t sd_errors() { return s_errors; }
 }  // namespace dash

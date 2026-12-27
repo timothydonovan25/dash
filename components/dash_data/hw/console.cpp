@@ -119,7 +119,9 @@ void run(char* line) {
     else if (is("health")) cmd_health();
     else if (is("stat")) cmd_stat();
     else if (is("top")) cmd_top();
-    else if (is("sim") && parse_sim(w, sig)) { rt_test_signal(sig); out("ok\n"); }
+    else if (is("log")) {
+        for (const char* p = store_log_excerpt(); *p; p += strnlen(p, 200)) out("%.200s", p);
+    } else if (is("sim") && parse_sim(w, sig)) { rt_test_signal(sig); out("ok\n"); }
     else if (is("btn") && parse_btn(w, b, ms)) { rt_test_button(b, ms); out("ok\n"); }
     else if (is("set") && parse_set(w, id, v)) {
         settings_set(id, v);
@@ -132,7 +134,7 @@ void run(char* line) {
         usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));
         abort();
     } else {
-        out("dash-next %s\nhist [reset] | health | stat | top | set [<key> <value>] | crash\n"
+        out("dash-next %s\nhist [reset] | health | stat | top | log | set [<key> <value>] | crash\n"
             "sim <rpm> [second] [front mph] [rear mph] | sim off | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
     }
 }
