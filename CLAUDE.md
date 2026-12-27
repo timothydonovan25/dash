@@ -49,6 +49,7 @@ current firmware version is in `firmware.txt`.
 | Release images and C6 images | `releases/README.md` |
 | K-line ECU adapter (separate board, not ordered as far as the repo knows) | `kline-adapter/review.md` |
 | Per-component notes | `components/*/README.md` |
+| The clean-room rewrite, built by agents that must not see this repo's code: `git subtree` copy of `~/code/dash-next`, edit it there | `dash-next/BRIEF.md` |
 | Superseded: S3 board, S3 respin, platform choice, first K-line adapter; `panel_test/` (an S3 panel test) | `docs/history/` — reasoning only, not current facts |
 | Choosing a sunlight-readable panel; enclosure rules (ASA, no fan, gaskets, isolators) | `docs/history/p4-platform-selection.md` §4, §7 (the one live part of it) |
 
