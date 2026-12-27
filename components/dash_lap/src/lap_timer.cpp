@@ -26,6 +26,7 @@ void LapTimer::set_line(double lat, double lon, float heading_deg, const GpsStat
     line_ = {0, 0, heading_deg};
     start_us_ = 0;
     last_ = timed(at) ? local(at) : Fix{};
+    before_ = {};
 }
 bool LapTimer::arm() {
     const bool was = start_us_ != 0;
@@ -33,6 +34,7 @@ bool LapTimer::arm() {
     return was;
 }
 Result LapTimer::fix(const GpsState& g, const Rules& r) {
+    before_ = {};
     if (!has_line_ || !timed(g)) return {};
     const Fix now = local(g);
     const Fix before = last_;
@@ -41,15 +43,16 @@ Result LapTimer::fix(const GpsState& g, const Rules& r) {
     const bool jump = now.t_us < before.t_us;
     if (start_us_ && (jump || now.t_us - start_us_ > MAX_LAP_US)) {
         start_us_ = 0;
-        return {Result::Stop, now.t_us, 0};
+        return {Result::Stop, now.t_us, 0, {}};
     }
     if (!before.t_us || jump) return {};
+    before_ = before;
     if (now.t_us - before.t_us > MAX_GAP_US) {
         // Nobody saw when the line was crossed. The lap must not go on as if it had not been
         const float way = std::hypot(now.p.x_m - before.p.x_m, now.p.y_m - before.p.y_m);
         if (!start_us_ || !cross(line_, r.half_m + way, before, now).t_us) return {};
         start_us_ = 0;
-        return {Result::Stop, now.t_us, 0};
+        return {Result::Stop, now.t_us, 0, {}};
     }
     left_ |= geo_distance_m(now.p) > LEAVE_M;
     const Crossing c = cross(line_, r.half_m, before, now);
@@ -57,7 +60,7 @@ Result LapTimer::fix(const GpsState& g, const Rules& r) {
     const int64_t start = start_us_;
     start_us_ = c.t_us;
     left_ = false;
-    if (!start) return {Result::Start, c.t_us, 0};
-    return {Result::Finish, c.t_us, int32_t((c.t_us - start + 500) / 1000)};
+    if (!start) return {Result::Start, c.t_us, 0, c.p};
+    return {Result::Finish, c.t_us, int32_t((c.t_us - start + 500) / 1000), c.p};
 }
 }  // namespace dash::lap
