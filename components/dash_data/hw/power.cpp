@@ -1,4 +1,4 @@
-// Supply sampler. ADC1 channel 4 at 20 kHz with DMA; the interrupt averages 1 ms and decides on key-off.
+// Supply sampler. ADC1 channel 4 at 16 kHz with DMA; the interrupt averages 1 ms and decides on key-off.
 #include <algorithm>
 #include <atomic>
 #include "esp_adc/adc_cali.h"
@@ -15,7 +15,9 @@
 
 namespace dash {
 namespace {
-constexpr uint32_t SAMPLE_HZ = 20'000, FRAME_BYTES = SAMPLE_HZ / 1000 * SOC_ADC_DIGI_RESULT_BYTES;
+// The driver invalidates the cache per frame: a frame must be whole 64-byte lines. 16 samples x 4 bytes = 1 ms.
+constexpr uint32_t SAMPLE_HZ = 16'000, FRAME_BYTES = SAMPLE_HZ / 1000 * SOC_ADC_DIGI_RESULT_BYTES;
+static_assert(FRAME_BYTES % CONFIG_CACHE_L1_CACHE_LINE_SIZE == 0 && FRAME_BYTES % CONFIG_CACHE_L2_CACHE_LINE_SIZE == 0);
 constexpr adc_channel_t CHANNEL = ADC_CHANNEL_4;          // GPIO20
 constexpr int CAL_STEP = 256;
 int32_t s_cal_mv[4096 / CAL_STEP + 1];                    // pin mV at raw = i * CAL_STEP
