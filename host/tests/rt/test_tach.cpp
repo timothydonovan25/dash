@@ -6,13 +6,13 @@ using namespace dash;
 namespace {
 struct Run {                       // plays edges with the 1 kHz tick in between
     Tach t;
-    int64_t now = 1'000'000;
+    int64_t now = 1'000'000, s_last = 0;
     int32_t low = 1 << 30, high = 0;
     explicit Run(int turns = 1, int smooth = 5) { t.configure(turns, smooth); }
     void watch() { const int r = t.state().rpm; if (r < low) low = r; if (r > high) high = r; }
     void reset() { low = 1 << 30; high = 0; }
     void to(int64_t until) { while (now / 1000 < until / 1000) { now += 1000 - now % 1000; t.tick(now); watch(); } now = until; }
-    void spark(int64_t at) { to(at); t.edge(at); watch(); }
+    void spark(int64_t at) { to(at); CHECK(t.edge(at) || at - s_last < Tach::REFRACTORY_US); s_last = at; watch(); }
     void sparks(int n, int64_t period) { for (int i = 0; i < n; i++) spark(now + period); }
     int rpm() const { return t.state().rpm; }
 };

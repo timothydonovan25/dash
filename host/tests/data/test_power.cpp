@@ -99,3 +99,18 @@ TEST(power_weak_bad_and_usb) {
     CHECK(w.s.kind == SupplyKind::Usb && w.s.rest_v == 0 && w.s.verdict == BatteryVerdict::Unknown);
     CHECK_NEAR(w.s.volts, 4.7, 0.001);
 }
+TEST(power_sag_with_the_engine_running_is_not_cranking) {
+    Bike b;
+    b.run(8, 12600, 12600, 0);
+    CHECK(b.s.rest_v == 0 && b.s.verdict == BatteryVerdict::Unknown);   // not settled yet
+    b.run(20, 12600, 12600, 0);
+    b.run(5, 11000, 10000, 300);
+    b.run(20, 13500, 13400, 1500);
+    b.run(5, 9000, 8500, 1500);
+    CHECK_NEAR(b.s.crank_min_v, 10, 0.01);
+    CHECK_NEAR(b.s.rest_v, 12.6, 0.02);
+    b.run(40, 14200, 14100, 4000);
+    CHECK(b.s.charge_v == 0);                                  // needs 5 s of charging
+    b.run(20, 14200, 14100, 4000);
+    CHECK(b.s.charge_v > 13);
+}

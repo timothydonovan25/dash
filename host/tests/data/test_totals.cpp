@@ -81,6 +81,21 @@ TEST(totals_trip_reset_and_counter_restart) {
     kv.m["trip_b"] = 999'999;                                   // a start ahead of the odometer is not a huge trip
     CHECK(u.load(kv) && u.get().trip_b_mm < 100'000);
 }
+TEST(totals_trips_go_on_after_a_restart) {
+    FakeKv kv;
+    kv.m = {{"tot", totals_pack(5'000'000, 60)}, {"trip_a", 20'000}, {"trip_b", 30'000}, {"top", 555}};
+    TotalsKeeper t;
+    CHECK(t.load(kv) && t.get().trip_a_mm == 3'000'000 && t.get().trip_b_mm == 2'000'000);
+    CHECK_NEAR(t.get().top_mph, 55.5, 0.01);
+    t.update(S, 0, false, 0);
+    CHECK(!t.save_due(9 * S));
+    t.update(2 * S, 0, false, 60);                              // only the top speed is new
+    CHECK(t.save_due(9 * S) && t.save(kv) && kv.m["top"] == 600);
+    FakeKv dead;                                                // first start on a flash that takes no writes
+    dead.fail_writes = true;
+    TotalsKeeper u;
+    CHECK(!u.load(dead) && !u.get().valid);
+}
 TEST(totals_moved_before_load_and_test_signal) {
     FakeKv kv;
     kv.m = {{"tot", totals_pack(1'000'000, 3600)}, {"trip_a", 0}};

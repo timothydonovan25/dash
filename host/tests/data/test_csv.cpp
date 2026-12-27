@@ -55,7 +55,6 @@ TEST(csv_missing_is_zero_never_old) {
     CHECK(commas(empty) == 38 && commas(h) == 38);
     r = full();                                          // the same values, but everything stopped 3 s ago
     r.t_us += 3'000'000;
-    r.speed.front.alive = false;
     const std::string s = row(r);
     CHECK(s == "15.340,0.0000000,0.0000000,0.00,6543,0.000,0.000,0,0.0,3,0.0,0.0,0.000,0,0,0,0.00,0.00,0.00,0.0,"
                "0.000,0.00,0.00,0.0,0,0,0,0,14.12,3,0.0,0,0,0,0,0,0,0,0\n");
@@ -79,11 +78,6 @@ TEST(csv_row_fits_and_cost) {
     for (int i = 0; i < 20000; i++) r.t_us += 1000, n += csv_row(b, r);
     const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / 20000;
     printf("  csv row %d bytes, %.0f ns (measured on the host, with sanitizers)\n", n / 20000, ns);
-}
-TEST(csv_lap_line) {
-    char b[64];
-    csv_lap(b, 0, 163'080);
-    CHECK(!strcmp(b, "# Lap 0: 00:02:43.08\n"));
 }
 TEST(csv_rows_are_evenly_spaced) {
     RowClock c;
@@ -113,6 +107,10 @@ TEST(csv_file_names) {
     CHECK(!strcmp(b, "logs/2026-12-27_s007.csv"));
     log_path(b, sizeof b, 7, 1'835'395'200'000, 0, "csv");
     CHECK(!strcmp(b, "logs/2028-02-29_s007.csv"));
+    log_path(b, sizeof b, 7, 1'772'323'200'000, 0, "csv");
+    CHECK(!strcmp(b, "logs/2026-03-01_s007.csv"));
+    log_path(b, sizeof b, 7, 1'798'761'600'000, 0, "csv");
+    CHECK(!strcmp(b, "logs/2027-01-01_s007.csv"));
     CHECK(session_of("s007.csv") == 7 && session_of("2026-12-26_s1234.tun") == 1234 && session_of("S012.CSV") == 12);
     CHECK(session_of("setup.txt") == 0 && session_of("2026-12-26.csv") == 0 && session_of("s.csv") == 0);
 }

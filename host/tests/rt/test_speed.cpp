@@ -269,6 +269,8 @@ TEST(gear_table_clutch_neutral) {
     CHECK(o.gear == 4);
     run(400, false, 1500, 0);                           // standing with the clutch in
     CHECK(o.gear == -1 && !o.neutral);
+    run(10, true, 1500, 0);                             // the switch chatters
+    CHECK(!o.neutral);
     run(30, true, 1500, 0);
     CHECK(o.gear == 0 && o.neutral);
     run(30, false, 1500, 0);

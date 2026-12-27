@@ -89,7 +89,6 @@ static void publish() {
 }
 static void press(Ui& ui, Button b, ButtonAction a) { ui.button({s_now, b, a}); }
 static std::vector<Color> shoot(Ui& ui) {
-    s_now += 300'000;              // DIAG refreshes 4 times per second
     ui.update(s_now);
     ui.damage.add(SCREEN);
     std::vector<Color> im(SCREEN_W * SCREEN_H), px(STRIP_PX);
@@ -110,8 +109,12 @@ int main(int argc, char** argv) {
     const std::string dir = argc > 1 ? argv[1] : ".";
     static Ui ui;
     bool ok = true;
-    auto save = [&](const std::string& name) { ok &= write_png(dir + "/" + name + ".png", shoot(ui)); };
-    save("00_boot_unknown");
+    auto save = [&](const std::string& name, bool live = true) {
+        s_now += 300'000;          // DIAG refreshes 4 times per second
+        if (live) publish();       // older values would be shown as unknown
+        ok &= write_png(dir + "/" + name + ".png", shoot(ui));
+    };
+    save("00_boot_unknown", false);
     for (int i = 0; i < int(Dev::Count); i++) health_set(Dev(i), DevState::Ok);
     for (int i = 0; i < 300; i++) for (Probe p : {Probe::RpmPixel, Probe::TachLatch, Probe::FullScreen}) probe(p, 100 + i * 5);
     for (int i = 0; i < 600; i++) {
@@ -124,7 +127,6 @@ int main(int argc, char** argv) {
     }
     for (int i = 0; i < int(ScreenId::Count); i++) {
         ui.nav.screen = ScreenId(i), ui.nav.row = i % 3;
-        publish();
         char n[40];
         snprintf(n, sizeof n, "%02d_%s_%s", i + 1, MODE_NAME[int(SCREEN_INFO[i].mode)], SCREEN_INFO[i].name);
         save(n);

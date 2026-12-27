@@ -27,7 +27,6 @@ void rt_irq_init();                                   // RT task: installs every
 enum class Edge : uint8_t { Tach, Front, Rear };
 void rt_soft_edge(Edge e);                            // software trigger of the capture hardware, any context
 void rt_lamp_test();                                  // any task
-void rt_test_mark_used();
 
 // ---- pod.cpp ----
 void pod_start();

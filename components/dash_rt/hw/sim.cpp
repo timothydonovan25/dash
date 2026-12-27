@@ -94,6 +94,5 @@ void rt_test_signal(const TestSignal& s) {
     }
     portEXIT_CRITICAL(&s_mux);
 }
-void rt_test_mark_used() { s_used = true; }
 bool rt_test_used() { return s_used; }
 }  // namespace dash
