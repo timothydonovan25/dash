@@ -8,6 +8,7 @@
 #include "session.h"
 #include "slip.h"
 #include "stunts.h"
+#include "sun.h"
 #include "waypoints.h"
 
 namespace dash {
@@ -20,6 +21,7 @@ static Slip s_slip;
 static Waypoints s_waypoints;
 static Fuel s_fuel;
 static Service s_service;
+static Night s_night;
 
 void ride_init() {
     g_trip_trace.init(static_cast<TracePoint*>(big_alloc(Trace::CAP * sizeof(TracePoint))), tune::TRIP_UNIT_M, tune::TRIP_STEP_M);
@@ -38,5 +40,6 @@ void ride_step(const RideInput& in) {
     s_waypoints.step(in, stop);
     s_fuel.step(in, stop);
     s_service.step(in, stop);
+    s_night.step(in);
 }
 }  // namespace dash

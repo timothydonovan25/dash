@@ -89,4 +89,8 @@ inline constexpr float ROAD_STILL_DEG = 1.5f;         // (guess)
 inline constexpr float ROAD_CALM_S = 0.3f;            // (guess) average that takes the engine's shaking out
 inline constexpr int64_t ROAD_STILL_US = 3'000'000;   // (guess)
 inline constexpr float ROAD_FASTER_MPH = 4;           // (guess)
+
+// Night dimming: full brightness down to the first sun height, night brightness from the second, a straight line between
+inline constexpr float SUN_DAY_DEG = 0, SUN_NIGHT_DEG = -6;   // (guess) sunset, end of civil twilight
+inline constexpr float NIGHT_FADE_PCT_S = 0.4f;       // (guess) fastest change: 70 % in 3 minutes
 }  // namespace dash::tune
