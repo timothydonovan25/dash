@@ -15,7 +15,7 @@
 namespace dash {
 namespace {
 constexpr uint32_t CHUNK = 16 * 1024;
-constexpr int64_t SYNC_US = 5'000'000, RETRY_US = 1'000'000;
+constexpr int64_t SYNC_US = 4'000'000 /* with LapRows::HOLD_US at most 6.5 s are lost */, RETRY_US = 1'000'000;
 constexpr uint32_t PATH = 48;
 
 // One log file, fed from a queue. Bytes leave the queue only after f_sync.

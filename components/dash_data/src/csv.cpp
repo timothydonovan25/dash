@@ -35,7 +35,7 @@ struct Writer {
 };
 }  // namespace
 
-int csv_row(char* out, const RowInput& r) {
+int csv_row(char* out, const RowInput& r, const RowLap& lap) {
     Writer w{out};
     const auto num = [&w](double v, int decimals) { w.comma(); w.fixed(v, decimals); };
     const bool fix = gps_fresh(r.gps, r.t_us);
@@ -57,15 +57,16 @@ int csv_row(char* out, const RowInput& r) {
     num(r.tach.rpm, 0);
     num(att(r.attitude.fwd_g), 3);                        // X
     num(att(r.attitude.lat_g), 3);                        // Y
-    num(0, 0);                                            // Lap: phase 2
+    num(lap.timing ? lap.lap : 0, 0);
     num(gps(double(r.gps.course_deg)), 1);
     num(r.gear.gear > 0 ? r.gear.gear : 0, 0);
     num(att(r.attitude.lean_deg), 1);
     num(att(r.attitude.pitch_deg), 1);
     num(att(r.attitude.vert_g), 3);
-    num(0, 0);                                            // LapTime: phase 2
+    w.comma();                                            // LapTime: seconds since the crossing
+    lap.timing ? w.scaled_int((r.t_us - lap.start_us) / 1000, 3, 1000) : w.integer(0);
     num(fix ? r.gps.sats : 0, 0);
-    num((r.gear.neutral ? 1 : 0) | (imu && r.attitude.airborne ? 2 : 0) | (fix ? 4 : 0), 0);
+    num((r.gear.neutral ? 1 : 0) | (imu && r.attitude.airborne ? 2 : 0) | (fix ? 4 : 0) | (lap.timing ? 8 : 0), 0);
     num(double(f.mph), 2);
     num(double(b.mph), 2);
     num(gps(double(r.gps.speed_mph)), 2);
@@ -82,6 +83,11 @@ int csv_row(char* out, const RowInput& r) {
     for (int i = 0; i < 8; i++) num(0, 0);                // ThrottlePct ... GpsPhone
     *w.p++ = '\n';
     return int(w.p - out);
+}
+
+int csv_lap(char* out, uint16_t lap, int32_t ms) {
+    const unsigned cs = unsigned(ms + 5) / 10;
+    return snprintf(out, CSV_ROW_MAX, "# Lap %u: %02u:%02u:%02u.%02u\n", lap, cs / 360'000, cs / 6000 % 60, cs / 100 % 60, cs % 100);
 }
 
 int64_t RowClock::due(int64_t now, int32_t hz, uint32_t& skipped) {
