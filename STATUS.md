@@ -36,4 +36,41 @@ See every screen: `cmake --build build-host --target shots && build-host/shots <
 5. After a power-on `boot>first frame` < 500 ms. After a restart it is ~115 ms longer, because the panel needs 120 ms before it wakes.
 
 ## C. Data
-- Stub.
+Steps 1-9 are written and build. The logic is tested on the host. Nothing has run on the board.
+
+| Step | Where | Host tests |
+|---|---|---|
+| Totals, settings | `src/totals`, `hw/nvs` | failed reads and writes, first start, trips, limits |
+| Supply, key-off | `src/power`, `hw/power` | filter decay, crank dip, sag, noise, USB, verdicts |
+| Console | `src/command`, `hw/console` | words and limits |
+| SD | `src/sd_proto`, `hw/sd` | a simulated card at byte level: SDHC, SDSC, v1, CRC errors, pulled out, 250 ms busy, strict cards |
+| Ride log | `src/csv`, `src/byte_queue`, `hw/log`, `hw/store` | exact text, spacing, 10 s stall, loss since the last sync. `hw/store` itself is not tested |
+| GPS | `src/nmea`, `hw/gps` | damaged lines, midnight, leap seconds, jitter and drift, deaf module, lost command |
+| Tuning log | `hw/log`, `tools/tune2csv.py` | `python3 host/tests/data/test_tune2csv.py` |
+| Health, restart | `hw/system`, `hw/store` | none |
+| Install | `INSTALL.md`, `tools/otadata.py` | `python3 host/tests/data/test_otadata.py` |
+
+Numbers:
+- SD bus hold: 223 us per block (*computed* by the simulated card: 20 MHz, 2 us per call).
+- Key-off flag: 3 ms after the supply stops at 12.6 V (*computed*, 1.8 ms input filter).
+- CSV row: 154 bytes, ~1 us (*measured on the host*, with sanitizers).
+- `GpsUse` starts when the task has the byte. The UART interrupt and the task switch before it are not included.
+- `SpiHold` also counts the card start at 400 kHz (up to ~320 us per command, *computed*). Run `hist reset` after the mount.
+
+Changes to the design:
+- The log task, not the storage task, empties the tuning rings: a busy card can block the storage task longer than the 270 ms that a ring holds.
+- Queued bytes are freed only after `f_sync`. After a card failure the file is cut to its last synced size and written again from there.
+- Key-off that lasts 500 ms was no key-off: the flag clears and the display comes back (long crank, sag, USB).
+- Reads release the bus during the card's access time, with a fallback for cards that refuse.
+- `tools/otadata.py` is an extra file. The first start needs the state NEW: the bootloader aborts an entry written as PENDING_VERIFY.
+
+Open: `SystemState.imu_c` is always 0, because no topic carries the IMU temperature. DIAG must not show it as a reading.
+
+**Board run** (last `data:` commit). `set` writes flash only while the wheels stand still, so use `sim` without speeds for the flash test.
+1. `health`, `stat`: SUPPLY ok, `kind 1` (USB), ~4-5 V. TOTALS ok. CARD ok and `mounted 1` within ~2 s. GPS ok, `baud 115200 rate 10 Hz`, `bad` no longer rising.
+2. `hist reset`, `set tune_log 1`, `set log_hz 50`, `sim 9000 second 30 30`, wait 60 s, `hist`, `stat`: `sd holds spi` p99 < 300 us, `gps end>published` max < 2 ms,
+   `dropped_rows 0`, `tune_dropped 0`, `card_errors 0`, `imu_missed 0`, rows +3000.
+3. `log`: header lines 1 and 2, then rows 0.020 s apart, RPM near 9000.
+4. `sim 9000 second`, then `set lead_ms 10` and `set lead_ms 0` once a second for 30 s, `hist`: `tach edge>latch` max unchanged.
+5. `top`: cpu per task and free stack. Send `hist reset` after it, because `top` holds a kernel lock.
+6. Last, `crash`: the old firmware must start (`INSTALL.md` step 6).

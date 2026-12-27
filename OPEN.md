@@ -27,3 +27,12 @@
 6. Rpm is shown in steps of 50, so that the last digits do not churn.
 
 ## C. Data
+1. **CSV details that the brief does not give**: `Time` counts from power-on; `GpsUtc` is Unix seconds with milliseconds; `SlipPct` is the rear wheel;
+   `Gear` is 0 for neutral and unknown; decimals are chosen. Compare one row with a file of the old firmware before you rely on an overlay.
+2. **Odometer starts at 0** in `dn_tot`. The old firmware's total is not read.
+3. **An odometer entry that is missing beside existing trip entries** counts as a failed read. Totals then stay invalid and nothing is written.
+4. **Battery verdict limits** are for a 12 V lead-acid battery and are chosen: rest < 12.3 V weak, < 11.8 V bad; cranking < 9.5 V weak, < 8 V bad; charging < 13 V.
+5. **GPS time** is late by the receiver's smallest output delay, which is unknown (tens of ms). `fix_us` is late by the same amount.
+6. **Card formats**: FAT16 and FAT32 only. exFAT (most cards above 32 GB) needs a reformat.
+7. **Session numbers** continue above every log on the card, also those of the old firmware.
+8. **The board's bootloader** is assumed to have rollback on. `INSTALL.md` step 6 proves it.
