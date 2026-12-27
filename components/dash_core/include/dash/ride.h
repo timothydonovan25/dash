@@ -170,6 +170,10 @@ extern Topic<int64_t> g_lap_decided_us;
 // Night limit for lamps and screen in %, 100 = day. The interrupt uses the lower of this and the setting.
 extern std::atomic<int32_t> g_dim_pct;
 
+// Bench only (console `sim lap`): above 0 the lap timer rides a synthetic oval at this many mph instead of reading GPS.
+// From the first use until restart no track is read or saved.
+extern std::atomic<int32_t> g_lap_sim_mph;
+
 extern std::atomic<uint32_t> g_ride_commands;   // bit n = RideCommand n, taken by the ride task within 10 ms
 inline void ride_command(RideCommand c) { g_ride_commands.fetch_or(1u << int(c)); }     // any task
 inline RideCommand operator+(RideCommand c, WaypointId w) { return RideCommand(int(c) + int(w)); }

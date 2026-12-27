@@ -18,6 +18,7 @@ Ring<Popup, 8> g_popups;
 Ring<LapEvent, 16> g_lap_events;
 Topic<int64_t> g_lap_decided_us;
 std::atomic<int32_t> g_dim_pct{100};
+std::atomic<int32_t> g_lap_sim_mph{0};
 std::atomic<uint32_t> g_ride_commands{0};
 
 void ride_input_read(RideInput& in) {
