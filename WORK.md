@@ -15,6 +15,8 @@ each numbered step is a commit that builds. If your work is cut short, what exis
 - Delete `placeholder.cpp` and `test_placeholder.cpp` with your first real file.
 - Drive every probe you own (`latency.h`). Label numbers as computed, measured on the host, or to be measured on the board.
 - Update your own section in `STATUS.md`, and add assumptions under your own heading in `OPEN.md`.
+- **One board is on USB, and only the coordinator uses it.** Per step that needs it, put a "Board run" note in your `STATUS.md` section:
+  the commit, the exact console commands, and the output that means success. Never flash or open the port yourself.
 - Datasheet text: run `pdftotext -layout hardware/X.pdf ~/.cache/dash-next-txt/X.txt` if it is not there, then `grep -n`.
 
 Host build and tests (a broken package does not stop the others):
@@ -47,7 +49,10 @@ rings `g_tune_isr g_tune_rt`; health `Lamps Imu WheelFront WheelRear Pod Tach`.
    as an interrupt-driven transaction with one pending slot (the newest lamp data wins). Write all PCA9955B registers at start:
    MODE1, MODE2, LEDOUT, IREF 255, PWM. Backlight on OUT8–10 only after `rt_backlight_on()`. Blank within one tick when
    `g_supply_failing`. Lamp test. Put the interrupt path in internal RAM with `linker.lf` for the plain sources. Fault read at 1 Hz.
-4. **Pod**: `src/buttons.*` (samples in → events) and `hw/pod.cpp` (IDF `i2c_master`, I2C1). DESIGN 2.2.
+   In the same step: `rt_test_signal()` (`mcpwm_capture_channel_trigger_soft_catch` from a GPTimer interrupt on core 0). It is how the
+   board proves `TachLatch`, as there is no spark on the bench. This board once had SDA shorted to BOOT: a lamp bus error may be real,
+   so count it, report it and keep retrying without blocking.
+4. **Pod**: `src/buttons.*` (samples in → events) and `hw/pod.cpp` (IDF `i2c_master`, I2C1). DESIGN 2.2. `rt_test_button()` too: the bench has no pod, so its absence must cost nothing.
    Tests: bounce, 1-sample glitch, wrong signature, long press while held, repeat for C and D, two buttons, a stuck button.
 5. **Wheels, speed, gear**: `src/speed.*`, `src/gear.*`. Edges from the interrupt through a `Ring`. The filter is yours: prefer one
    small estimator with a documented state to many rules. `distance_mm` must not grow at standstill.
@@ -102,14 +107,15 @@ Measure render time per strip on the host and state it as such.
    Tests: first start ever, read failure, reset of a trip, distance counter restart, settings out of range.
 2. **Power and key-off**: `src/power.*` (1 ms millivolt averages in → state), `hw/power.cpp` (ADC continuous, 20 kHz, calibrated, frame callback).
    Tests: key-off, crank dip to 7 V and back, slow sag, USB start, noise around 9 V, rest voltage, charging, verdict.
-3. **Console** `hw/console.cpp` on USB-Serial/JTAG: `hist`, `hist reset`, `health`, `top`, `set <key> <value>`, `crash`. It must not block when no PC reads.
+3. **Console** `hw/console.cpp` on USB-Serial/JTAG: `hist`, `hist reset`, `health`, `top`, `set <key> <value>`, `crash`,
+   `sim <rpm> [second] [front mph] [rear mph]`, `sim off`, `btn <A-E> [hold ms]`. Totals are not saved once `rt_test_used()`. It must not block when no PC reads.
 4. **SD driver** `src/sd_proto.*` (card protocol over an abstract transfer, testable with a simulated card), `hw/sd.cpp` (FatFs disk functions).
-   The bus rules in `parts.h` are absolute: one block per hold, never hold during busy. Until A delivers `spi_bus.cpp`, test on the host.
+   The bus rules in `parts.h` are absolute: one block per hold, never hold during busy. Until A delivers `spi_bus.cpp`, test on the host. The connected card mounts on USB power.
    Tests: SDHC and SDSC start, CRC error, card pulled mid-write, 250 ms busy, multi-block with CS toggles and its fallback.
 5. **Ride log** `src/csv.*`, `hw/log.cpp`, `hw/store.cpp`: header lines byte for byte, rows evenly spaced from `now_us()`, snapshots into a PSRAM
    queue, 16 kB writes, `f_sync` every 5 s, rename when the date is known, session number in `dn_tot`. No card writes while `g_supply_failing`.
    Tests: exact header, exact row for a known state, missing values are 0, milliseconds, lap line, no lost row through a 10 s card stall.
-6. **GPS** `src/nmea.*`, `hw/gps.cpp`: RMC, GGA, both talker IDs; checksum; epoch assembly; stay at 9600/1 Hz if the module does not answer, else 115200/10 Hz and
+6. **GPS** `src/nmea.*`, `hw/gps.cpp`: RMC, GGA, both talker IDs; checksum; epoch assembly; find the present baud and rate first (the connected board sends ~20 sentences/s, so probably 10 Hz); stay at 9600/1 Hz if the module does not answer, else 115200/10 Hz and
    prove it by listening. `fix_us` and `g_clock`. Tests: bad checksum, truncated line, midnight, no fix, one missed second, clock mapping with jitter.
 7. **Tuning log** (file `logs/sNNN.tun`, records of 20 bytes after a versioned header) and `tools/tune2csv.py` with a test file.
 8. **Health and restart**: `g_system`, watchdog on own tasks, `rt_tick_count()` check, reset reason in `dn_tot`.

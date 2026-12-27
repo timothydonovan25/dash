@@ -41,4 +41,7 @@ void rt_start() {
 uint32_t rt_tick_count() { return s_ticks.load(std::memory_order_relaxed); }
 void rt_command(RtCommand) {}
 void rt_backlight_on() {}
+void rt_test_signal(const TestSignal&) {}
+void rt_test_button(Button, uint32_t) {}
+bool rt_test_used() { return false; }
 }  // namespace dash

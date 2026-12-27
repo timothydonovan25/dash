@@ -1,6 +1,6 @@
 # Status
 
-Nothing has run on the board. Update only your own section.
+dash-next has not run on the board yet. Update only your own section.
 
 ## Architect (done)
 - `DESIGN.md`, `WORK.md`, `OPEN.md`; shared headers and core code; stubs for all three parts.

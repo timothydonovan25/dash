@@ -1,6 +1,6 @@
 # dash-next: design for phase 1
 
-Every latency here is **computed** unless marked otherwise. Nothing has run on the board.
+Every latency here is **computed** unless marked otherwise. dash-next has not run on the board yet.
 Sources: TRM = `hardware/ESP32-P4-TRM.pdf`; IDF = ESP-IDF v6.0.2 `components/`; other names are PDFs in `hardware/`.
 
 ## 1. The result
@@ -314,15 +314,22 @@ without macros. `src/` in each package is plain C++ and builds on the laptop; `h
 ## 10. Bench plan
 
 Every probe is a histogram (`latency.h`); the console command `hist` prints count, p50, p99, max and target.
+Only the coordinator flashes the board (`ota_1` only) and runs these.
 
-1. **Tach**: generator on GPIO21, 150 Hz, with a second edge 1.5 ms later. Load: tuning log on, screen changing
-   every second, NVS save every second. Read `TachLatch`. Check once with a scope: GPIO21 against the STOP on GPIO34/0.
-2. **Bus hold**: same load. `SpiHold` max < 300 µs, `ImuAge` max < 2 ms, `imu_missed` 0. Try three card brands.
-3. **Buttons**: scope on a button line and LCD WR. 50 presses. Then compare with `ButtonPixel`.
-4. **Screen**: 240 fps video of a full-screen change; look for diagonal or split lines. If the split runs the wrong way,
-   flip the scan direction constant. Check `FullScreen`.
-5. **Boot**: scope on 12 V and the backlight, 10 cold starts.
-6. **Key-off**: cut 12 V at rest and while wheels are simulated, 20 times. Scope on 3.3 V for the hold-up time;
-   compare with `KeyOffSave`. The odometer must never go back.
-7. **Log**: 1 hour at 50 Hz with tuning log. `dropped_rows` 0. Pull the power 10 times; at most 7 s lost.
-8. **Pod**: dip its supply while holding nothing. No button event may appear; `pod_resets` counts up.
+**On the connected board (USB, no pod, spark or wheels).** `sim` triggers the capture hardware by software, so the
+path from capture register to I2C STOP is real. Only the pad and glitch filter (< 1 µs) are left out. The pins are never driven.
+
+1. **Tach**: `set tune_log 1`, `set log_hz 50`, `sim 9000 second 30 30`, screens changing with `btn B`. After 60 s `hist`:
+   `TachLatch` p99 < 300 µs, max < 1 ms, and the rpm on screen is 9000. Repeat with `set` once a second (flash writes).
+2. **Bus hold**: same run. `SpiHold` max < 300 µs, `ImuAge` max < 2 ms, `imu_missed` 0, `dropped_rows` 0.
+3. **Screen**: `ButtonPixel`, `RpmPixel`, `FullScreen`. 240 fps video of a screen change: no split lines. If the split runs
+   the wrong way, flip the scan direction constant.
+4. **Boot**: `BootFrame`, plus the bootloader's time from the serial log.
+5. **GPS**: baud, sentences per second, bad checksums, `GpsUse`.
+
+**Needs 12 V, a pod or a scope.**
+
+6. **Pad to lamp**: scope from GPIO21 to the I2C STOP, with a generator. It must agree with `TachLatch`.
+7. **Buttons**: scope from a button line to LCD WR, 50 presses. Dip the pod supply: no button event, `pod_resets` counts up.
+8. **Key-off**: cut 12 V 20 times. Scope on 3.3 V for the hold-up; compare with `KeyOffSave`. The odometer never goes back.
+9. **Log**: 1 hour at 50 Hz with the tuning log, then 10 power cuts: at most 7 s lost each. Three card brands.

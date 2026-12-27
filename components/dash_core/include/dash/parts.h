@@ -17,6 +17,19 @@ void rt_backlight_on();
 // Interrupt ticks since boot (1 kHz). A task on core 0 uses it to prove core 1 is alive.
 uint32_t rt_tick_count();
 
+// Bench only (console command `sim`): test edges through the capture hardware's software trigger, so
+// all but the pad and its glitch filter is real. Paced by a timer interrupt on core 0, so that the
+// edges are independent of core 1. The pins are never driven. {} stops it. Any task.
+struct TestSignal {
+    int32_t rpm;              // sparks at the turns_per_spark setting, 0 = none
+    bool second_edge;         // add the false edge 1.5 ms after each spark
+    int32_t front_mph, rear_mph;
+};
+void rt_test_signal(const TestSignal& s);
+void rt_test_button(Button b, uint32_t hold_ms);  // fed to the pod task as samples; works without a pod
+// True from the first test signal until restart: totals and engine hours must then not be saved.
+bool rt_test_used();
+
 // ---- Display part (dash_ui) ----
 void ui_start();                        // creates the UI task and returns
 void ui_button(const ButtonEvent& e);   // pod task only; queues and wakes the UI

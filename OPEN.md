@@ -14,6 +14,7 @@
 11. **Speeds and distances are shown in mph and miles only**, as in the CSV and gear table.
 12. The brief gives the panel's limit as ~15 MHz. The ILI9488 table gives 40 ns (25 MHz) for the parallel bus and 66 ns for the serial one. 30 MHz is outside the datasheet.
 13. `log_hz` = 50 with the tuning log needs ~45 kB/s, more than the ~32 kB/s the present firmware was known to sustain. The own SD driver must prove it.
+14. **Pad and glitch filter are not covered by `sim`.** Driving GPIO21 as an output would cover them, but the clamp circuit behind it is unknown.
 
 ## A. Real-time
 
