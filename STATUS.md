@@ -53,7 +53,7 @@ Choices that differ from `DESIGN.md`:
 - **Scene list instead of widgets.** Screen code lists what it shows; comparing two lists gives the damage. No widget keeps state. ~20 kB of static internal RAM.
 - **No wait for the scan, on a fast or a slow bus.** Each rectangle starts at a row from which the scan crosses neither half of the write (`start_row` in `scan.cpp`). A slow bus starts just behind the scan and must end before the scan comes round. A host test simulates 5 areas, 6 clocks from 10 to 26.67 MHz and every scan phase: no crossing. Below 10 MHz a full redraw tears. At 10 MHz the margin for late strips is smallest.
 - **TE without interrupt.** The ETM lets a GPTimer capture the TE edge. It costs no CPU, and the GPIO interrupt service stays free for the IMU.
-- **Two panels.** The start tries the ST7365 wiring, then the ILI9488 wiring, and keeps the one that makes TE pulse twice. No answer: it guesses ST7365 and still draws. Computed from `ui_start` to backlight: ~135 ms for the ST7365 (the search hides in the 120 ms wake-up), ~220 ms for the ILI9488. The last panel is not stored: NVS is not open yet at that moment.
+- **Two panels.** After a restart the start looks for a panel that is still awake (TEON and TEOFF switch its pulses) and does not reset it. Else it guesses the ST7365, draws, and checks its TE when the panel is awake; without TE it tries the ILI9488. No answer: it keeps the ST7365 guess. The last panel is not stored: NVS is not open yet at that moment.
 - **Pixel clock.** IDF gives 80 MHz divided by a whole number, nothing in between. Set `ST7365_CLOCK_DIV` in `components/dash_ui/hw/panel.cpp`:
 
 | Divider | Real clock | Full frame (computed, wire only) | Note |
@@ -65,6 +65,7 @@ Choices that differ from `DESIGN.md`:
 | 4 | 20 MHz | 15.4 ms | |
 | 3 | 26.67 MHz | 11.5 ms | ILI9488; 37.5 ns per byte, its datasheet asks 40 |
 
+- **Scan of the ST7365**: 483 lines, 3 blank, 16.88 ms (*measured on the board*).
 - **TE period**: with TE on, the ILI9488 datasheet gives 58.35 Hz and 504 lines. The code learns the real period.
 - Not made because nothing uses them: rounded bars, lines.
 - Looks at values that do not wake it (lean, health) every 10 ms, not 50.
@@ -77,7 +78,7 @@ See every screen: `cmake --build build-host --target shots && build-host/shots <
 2. `hist reset`, `sim 9000 second 30 30`, then `btn B` 20 times. `hist`: `button>pixel` p50 < 10 ms and max < 20 ms; `rpm>pixel` and `speed>pixel` max < 5 ms; `full screen` max < 31.5 ms at 10 MHz, < 20 ms at 16, < 16 ms at 20, < 12.5 ms at 26.67. The printed limit of 14 ms fits only 26.67 MHz.
 3. `btn A 700` goes to SPEED. `btn B 700` opens the list.
 4. Film `btn B` at 240 fps. Success: one clean change per refresh, no diagonal split. If a split moves, the scan runs the other way (OPEN B1).
-5. After a power-on `boot>first frame` < 500 ms. After a restart it is ~115 ms longer, because the panel needs 120 ms before it wakes.
+5. After a power-on `boot>first frame` < 500 ms. After a restart it is 64 ms (*measured on the board*).
 6. Step `ST7365_CLOCK_DIV` 8, 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
 
 ## C. Data

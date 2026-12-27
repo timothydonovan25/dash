@@ -8,15 +8,16 @@ namespace dash {
 // Follows the TE pulses. The time stamps come from hardware, one read per rectangle is enough.
 class ScanClock {
 public:
+    // Lines per refresh, and how many of them are blanking after the TE edge. ILI9488: datasheet B1h table.
+    explicit ScanClock(int lines = 504, int blank = 24) : lines_(lines), blank_(blank) {}
     void te(int64_t edge_us);               // time of the newest TE edge; repeats are fine
     bool known(int64_t now_us) const { return edge_ && now_us >= edge_ && now_us - edge_ < 8 * NOMINAL_US; }
     // How often the panel has read this row since the refresh of the last edge, at time t. May be negative.
     int reads(int row, int64_t t_us) const;
     int32_t period_us() const { return period_; }
-    // ILI9488 with TE on: 504 lines per refresh, 58.35 Hz nominal (datasheet B1h table). Assumed for the ST7365.
-    static constexpr int LINES = 504, BLANK = LINES - SCREEN_W;
-    static constexpr int32_t NOMINAL_US = 17138;
+    static constexpr int32_t NOMINAL_US = 17138;   // ILI9488: 58.35 Hz
 private:
+    int lines_, blank_;
     int64_t edge_ = 0;
     int32_t period_ = NOMINAL_US;
     bool learned_ = false;

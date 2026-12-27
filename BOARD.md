@@ -66,10 +66,27 @@ Open: the present firmware printed one crash dump at the restart after this tria
 - The first trial found the module at 115200 and moved it. Later trials found it at 57600 within 1.8 s of the start.
 - The module had a fix during these trials, so GPS speed is a real source next to `sim`.
 
+### 2. Panel detection
+Cause: this panel sends its first TE pulse 94 ms after TEON (~100 ms after SLPOUT). The search stopped listening after 75 ms.
+
+| | Before | After |
+|---|---|---|
+| Panel | "ST7365 (guess, no TE)" | "ST7365", found by its TE pulses |
+| boot > first frame, warm restart | 426 ms | **64 ms** |
+| The same, reset and wake-up forced | - | 250 ms, of which 120 ms is the wait that only a restart needs |
+| The same, wrong panel guessed first | - | 526 ms (simulated: the ILI9488 wiring was tried first) |
+
+Measured with probes on this panel:
+- TE period **16.87-16.90 ms (59.2 Hz)**, pulse 104 us. In TEON mode 1 there are 479 line pulses of 34.95 us and one of 104 us per refresh.
+  So the scan has **483 lines, 3 of them blank**. The code assumed 504 and 24, which put row 0 up to 0.7 ms too late.
+- After a restart the panel is still awake: TEON alone starts TE within 17 ms. So the driver no longer resets it.
+- Start-up values work 5 ms after SLPOUT: a frame rate written then (B1h) was kept.
+- Only a restart can be tested through `tools/board.py`. A real power-on is not measured (computed: ~130 ms after app start).
+
 ## To do
 1. SD hold up to 912 us and the 16 missed IMU samples (package C, with A).
 2. GPS and log lateness of 4-10 ms on core 0: find what blocks it (package C).
 3. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
 4. `sim` with changing rpm, for enough `rpm>pixel` samples.
-5. Panel UEED035HV: picture, orientation, clock steps, tearing.
+5. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
 6. An independent review of all three packages. None has been done.

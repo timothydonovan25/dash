@@ -256,7 +256,7 @@ when stationary, at key-off, or on the rider's request.
 | Card mount | in the background |
 
 After a power-on the panel is in sleep, so SLPOUT may follow 5 ms after reset. After a software restart it may be
-awake and then needs 120 ms (ILI9488 table 39, notes 5–7). Check `esp_reset_reason()`.
+awake and then needs 120 ms (ILI9488 table 39, notes 5–7). So an awake panel is found by its TE and not reset.
 There is no splash and no sweep in phase 1.
 
 ## 6. Hardware blocks

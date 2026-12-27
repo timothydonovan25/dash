@@ -6,13 +6,13 @@ using namespace dash;
 
 TEST(scan_clock_learns_the_real_period) {
     for (int period : {16'500, 12'000, 21'000}) {
-        ScanClock c;
+        ScanClock c(483, 3);
         CHECK(!c.known(1000));
         int64_t t = 1'000'000;
         c.te(t), c.te(t += period);                                       // detection sees two edges in a row
         for (int i = 0; i < 200; i++) c.te(t += period * (1 + i % 3));    // later some are not seen
         CHECK_NEAR(c.period_us(), period, 20);
-        const auto read_at = [&](int row) { return t + (ScanClock::BLANK + row) * period / ScanClock::LINES; };
+        const auto read_at = [&](int row) { return t + (3 + row) * period / 483; };
         CHECK(c.reads(0, t) == 0 && c.reads(479, t) == 0);
         CHECK(c.reads(240, read_at(240) - 60) == 0 && c.reads(240, read_at(240) + 60) == 1);
         CHECK(c.reads(240, read_at(240) + period - 60) == 1 && c.reads(240, read_at(240) + period + 60) == 2);
@@ -52,11 +52,13 @@ TEST(rest_is_what_was_not_returned) {
 }
 // The panel reads line after line while strips arrive. In one refresh a line shows old or new pixels;
 // seen in scan order, the picture may change only at one row, the same one in every refresh.
-static int tears(const Rect& r, double phase_us, int px_ns, double late_us) {
-    constexpr double P = ScanClock::NOMINAL_US, LINE_US = P / ScanClock::LINES;
-    ScanClock c;
-    c.te(1);
-    const double t0 = 1 + phase_us + 500;             // expected first pixel
+struct Refresh { int lines, blank; double us; };
+static constexpr Refresh ILI9488{504, 24, 17138}, ST7365{483, 3, 16881};   // the second one is measured
+static int tears(const Refresh& f, const Rect& r, double phase_us, int px_ns, double late_us) {
+    const double P = f.us, LINE_US = P / f.lines;
+    ScanClock c(f.lines, f.blank);
+    c.te(1), c.te(1 + int64_t(P));
+    const double t0 = 1 + P + phase_us + 500;         // expected first pixel
     StripPlan p(r, start_row(c, r, int64_t(t0), px_ns));
     std::vector<double> written(SCREEN_W, -1);        // by panel row
     double t = t0 + late_us;
@@ -67,10 +69,10 @@ static int tears(const Rect& r, double phase_us, int px_ns, double late_us) {
         t += 7;                                       // gap between strips
     }
     int bad = 0, where = -1;
-    for (int frame = 0; frame < 6; frame++) {
+    for (int frame = 1; frame < 7; frame++) {
         int last = -1;
         for (int row = SCREEN_W - r.x1; row < SCREEN_W - r.x0; row++) {
-            const double read = 1 + frame * P + (ScanClock::BLANK + row) * LINE_US;
+            const double read = 1 + frame * P + (f.blank + row) * LINE_US;
             const int now = read > written[row];
             if (last >= 0 && now != last) bad += where >= 0 && row != where, where = row;
             last = now;
@@ -79,15 +81,16 @@ static int tears(const Rect& r, double phase_us, int px_ns, double late_us) {
     return bad;
 }
 TEST(reader_never_crosses_the_writer) {
-    for (const Rect& r : {SCREEN, box(116, 75, 230, 166), box(3, 35, 474, 28), box(0, 0, 200, 320), box(400, 0, 80, 320)})
+    for (const Refresh& f : {ILI9488, ST7365})
+      for (const Rect& r : {SCREEN, box(116, 75, 230, 166), box(3, 35, 474, 28), box(0, 0, 200, 320), box(400, 0, 80, 320)})
         for (int div : {3, 4, 5, 6, 7, 8})            // 80 MHz / div
             for (double late : {0., 80.}) {
                 int bad = 0, n = 0;
-                for (double phase = 0; phase < ScanClock::NOMINAL_US; phase += 50, n++) bad += tears(r, phase, 25 * div, late) > 0;
-                if (bad) printf("  %dx%d, %.2f MHz, %.0f us late: %d of %d phases tear\n", r.w(), r.h(), 80. / div, late, bad, n);
+                for (double phase = 0; phase < f.us; phase += 50, n++) bad += tears(f, r, phase, 25 * div, late) > 0;
+                if (bad) printf("  %d lines, %dx%d, %.2f MHz, %.0f us late: %d of %d phases tear\n", f.lines, r.w(), r.h(), 80. / div, late, bad, n);
                 CHECK(bad == 0);
             }
     int bad = 0;                                      // the check can fail: a 6.7 MHz frame takes 2.7 refreshes
-    for (double phase = 0; phase < ScanClock::NOMINAL_US; phase += 500) bad += tears(SCREEN, phase, 25 * 12, 0) > 0;
+    for (double phase = 0; phase < ILI9488.us; phase += 500) bad += tears(ILI9488, SCREEN, phase, 25 * 12, 0) > 0;
     CHECK(bad > 0);
 }

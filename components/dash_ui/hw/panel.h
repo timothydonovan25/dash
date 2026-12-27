@@ -3,9 +3,9 @@
 #include "canvas.h"
 
 namespace dash {
-// Finds the panel (ST7365 first, then ILI9488) and gets it ready for the first frame: ~45 ms, or
-// ~125 ms for the second one; 115 ms more after a warm restart.
+// Gets the panel ready for the first frame. Finds one that is still awake after a restart; else resets and guesses the ST7365.
 bool panel_start();
+bool panel_confirm();               // once awake, before the backlight. False: it was another panel, draw everything again
 const char* panel_name();
 int64_t panel_awake_us();           // from here on the picture is stable and the backlight may go on
 void panel_show();                  // waits for the last strip, then switches the display on

@@ -59,7 +59,6 @@ static void ui_task(void*) {
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
-    s_ui.model.panel = panel_name();
     bool shown = false, lit = false;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, s_ui.damage.empty() ? pdMS_TO_TICKS(IDLE_MS) : 0);
@@ -75,6 +74,13 @@ static void ui_task(void*) {
             shown = true;
         }
         if (shown && !lit && now_us() >= panel_awake_us()) {
+            const bool right = panel_confirm();
+            s_ui.model.panel = panel_name();
+            if (!right) {                               // another panel: it has no picture yet
+                s_ui.damage.add(SCREEN);
+                shown = false;
+                continue;
+            }
             rt_backlight_on();
             probe(Probe::BootFrame, now_us());
             lit = true;
