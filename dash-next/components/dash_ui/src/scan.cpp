@@ -9,16 +9,32 @@ void ScanClock::te(int64_t edge) {
         const int n = int((d + period_ / 2) / period_);
         if (n > 0) {
             const int32_t p = int32_t(d / n);
-            if (p > NOMINAL_US * 4 / 5 && p < NOMINAL_US * 5 / 4) period_ += (p - period_) / 4;
+            if (p > 10'000 && p < 25'000) period_ += learned_ ? (p - period_) / 4 : p - period_, learned_ = true;
         }
     }
     edge_ = edge;
 }
-int ScanClock::row(int64_t now) const {
-    const int64_t age = now - edge_;
-    if (!edge_ || age < 0 || age > 8 * NOMINAL_US) return -1;
-    const int line = int(age % period_ * LINES / period_) - BLANK;
-    return line < 0 ? -1 : std::min(line, SCREEN_W - 1);
+int ScanClock::reads(int row, int64_t t) const {
+    const int32_t t_row = int32_t(t - edge_) - (BLANK + row) * period_ / LINES;
+    return t_row >= 0 ? t_row / period_ + 1 : -(-t_row / period_);
+}
+
+int start_row(const ScanClock& c, const Rect& r, int64_t first, int32_t px_ns) {
+    const int a = SCREEN_W - r.x1, b = SCREEN_W - r.x0;
+    if (!c.known(first)) return a;
+    const int32_t row_ns = r.h() * px_ns;
+    // A leg is clean if all its rows are written between the same two reads. Time runs evenly along a
+    // leg for both sides, so its two ends decide. slack: how late the strips may come.
+    for (const int slack : {800, 200}) {
+        const auto clean = [&](int from, int to, int64_t t) {
+            const int n = c.reads(from, t);
+            const int64_t end = t + int64_t(to - from) * row_ns / 1000;
+            return n == c.reads(from, t + slack) && n == c.reads(to - 1, end) && n == c.reads(to - 1, end + slack);
+        };
+        for (int s = a; s < b; s += 8)
+            if (clean(s, b, first) && (s == a || clean(a, s, first + int64_t(b - s) * row_ns / 1000))) return s;
+    }
+    return a;                               // the bus is too slow, or was just interrupted: one refresh may tear
 }
 
 StripPlan::StripPlan(const Rect& r, int start) : y0_(r.y0), y1_(r.y1) {

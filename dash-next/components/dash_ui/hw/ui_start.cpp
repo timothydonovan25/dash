@@ -25,7 +25,7 @@ static constexpr int IDLE_MS = 10;
 static void draw(const Dirty& d) {
     const bool full = d.r == SCREEN;
     Color* buffer = panel_buffer();                     // may wait for the bus, so look at the scan after it
-    StripPlan plan(d.r, panel_scan_row() + LEAD_ROWS);
+    StripPlan plan(d.r, panel_start_row(d.r));
     Rect strip, window, rest[2];
     uint8_t tags = d.tags;
     // In a large area the first strip need not hold the value, so it says nothing about its latency.
@@ -59,6 +59,7 @@ static void ui_task(void*) {
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+    s_ui.model.panel = panel_name();
     bool shown = false, lit = false;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, s_ui.damage.empty() ? pdMS_TO_TICKS(IDLE_MS) : 0);
@@ -77,6 +78,7 @@ static void ui_task(void*) {
             rt_backlight_on();
             probe(Probe::BootFrame, now_us());
             lit = true;
+            ESP_LOGW("ui", "panel: %s", panel_name());
         }
     }
 }

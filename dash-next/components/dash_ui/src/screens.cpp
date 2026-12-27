@@ -226,6 +226,7 @@ static void system_screen(Scene& s, const Model& m) {
             (unsigned long)l.free_mb, (unsigned long)l.card_errors);
     s.textf(FONT_SMALL, 130, line("Ride log"), L, WHITE, "s%03lu  %lu rows", (unsigned long)l.session, (unsigned long)l.rows);
     s.textf(FONT_SMALL, 130, line("Dropped"), L, l.dropped_rows ? YELLOW : WHITE, "%lu rows  %lu tuning", (unsigned long)l.dropped_rows, (unsigned long)l.tune_dropped);
+    s.text(FONT_SMALL, 130, line("Panel"), L, WHITE, m.panel);
 }
 static void latency_screen(Scene& s) {
     static constexpr int X[] = {232, 290, 348, 412, 474};

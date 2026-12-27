@@ -26,6 +26,34 @@ Real runs on board C2:03, by the coordinator. USB power, no pod, no real spark o
   commit drove the ILI9488 wiring. That panel's bus is slower, so expect larger numbers.
 - Restart returned to the old firmware (rollback works).
 
+## 2026-12-27, comparison with the present firmware (2.42.1), same board, one run of ~18 s each
+
+Commit 44d0abc. USB power, 10 screen changes each. All in us.
+
+| Path | Present p50 / p99 / max | dash-next p50 / p99 / max |
+|---|---|---|
+| Tach edge > lamp latch | 182 / 347 / 405 | 111 / 111 / 117 |
+| IMU data ready > attitude | 85 / 210 / 1623 | 25 / 191 / 441 |
+| IMU samples per second | ~200 | ~1900 |
+| Button > first strip | 1691 / 2254 / 2254 | 383 / 504 / 504 |
+| Screen change, first > last strip | 21130 / 32502 / 32502 | 31097 / 31097 / 31097 |
+| CPU load, core 0 / core 1 | 4.9 % / 23.0 % | 3.7 % / 8.0 % |
+
+Not equal: the present firmware had a real edge on GPIO21 (its own pull-up) and rpm sweeping 6000-8700, and writes lamps
+only on a change (200 writes; 36 more came from its periodic pass, not included). dash-next had software capture at a steady
+9000 rpm and wrote on every spark. The present firmware also ran BLE and drew at an unlimited frame rate. Buttons were
+injected on both, so the pod is not in either number.
+
+Found in dash-next:
+- **`panel: ST7365 (guess, no TE)`**: detection got no TE pulse, while the present firmware does detect this panel. Nobody has
+  confirmed a picture yet.
+- **The GPS stays at 115200 baud after a trial**, and the present firmware then cannot hear it until power is removed.
+  Leave the GPS at a rate the other firmware tries, or set it back.
+- First frame 426 ms after a warm restart (target 500). A cold start is not measured.
+- `sd holds spi` max 933 and `gps end>published` max 8374 are still over target.
+
+Open: the present firmware printed one crash dump at the restart after this trial. Cause unknown, dump not saved. Later restarts were clean.
+
 ## To do
 1. SD hold up to 912 us and the 16 missed IMU samples (package C, with A).
 2. GPS and log lateness of 4-10 ms on core 0: find what blocks it (package C).

@@ -1,4 +1,5 @@
 #include "panel.h"
+#include <algorithm>
 #include <atomic>
 #include "dash/latency.h"
 #include "dash/pins.h"
@@ -35,7 +36,7 @@ static DRAM_ATTR std::atomic<uint32_t> s_frame_start{0}, s_frame_last{0};   // l
 // SPDX-FileCopyrightText: 2022 atanisoft (github.com/atanisoft)
 // SPDX-License-Identifier: MIT
 struct InitCmd { uint8_t cmd, n, data[15]; };
-static const InitCmd INIT[] = {
+static const InitCmd ILI9488[] = {
     {0xC0, 2, {0x0F, 0x0F}},                           // power
     {0xC1, 1, {0x41}},
     {0xC2, 1, {0x22}},
@@ -50,9 +51,41 @@ static const InitCmd INIT[] = {
     {0xE0, 15, {0x00, 0x08, 0x0C, 0x02, 0x0E, 0x04, 0x30, 0x45, 0x47, 0x04, 0x0C, 0x0A, 0x2E, 0x34, 0x0F}},
     {0xE1, 15, {0x00, 0x11, 0x0D, 0x01, 0x0F, 0x05, 0x39, 0x36, 0x51, 0x06, 0x0F, 0x0D, 0x33, 0x37, 0x0F}},
     {0x21, 0, {}},                                     // inversion on: IPS
-    {0x35, 1, {0x00}},                                 // TE pulse at each vertical blanking
 };
-static constexpr int SLPOUT = 0x11, DISPON = 0x29, CASET = 0x2A, PASET = 0x2B, RAMWR = 0x2C, RAMWRC = 0x3C;
+// The manufacturer's values (hardware/UEED035HV-panel.md), plus MADCTL.
+static const InitCmd ST7365[] = {
+    {0xF0, 1, {0xC3}}, {0xF0, 1, {0x96}},              // open the extended commands
+    // Same picture position as the ILI9488. If it is upside down use 0xD8: both mirrors, and ML so that
+    // the refresh turns round with them and the scan maths still holds.
+    {0x36, 1, {0x08}},
+    {0x3A, 1, {0x55}},
+    {0xB4, 1, {0x01}},
+    {0xB7, 1, {0xC6}},
+    {0xC0, 2, {0x80, 0x04}},
+    {0xC1, 1, {0x13}},
+    {0xC5, 1, {0xA7}}, {0xC5, 1, {0x16}},
+    {0xE8, 8, {0x40, 0x8A, 0x00, 0x00, 0x29, 0x19, 0xA5, 0x33}},
+    {0xE0, 14, {0xF0, 0x19, 0x20, 0x10, 0x11, 0x0A, 0x46, 0x44, 0x57, 0x09, 0x1A, 0x1B, 0x2A, 0x2D}},
+    {0xE1, 14, {0xF0, 0x12, 0x1A, 0x0A, 0x0C, 0x18, 0x45, 0x44, 0x56, 0x3F, 0x15, 0x11, 0x24, 0x26}},
+    {0xF0, 1, {0x3C}}, {0xF0, 1, {0x69}},              // close them
+    {0x21, 0, {}},
+};
+// Pixel clock = 80 MHz / clock_div, exactly; there is nothing in between.
+// 8 = 10 MHz, 7 = 11.43, 6 = 13.33, 5 = 16, 4 = 20, 3 = 26.67. Below 10 MHz a full redraw tears.
+static constexpr int ST7365_CLOCK_DIV = 8;             // bench setting: step it down until the picture speckles
+static constexpr int ILI9488_CLOCK_DIV = 3;
+struct Panel { const char* name; int wr, dc, clock_div; const InitCmd* init; int n; };
+static const Panel PANEL[] = {
+    {"ST7365", pin::LCD_DC, pin::LCD_WR, ST7365_CLOCK_DIV, ST7365, sizeof ST7365 / sizeof *ST7365},   // WR and DC swapped
+    {"ILI9488", pin::LCD_WR, pin::LCD_DC, ILI9488_CLOCK_DIV, ILI9488, sizeof ILI9488 / sizeof *ILI9488},
+};
+static const Panel* s_panel = &PANEL[0];
+static bool s_te_seen;
+static esp_lcd_i80_bus_handle_t s_bus;
+static int64_t s_bus_free_us;                          // computed end of the strips already queued
+static constexpr int RENDER_US = 500;                  // one strip and the window commands; to be measured
+static int32_t px_ns() { return 25 * s_panel->clock_div; }
+static constexpr int SLPOUT = 0x11, TEON = 0x35, DISPON = 0x29, CASET = 0x2A, PASET = 0x2B, RAMWR = 0x2C, RAMWRC = 0x3C;
 
 // ---- TE: the edge stores a free-running timer in hardware (ETM). No interrupt, no jitter, and no
 // claim on the GPIO interrupt service, which the IMU needs at a higher level.
@@ -96,11 +129,33 @@ static esp_err_t te_start() {
     s_te_timer = timer;
     return ESP_OK;
 }
-int panel_scan_row() {
-    uint64_t count;
-    if (!s_te_timer || gptimer_get_captured_count(s_te_timer, &count) != ESP_OK || count == s_te_none) return -1;
-    s_scan.te(int64_t(count) + s_te_offset_us);
-    return s_scan.row(now_us());
+static uint64_t te_count() {
+    uint64_t count = s_te_none;
+    if (s_te_timer) gptimer_get_captured_count(s_te_timer, &count);
+    return count;
+}
+int panel_start_row(const Rect& r) {
+    const uint64_t count = te_count();
+    if (count != s_te_none) s_scan.te(int64_t(count) + s_te_offset_us);
+    return start_row(s_scan, r, std::max(now_us() + RENDER_US, s_bus_free_us), px_ns());
+}
+// Two edges one refresh apart. A single one could be a glitch from the reset.
+static bool te_pulses() {
+    uint64_t last = te_count();
+    bool edge = false;
+    for (const int64_t end = now_us() + 75'000; now_us() < end;) {
+        vTaskDelay(1);
+        const uint64_t c = te_count();
+        if (c == last) continue;
+        if (edge && c - last > 10'000 && c - last < 25'000) {
+            s_scan = {};
+            s_scan.te(int64_t(last) + s_te_offset_us);
+            s_scan.te(int64_t(c) + s_te_offset_us);
+            return true;
+        }
+        edge = true, last = c;
+    }
+    return false;
 }
 
 // ---- Bus ----
@@ -120,61 +175,78 @@ void panel_time_frame(bool start) {
     }
 }
 
+static void bus_stop() {
+    if (s_io) esp_lcd_panel_io_del(s_io);
+    if (s_bus) esp_lcd_del_i80_bus(s_bus);
+    s_io = nullptr, s_bus = nullptr;
+}
 static esp_err_t bus_start() {
-    esp_lcd_i80_bus_handle_t bus;
     esp_lcd_i80_bus_config_t bc = {};
     bc.clk_src = LCD_CLK_SRC_PLL160M;
-    bc.dc_gpio_num = gpio_num_t(pin::LCD_DC);
-    bc.wr_gpio_num = gpio_num_t(pin::LCD_WR);
+    bc.dc_gpio_num = gpio_num_t(s_panel->dc);
+    bc.wr_gpio_num = gpio_num_t(s_panel->wr);
     for (int i = 0; i < 8; i++) bc.data_gpio_nums[i] = gpio_num_t(pin::LCD_D[i]);
     bc.bus_width = 8;
     bc.max_transfer_bytes = STRIP_PX * sizeof(Color);
     bc.dma_burst_size = 64;
-    ESP_RETURN_ON_ERROR(esp_lcd_new_i80_bus(&bc, &bus), TAG, "bus");
+    ESP_RETURN_ON_ERROR(esp_lcd_new_i80_bus(&bc, &s_bus), TAG, "bus");
 
     esp_lcd_panel_io_i80_config_t ic = {};
     ic.cs_gpio_num = gpio_num_t(pin::LCD_CS);
-    // The driver divides 80 MHz by a whole number: 25 MHz asked is 26.67 MHz on the wire, 75 ns per pixel.
-    // If the picture speckles, ask for 20 MHz.
-    ic.pclk_hz = 25'000'000;
+    ic.pclk_hz = uint32_t(80'000'000 / s_panel->clock_div);  // the driver divides 80 MHz by this and cuts
     ic.trans_queue_depth = 2;
     ic.on_color_trans_done = strip_done;
     ic.lcd_cmd_bits = 8;
     ic.lcd_param_bits = 8;
     ic.dc_levels.dc_data_level = 1;
     ic.flags.swap_color_bytes = 1;
-    esp_err_t e = esp_lcd_new_panel_io_i80(bus, &ic, &s_io);
-    if (e != ESP_OK) esp_lcd_del_i80_bus(bus);              // so that the next try can start again
-    return e;
+    return esp_lcd_new_panel_io_i80(s_bus, &ic, &s_io);
 }
 static esp_err_t cmd(int c, const void* data = nullptr, size_t n = 0) { return esp_lcd_panel_io_tx_param(s_io, c, data, n); }
 static void wait_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms) + 1); }
+
+// Resets and wakes the panel through the wiring of `p`. False = the driver failed, not the panel.
+static bool wake(const Panel& p, int reset_ms) {
+    bus_stop();                                             // also after a failed try
+    s_panel = &p;
+    if (bus_start() != ESP_OK) return false;
+    gpio_set_level(gpio_num_t(pin::LCD_RST), 0);
+    esp_rom_delay_us(20);                                   // reset pulse, 10 us minimum
+    gpio_set_level(gpio_num_t(pin::LCD_RST), 1);
+    wait_ms(reset_ms);
+    if (cmd(SLPOUT) != ESP_OK) return false;
+    s_awake_us = now_us() + 120'000;
+    wait_ms(5);
+    const uint8_t blanking_only = 0;
+    return cmd(TEON, &blanking_only, 1) == ESP_OK;
+}
 
 bool panel_start() {
     gpio_config_t gc = {};
     gc.pin_bit_mask = 1ULL << pin::LCD_RST;
     gc.mode = GPIO_MODE_OUTPUT;
-    gpio_set_level(gpio_num_t(pin::LCD_RST), 0);
     if (gpio_config(&gc) != ESP_OK) return false;
     if (!s_free && !(s_free = xSemaphoreCreateCounting(2, 2))) return false;
-    if (!s_io && bus_start() != ESP_OK) return false;
+    if (!s_te_timer && te_start() != ESP_OK) ESP_LOGW(TAG, "no TE: panel guessed, full redraws may tear");
+
+    // Only the right wiring makes TE pulse. The search costs no start time when the first one is right:
+    // the panel needs 120 ms before the backlight anyway. After a restart it may have been awake and
+    // needs 120 ms from reset to SLPOUT (ILI9488 table 39).
+    if (!wake(PANEL[0], esp_reset_reason() == ESP_RST_POWERON ? 5 : 120)) return false;
+    s_te_seen = te_pulses();
+    if (!s_te_seen) {
+        if (!wake(PANEL[1], 5)) return false;
+        s_te_seen = te_pulses();
+        if (!s_te_seen && !wake(PANEL[0], 5)) return false;     // no answer: guess, and still show a picture
+    }
     for (Color*& b : s_buf)
         if (!b && !(b = static_cast<Color*>(esp_lcd_i80_alloc_draw_buffer(s_io, STRIP_PX * sizeof(Color), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))))
             return false;
-    if (!s_te_timer && te_start() != ESP_OK) ESP_LOGW(TAG, "no TE: full redraws may tear");
-
-    esp_rom_delay_us(20);                                   // reset pulse, 10 us minimum
-    gpio_set_level(gpio_num_t(pin::LCD_RST), 1);
-    // After power-on the panel sleeps. After a restart it may have been awake and needs 120 ms
-    // before SLPOUT (ILI9488 table 39).
-    wait_ms(esp_reset_reason() == ESP_RST_POWERON ? 5 : 120);
-    for (const InitCmd& i : INIT)
-        if (cmd(i.cmd, i.data, i.n) != ESP_OK) return false;
-    if (cmd(SLPOUT) != ESP_OK) return false;
-    s_awake_us = now_us() + 120'000;
-    wait_ms(5);
+    for (int i = 0; i < s_panel->n; i++)
+        if (cmd(s_panel->init[i].cmd, s_panel->init[i].data, s_panel->init[i].n) != ESP_OK) return false;
     return true;
 }
+const char* panel_name() { return s_te_seen ? s_panel->name : "ST7365 (guess, no TE)"; }
 int64_t panel_awake_us() { return s_awake_us; }
 void panel_show() { cmd(DISPON); }                          // tx_param first waits until the queue is empty
 
@@ -192,6 +264,7 @@ void panel_send(const Rect& strip, bool new_window, const Rect& w) {
         area(PASET, SCREEN_W - w.x1, SCREEN_W - 1 - w.x0);
     }
     esp_lcd_panel_io_tx_color(s_io, new_window ? RAMWR : RAMWRC, s_buf[s_next], size_t(strip.area()) * sizeof(Color));
+    s_bus_free_us = std::max(now_us(), s_bus_free_us) + strip.area() * px_ns() / 1000;
     s_next ^= 1;
     s_sent++;
 }
