@@ -138,8 +138,8 @@ These cost real time to find. They are facts, not design advice.
   port A: A = bit 3, B = 5, C = 7, D = 4, E = 6, to ground, needing the chip's
   pull-ups. A one-register read costs ~0.45 ms. A supply dip can
   reset the chip to defaults, which reads as every button pressed.
-- **GPS.** On the first board the receiver never hears the P4, so it is stuck
-  at 1 Hz and 9600 baud. Support 10 Hz (PMTK251, PMTK314, PMTK220) and prove
+- **GPS.** In November the receiver never heard the P4 and was stuck at 1 Hz and
+  9600 baud. The connected board now seems to run at 10 Hz. Support 10 Hz (PMTK251, PMTK314, PMTK220) and prove
   the baud change by listening. Work well at 1 Hz too. Every start is cold.
 - **P4 flash writes** stall code that runs from flash, up to ~20 ms. Do not
   write flash while the bike moves unless the rider asked for it, or prove that
@@ -300,8 +300,19 @@ firmware untouched in the other. So these are fixed:
 - A desktop simulator or screenshot tool runs the real drawing code.
 - The firmware builds for the P4 with ESP-IDF v6.0.2 with no warnings in your
   code.
-- **No board is connected now.** Do not claim that anything works on the
-  hardware. Write a short bench plan that would prove each target.
+- **One board is on USB** (added 2026-12-27; see below). Only the coordinator
+  flashes it and reads its port. Agents give the coordinator an image, the exact
+  console commands to run and what the output should show. Claim only what
+  such a run has shown. Write a short bench plan that would prove each target.
+
+**The connected board**, seen running the old firmware on USB power: panel,
+lamp driver, IMU and SD card all report healthy, and the card does mount on
+USB here. GPS sends ~20 sentences/s, which suggests 10 Hz works on this board
+(no fix indoors). The pod is not connected. No spark or wheel signal is
+present, so the firmware needs a console command that injects test edges as
+close to the pin as possible. This board had an intermittent fault on the lamp
+I2C bus in November (SDA shorted to BOOT), so treat a bus error as possibly
+real. The old firmware runs from `ota_0`; new images go in `ota_1` only.
 
 ## 6. Later phases
 

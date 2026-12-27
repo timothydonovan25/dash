@@ -18,4 +18,4 @@ the requirement. Then `DESIGN.md` (the design), `STATUS.md` (what is done), `OPE
 - Do not read whole PDFs. Use `pdftotext` and search for the register or section.
 - Be economical: read what you need once, keep tool output short, do not restate work.
 - Say *computed*, *measured on the host* or *to be measured on the board* for every latency
-  number. Nothing here has run on the hardware.
+  number. Only the coordinator uses the board; see "The connected board" in `BRIEF.md`.
