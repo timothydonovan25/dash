@@ -33,6 +33,9 @@
 4. **E dismisses an alert first**; the next E reaches the screen. Trip B has no button in the brief, so its reset is in CONFIG SYSTEM. Long E on IMU resets the peaks.
 5. **A long B first acts as a short B.** The list then opens on the screen the rider came from.
 6. Rpm is shown in steps of 50, so that the last digits do not churn.
+7. **ST7365 orientation.** "One mirror" allows two pictures, 180 degrees apart. The one that matches the ILI9488 is assumed; the other value is in `panel.cpp`.
+8. **ST7365 refresh**: 504 lines with 24 blank ones are assumed, as on the ILI9488. The period is measured. A wrong line count shows as a tear near one edge.
+9. **ST7365 start-up values** are sent ~40 ms after SLPOUT, not the manufacturer's 120 ms, to save start time. If colours or contrast are wrong after a cold start, wait the full 120 ms first.
 
 ## C. Data
 1. **CSV details that the brief does not give**: `Time` counts from power-on; `GpsUtc` is Unix seconds with milliseconds; `SlipPct` is the rear wheel;
