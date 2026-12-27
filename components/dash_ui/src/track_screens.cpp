@@ -96,14 +96,14 @@ void laps_screen(Scene& s) {
         s.text(FONT_MID, X[4], y, R, c, fixed(true, r.lean_left_deg, 0));
         s.text(FONT_MID, X[5], y, R, c, fixed(true, r.lean_right_deg, 0));
     };
-    if (t.best.ms <= 0) {
+    if (!t.count) {
         s.text(FONT_MID, 240, 130, C, GREY, "No laps yet");
         return;
     }
-    line(38, t.best, GREEN);                                 // always in sight, also when it is an old one
+    if (t.best.ms > 0) line(38, t.best, GREEN);                                 // always in sight, also when it is an old one
     s.fill(box(3, 68, 474, 2), DARK);
     const int n = std::min<int>({t.count, LapTable::N, ROWS});
-    for (int i = 0; i < n; i++) line(78 + i * 33, t.lap[i], t.lap[i].number == t.best.number ? GREEN : WHITE);
+    for (int i = 0; i < n; i++) line(78 + i * 33, t.lap[i], t.best.ms > 0 && t.lap[i].number == t.best.number ? GREEN : WHITE);
 }
 
 void map_frame(Scene& s, const Model& m) {

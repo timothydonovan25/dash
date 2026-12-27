@@ -101,7 +101,7 @@ LapRun::Verdict LapRun::fix(const LapTimer& t, const Result& r, float half_m) {
         gap_ |= gap;
         for (int i = 0; i < 2 && course_.has_splits && !gap; i++) {
             if (split_us_[i] || (i == 1 && !split_us_[0] && !gap_)) continue;    // in order, unless the first was lost in a gap
-            const int64_t at = cross(course_.split[i], half_m, a, b).t_us;
+            const int64_t at = cross(course_.split[i], std::max(half_m, SPLIT_HALF_M), a, b).t_us;
             if (!at || at <= start_us_ || (r.kind == Result::Finish && at >= r.t_us)) continue;
             split_us_[i] = at;
             sectors_.now = uint8_t(i + 1);

@@ -211,3 +211,23 @@ TEST(course_map) {
     CHECK_NEAR(x1, 190, 3);
     CHECK_NEAR(y1, 80, 2);
 }
+TEST(course_narrow_line_keeps_the_splits_wide) {
+    // A finish line of 10 ft each way; away from it the rider takes another way, 26 ft to the side
+    const Track t = oval();
+    Options o;
+    o.laps = 4, o.pace = {1, 1, 1.1, 1.1};
+    Ride r = make(t, o);
+    for (auto& g : r.gps)
+        if (g.fix_us > r.cross_us[1] + 4'000'000 && g.fix_us < r.cross_us[2] - 4'000'000) g.lat_deg += 8 / M_PER_DEG;
+    Bench b;
+    b.in.set.line_half_ft = 10;
+    b.line_at(r);
+    bool counted = false;
+    b.after = [&] {
+        b.collect();
+        const LapState l = g_lap.get();
+        if (l.count == 2) counted |= l.best_ms == l.last_ms;
+    };
+    b.ride(r);
+    CHECK(counted);                                       // lap 1 was faster and passed both splits
+}

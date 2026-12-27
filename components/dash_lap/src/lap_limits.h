@@ -19,6 +19,7 @@ inline constexpr float MATCH_AHEAD_M = 30;                // (guess) looks ahead
 // Laps recorded for the delta and the splits
 inline constexpr float POINT_STEP_M = 1;                  // doubles when the buffer is full
 inline constexpr uint32_t MIN_POINTS = 6;                 // fewer make no reference lap
+inline constexpr float SPLIT_HALF_M = 15.24f;            // 50 ft: a narrow finish line must not make the splits narrow too
 inline constexpr int RELEARN_LAPS = 2;                    // (guess) laps that miss the splits of an unproven track: it was learnt from a wrong lap
 // Track memory
 inline constexpr float RECALL_M = 457;                    // 1500 ft: a good fix this close brings a saved track back

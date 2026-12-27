@@ -607,3 +607,17 @@ TEST(every_text_fits_the_screen_and_its_font) {
         }
     }
 }
+TEST(laps_that_do_not_count_and_a_line_never_saved) {
+    Bench b;
+    const auto shows = [&b](const char* t) { const Scene& s = b.ui->scene(); for (int k = 0; k < s.size(); k++) if (!strcmp(s[k].s, t)) return true; return false; };
+    LapTable t{};
+    t.count = 1, t.lap[0].ms = 83'450;                    // it missed a split: a lap, but not the best
+    g_lap_table.publish(t);
+    b.ui->nav.screen = ScreenId::Laps;
+    b.step(300);
+    CHECK(shows("1:23.45") && !shows("No laps yet"));
+    g_popups.push({b.t, PopupKind::TrackForgotten, 255, 0});
+    b.step(3501);
+    CHECK(shows("Finish line forgotten"));
+    g_lap_table.publish({});
+}
