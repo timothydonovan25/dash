@@ -41,9 +41,18 @@ void Ui::button(const ButtonEvent& e) {
         break;
     }
     case NavResult::Run:
-        if (r.action == CfgAction::LampTest) rt_command(RtCommand::LampTest);
-        if (r.action == CfgAction::CalibrateLevel) rt_command(RtCommand::CalibrateLevel);
-        if (r.action == CfgAction::ResetTripB) data_command(DataCommand::ResetTripB);
+        switch (r.action) {
+        case CfgAction::LampTest: rt_command(RtCommand::LampTest); break;
+        case CfgAction::CalibrateLevel: rt_command(RtCommand::CalibrateLevel); break;
+        case CfgAction::ResetTripB: data_command(DataCommand::ResetTripB); break;
+        case CfgAction::SetLine: ride_command(RideCommand::SetLine); break;
+        case CfgAction::ClearLaps: ride_command(RideCommand::ClearLaps); break;
+        case CfgAction::ForgetTrack: ride_command(RideCommand::ForgetTrack); break;
+        case CfgAction::CalibrateGears: ride_command(RideCommand::GearCalStart); break;
+        case CfgAction::FilledUp: ride_command(RideCommand::FilledUp); break;
+        case CfgAction::ServiceDone: ride_command(RideCommand::ServiceDone); break;
+        case CfgAction::None: break;
+        }
         break;
     case NavResult::TapE:
         if (nav.screen == ScreenId::Race || nav.screen == ScreenId::Lap) ride_command(RideCommand::ArmLap);

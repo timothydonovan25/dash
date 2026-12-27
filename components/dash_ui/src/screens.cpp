@@ -203,7 +203,8 @@ static constexpr int ROWS = 7, ROW_Y = 50, ROW_H = 38;
 static int first_row(int selected, int count) { return std::clamp(selected - ROWS / 2, 0, std::max(0, count - ROWS)); }
 
 static void config_screen(Scene& s, const Model& m, const Nav& n) {
-    static const char* const ACTION[] = {"", "Lamp test", "Calibrate level", "Reset trip B"};
+    static const char* const ACTION[] = {"", "Lamp test", "Calibrate level", "Reset trip B", "Set finish line here", "Clear laps", "Forget track",
+                                         "Calibrate gears", "Filled up", "Service done"};
     const int count = cfg_rows(n.screen), first = first_row(n.row, count);
     s.textf(FONT_MID, 10, 10, L, WHITE, "CONFIG  %s", SCREEN_INFO[int(n.screen)].name);
     s.text(FONT_SMALL, 470, 20, R, GREY, n.editing ? "C / D change, E done" : "E edit, B next group");
@@ -214,7 +215,7 @@ static void config_screen(Scene& s, const Model& m, const Nav& n) {
         s.fill(box(3, y - 5, 474, ROW_H - 2), !sel ? BLACK : n.editing ? RED_ZONE : SELECT);
         if (r.set == SetId::Count) {
             s.text(FONT_MID, 10, y, L, WHITE, ACTION[int(r.action)]);
-            s.text(FONT_MID, 470, y, R, GREY, "E");
+            s.text(FONT_MID, 470, y, R, sel && n.sure ? YELLOW : GREY, sel && n.sure ? "Sure? E" : "E");
         } else {
             const SettingInfo& i2 = SETTING[int(r.set)];
             s.text(FONT_MID, 10, y, L, WHITE, i2.label);
@@ -236,7 +237,7 @@ static void menu_screen(Scene& s, const Nav& n) {
 }
 
 const char* grade_text(StuntGrade g) {
-    static const char* const T[] = {"", "smooth", "ok", "hard", "looped out"};
+    static const char* const T[] = {"", "smooth", "ok", "hard", "loop-out"};
     return T[std::min(int(g), 4)];
 }
 const char* waypoint_name(int id) {
@@ -268,7 +269,7 @@ static void stunt_strip(Scene& s, const Model& m) {
         s.textf(FONT_MID, 340, 286, R, WHITE, "%s s", fixed(true, t.ms / 1000.0, 1).s);
         s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
     } else {
-        s.textf(FONT_SMALL, 158, 298, L, WHITE, "%s" DEG "  %s s  %s ft  %s", fixed(true, t.max_deg, 0).s, fixed(true, t.ms / 1000.0, 1).s,
+        s.textf(FONT_SMALL, 158, 298, L, WHITE, "%s" DEG " %s s  %s ft  %s", fixed(true, t.max_deg, 0).s, fixed(true, t.ms / 1000.0, 1).s,
                 fixed(true, t.distance_ft, 0).s, grade_text(t.grade));
         s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
     }

@@ -88,6 +88,22 @@ TEST(config_selects_edits_and_leaves) {
     tap(n, Button::B);
     CHECK(n.screen == ScreenId::CfgSpeed && n.row == 0);
 }
+TEST(forget_track_asks_twice) {
+    Nav n;
+    n.screen = ScreenId::CfgTrack;
+    CHECK(cfg_rows(n.screen) == 6 && cfg_row(n.screen, 3).action == CfgAction::SetLine);
+    tap(n, Button::C);
+    CHECK(cfg_row(n.screen, n.row).action == CfgAction::ForgetTrack);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.sure);
+    CHECK(tap(n, Button::E).action == CfgAction::ForgetTrack && !n.sure);
+    CHECK(tap(n, Button::E).kind == NavResult::None && n.sure);
+    tap(n, Button::C); tap(n, Button::D);                      // moving away and back means no
+    CHECK(!n.sure && tap(n, Button::E).kind == NavResult::None && n.sure);
+    hit(n, Button::E, A::Press); hit(n, Button::E, A::Long); hit(n, Button::E, A::Release);
+    CHECK(!n.sure);
+    tap(n, Button::C);
+    CHECK(tap(n, Button::E).action == CfgAction::ClearLaps);   // this one asks once
+}
 TEST(every_setting_is_in_config_once) {
     int seen[int(SetId::Count)]{};
     for (int s = 0; s < int(ScreenId::Count); s++)

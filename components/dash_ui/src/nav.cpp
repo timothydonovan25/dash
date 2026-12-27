@@ -17,22 +17,23 @@ static constexpr int N = int(ScreenId::Count);
 static SetGroup group_of(ScreenId s) { return SetGroup(int(s) - int(ScreenId::CfgEngine)); }
 static_assert(int(ScreenId::CfgExtras) - int(ScreenId::CfgEngine) == int(SetGroup::Extras));
 
-static CfgAction action_of(ScreenId s) {
-    switch (s) {
-    case ScreenId::CfgLamps: return CfgAction::LampTest;
-    case ScreenId::CfgAttitude: return CfgAction::CalibrateLevel;
-    case ScreenId::CfgSystem: return CfgAction::ResetTripB;
-    default: return CfgAction::None;
-    }
-}
+static constexpr struct { ScreenId screen; CfgAction action; } ACTIONS[] = {     // after the settings, in this order
+    {ScreenId::CfgLamps, CfgAction::LampTest}, {ScreenId::CfgGears, CfgAction::CalibrateGears},
+    {ScreenId::CfgAttitude, CfgAction::CalibrateLevel}, {ScreenId::CfgSystem, CfgAction::ResetTripB},
+    {ScreenId::CfgTrack, CfgAction::SetLine}, {ScreenId::CfgTrack, CfgAction::ClearLaps}, {ScreenId::CfgTrack, CfgAction::ForgetTrack},
+    {ScreenId::CfgFuel, CfgAction::FilledUp}, {ScreenId::CfgFuel, CfgAction::ServiceDone},
+};
 CfgRow cfg_row(ScreenId s, int row) {
     for (int i = 0; i < int(SetId::Count); i++)
         if (SETTING[i].group == group_of(s) && row-- == 0) return {SetId(i), CfgAction::None};
-    return {SetId::Count, action_of(s)};
+    for (const auto& a : ACTIONS)
+        if (a.screen == s && row-- == 0) return {SetId::Count, a.action};
+    return {SetId::Count, CfgAction::None};
 }
 int cfg_rows(ScreenId s) {
     if (!is_config(s)) return 0;
-    int n = action_of(s) != CfgAction::None;
+    int n = 0;
+    for (const auto& a : ACTIONS) n += a.screen == s;
     for (const SettingInfo& i : SETTING) n += i.group == group_of(s);
     return n;
 }
@@ -53,6 +54,7 @@ void Nav::move(int step, int count) { row = (row + step + count) % count; }
 
 NavResult Nav::button(const ButtonEvent& e) {
     const bool press = e.action == ButtonAction::Press, held = e.action == ButtonAction::Long;
+    if (e.button != Button::E && press) sure = false;       // anything but a second E means no
     switch (e.button) {
     case Button::A:
         if (held) go(ScreenId::Speed);
@@ -82,7 +84,7 @@ NavResult Nav::button(const ButtonEvent& e) {
         if (press) {
             e_down_ = true, e_long_ = false;
         } else if (held) {
-            e_long_ = true;
+            e_long_ = true, sure = false;
             if (!menu) return {NavResult::LongE, 0, CfgAction::None};
         } else if (e.action == ButtonAction::Release) {
             const bool accept = e_accepts(e);
@@ -92,7 +94,11 @@ NavResult Nav::button(const ButtonEvent& e) {
                 go(ScreenId(row));
             } else if (is_config(screen)) {
                 const CfgRow r = cfg_row(screen, row);
-                if (r.set == SetId::Count) return {NavResult::Run, 0, r.action};
+                if (r.set == SetId::Count) {
+                    sure = asks_twice(r.action) && !sure;
+                    if (sure) return {};
+                    return {NavResult::Run, 0, r.action};
+                }
                 editing = !editing;
             } else {
                 return {NavResult::TapE, 0, CfgAction::None};

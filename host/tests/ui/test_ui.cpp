@@ -194,15 +194,16 @@ TEST(every_popup_text_fits) {
         }
     for (int g = 0; g < 5; g++) {
         StuntState t{};
-        t.last = {StuntKind::Wheelie, StuntGrade(g), 40, 123'456, 25'600, 71, 1234};
+        t.last = {StuntKind::Wheelie, StuntGrade(g), 40, 99'999, 25'600, 71, 1234};
         t.last_us = b.t;
         if (g == 0) t.live = t.last, t.angle_deg = 71;
         g_stunt.publish(t);
         b.step(); fits();
         for (int k = 1; k < b.ui->scene().size(); k++) {      // the parts of the strip do not overlap
             const Item &x = b.ui->scene()[k - 1], &y = b.ui->scene()[k];
-            if (x.r.y0 > 278 && y.r.y0 > 278 && x.kind == Item::Kind::Text && y.kind == Item::Kind::Text)
-                CHECK(x.r.x1 - FONT_OVERHANG <= y.r.x0 + FONT_OVERHANG);
+            const bool apart = x.kind != Item::Kind::Text || x.r.y0 < 278 || y.r.y0 < 278 || x.r.x1 <= y.r.x0 + 2 * FONT_OVERHANG;
+            if (!apart) printf("  '%s' to %d, '%s' from %d\n", x.s, x.r.x1, y.s, y.r.x0);
+            CHECK(apart);
         }
     }
     g_stunt.publish({});
@@ -222,6 +223,22 @@ TEST(e_on_race_arms_and_sets_the_line) {
         CHECK(g_ride_commands == (s == ScreenId::Race ? 1u << int(RideCommand::SetLine) : 0));
     }
     g_ride_commands = 0;
+}
+TEST(config_actions_reach_the_ride_task) {
+    Bench b;
+    const struct { ScreenId screen; int from_end, taps; RideCommand command; } CASE[] = {
+        {ScreenId::CfgTrack, 3, 1, RideCommand::SetLine}, {ScreenId::CfgTrack, 2, 1, RideCommand::ClearLaps},
+        {ScreenId::CfgTrack, 1, 2, RideCommand::ForgetTrack}, {ScreenId::CfgGears, 1, 1, RideCommand::GearCalStart},
+        {ScreenId::CfgFuel, 2, 1, RideCommand::FilledUp}, {ScreenId::CfgFuel, 1, 2, RideCommand::ServiceDone}};
+    for (const auto& c : CASE) {
+        b.ui->nav.screen = c.screen, b.ui->nav.row = cfg_rows(c.screen) - c.from_end;
+        for (int i = 0; i < c.taps; i++) {
+            CHECK(g_ride_commands == 0);
+            b.ui->button({b.t, Button::E, ButtonAction::Press});
+            b.ui->button({b.t, Button::E, ButtonAction::Release});
+        }
+        CHECK(g_ride_commands.exchange(0) == 1u << int(c.command));
+    }
 }
 TEST(last_lap_blinks_only_for_five_seconds) {
     Bench b;

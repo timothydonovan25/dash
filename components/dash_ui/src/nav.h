@@ -15,8 +15,9 @@ extern const char* const MODE_NAME[int(Mode::Count)];
 inline bool is_config(ScreenId s) { return SCREEN_INFO[int(s)].mode == Mode::Config; }
 
 // One line of a CONFIG screen: a setting, or an action when `set` is Count.
-enum class CfgAction : uint8_t { None, LampTest, CalibrateLevel, ResetTripB };
+enum class CfgAction : uint8_t { None, LampTest, CalibrateLevel, ResetTripB, SetLine, ClearLaps, ForgetTrack, CalibrateGears, FilledUp, ServiceDone };
 struct CfgRow { SetId set; CfgAction action; };
+constexpr bool asks_twice(CfgAction a) { return a == CfgAction::ForgetTrack || a == CfgAction::ServiceDone; }
 int cfg_rows(ScreenId s);                   // 0 outside CONFIG
 CfgRow cfg_row(ScreenId s, int row);
 
@@ -32,13 +33,14 @@ public:
     bool menu = false;                      // the jump list lies over the screen
     bool editing = false;
     int row = 0;                            // selected line of the list or of CONFIG
+    bool sure = false;                      // the selected action was accepted once and asks again
     NavResult button(const ButtonEvent& e);
     bool e_accepts(const ButtonEvent& e) const {   // a short E, before button() sees the event
         return e.button == Button::E && e.action == ButtonAction::Release && e_down_ && !e_long_;
     }
     void forget_e() { e_down_ = false; }           // this E was used for something else
 private:
-    void go(ScreenId s) { screen = s, menu = editing = false, row = 0; }
+    void go(ScreenId s) { screen = s, menu = editing = sure = false, row = 0; }
     ScreenId sibling(int step) const;
     ScreenId next_mode() const;
     void move(int step, int count);
