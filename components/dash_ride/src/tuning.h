@@ -61,4 +61,32 @@ inline constexpr float FUEL_IDLE_RPM = 1800, FUEL_TOP_RPM = 9000;   // (guess)
 inline constexpr float FUEL_RPM_SHARE = 0.2f;         // (guess) share of the load that only turns the engine
 inline constexpr float FUEL_PUSH_S = 0.5f;            // average of the push, or bumps would look like power
 inline constexpr float FUEL_RANGE_MIN_MI = 1;         // no range before this distance
+
+// Stunts. Angles are against the road, in the direction of the trick
+inline constexpr float STUNT_START_DEG = 20;          // (guess)
+inline constexpr int64_t STUNT_HOLD_US = 400'000;     // (guess)
+inline constexpr float STUNT_END_DEG = 4;             // (guess)
+inline constexpr int64_t STUNT_END_US = 120'000;      // (guess)
+inline constexpr int64_t STUNT_MIN_US = 500'000;      // (guess) shorter scores nothing
+inline constexpr float STUNT_LOOP_DEG = 70;           // (guess)
+inline constexpr float STUNT_MIN_MPH = 5;             // (guess) no trick starts slower: stands, ramps, pushing
+inline constexpr float STOPPIE_MIN_G = 0.3f;          // (guess) without this braking it is the top of a hill
+// Points per second = angle / 10 deg x (1 + speed / 20 mph) x 10
+inline constexpr float STUNT_POINT_DEG = 10, STUNT_POINT_MPH = 20, STUNT_POINTS = 10;   // (guess)
+inline constexpr float STUNT_SWEET_FROM = 30, STUNT_SWEET_TO = 50, STUNT_SWEET = 1.5f;  // (guess)
+inline constexpr float LAND_FROM_DEG = 12;            // (guess) the landing is judged from here to STUNT_END_DEG
+inline constexpr float LAND_SMOOTH_DPS = 40, LAND_HARD_DPS = 100;   // (guess) how fast the wheel comes down
+inline constexpr float LAND_SMOOTH = 1.2f, LAND_HARD = 0.7f;        // (guess)
+inline constexpr int64_t CHAIN_US = 4'000'000;        // (guess) from landing to the next lift
+inline constexpr int CHAIN_STEP_X10 = 5, CHAIN_MAX_X10 = 40;        // (guess)
+// Slope of the road = slow average of the pitch
+inline constexpr float SLOPE_S = 1, SLOPE_OFF_S = 3;  // (guess) near the road; further off it could be a trick
+inline constexpr float SLOPE_LANDED_S = 0.3f;         // (guess) after a jump the road is a new one
+inline constexpr int64_t LANDED_US = 1'000'000;       // (guess) so long after a jump no trick starts
+// A steep hill that begins suddenly looks like a wheelie. It is the road if the pitch does not move (nobody balances so
+// well), or if the front wheel speeds up with the bike (in the air nothing drives it)
+inline constexpr float ROAD_STILL_DEG = 1.5f;         // (guess)
+inline constexpr float ROAD_CALM_S = 0.3f;            // (guess) average that takes the engine's shaking out
+inline constexpr int64_t ROAD_STILL_US = 3'000'000;   // (guess)
+inline constexpr float ROAD_FASTER_MPH = 4;           // (guess)
 }  // namespace dash::tune

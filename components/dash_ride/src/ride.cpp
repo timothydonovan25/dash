@@ -7,6 +7,7 @@
 #include "service.h"
 #include "session.h"
 #include "slip.h"
+#include "stunts.h"
 #include "waypoints.h"
 
 namespace dash {
@@ -14,6 +15,7 @@ static Standing s_standing;
 static Perf s_perf;
 static Session s_session;
 static GearCal s_gear_cal;
+static Stunts s_stunts;
 static Slip s_slip;
 static Waypoints s_waypoints;
 static Fuel s_fuel;
@@ -31,7 +33,8 @@ void ride_step(const RideInput& in) {
     s_perf.step(in, stop);
     s_session.step(in);
     s_gear_cal.step(in, stop);
-    s_slip.step(in, 0);
+    s_stunts.step(in);
+    s_slip.step(in, s_stunts.tilt_deg());
     s_waypoints.step(in, stop);
     s_fuel.step(in, stop);
     s_service.step(in, stop);
