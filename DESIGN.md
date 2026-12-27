@@ -247,8 +247,8 @@ when stationary, at key-off, or on the rider's request.
 
 | Step | Computed end |
 |---|---|
-| ROM, old bootloader, image check (SHA of ~1.5 MB) | ~120 ms, to be measured |
-| PSRAM start, copy program; no memory test | ~200 ms |
+| ROM, old bootloader, image check (640 kB) | 138 ms (*measured*) |
+| PSRAM start with 159 ms of timing tuning, copy program; no memory test | 346 ms (*measured*; the steps below start here, not at 200 ms) |
 | `rt_start`: spi, tach, lamps on default settings | ~210 ms: **tach live** |
 | `ui_start`: reset 10 µs, 5 ms, SLPOUT, 5 ms, init, first frame 12.4 ms, DISPON | ~240 ms |
 | Backlight, when the panel's 120 ms wake-up is over | **~345 ms** |

@@ -103,6 +103,20 @@ Causes, found by sampling core 0 every 50 us:
 - A read of a sector that is not in the cache still holds the bus up to 0.9 ms: at the start, and computed once per 4 MB of log.
 - `free 0 MB` was a bug in the display of a value, not of the card: the free space was first read 5 s after the mount. It is now read at the mount.
 
+### 4. Start time after a warm restart
+| Step | Time (measured with the start log) |
+|---|---|
+| Old bootloader until it starts the app | 138 ms, of which ~115 ms check the 640 kB image |
+| PSRAM timing tuning in ESP-IDF | **159 ms** |
+| Copy of code and constants to PSRAM | 33 ms |
+| Rest until our first line | ~16 ms |
+| Our first line > first frame | 64 ms (before: 426 ms) |
+| **Restart > first frame** | **~410 ms** (before: ~770 ms) |
+
+- The tuning is a fixed loop in ESP-IDF (31 delays x 100 reads). PSRAM at 80 MHz runs the same loop: 350 ms instead of 346, so nothing is gained.
+- Only a patched ESP-IDF could shorten it. Not done: the program runs from this memory.
+- The bootloader belongs to the present firmware and stays. A smaller image shortens its check.
+
 ## To do
 1. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
 2. `sim` with changing rpm, for enough `rpm>pixel` samples.
