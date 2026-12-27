@@ -24,6 +24,7 @@ struct SimCard final : SdBus {
     // Card state
     bool cs = false, fast = false, crc_on = false, app = false, idle = true;
     int init_left = 5;
+    uint8_t serial = 1;
     std::vector<uint8_t> cmd, reply, block;
     size_t reply_pos = 0;
     int64_t busy_until = 0, data_at = -1;
@@ -72,6 +73,7 @@ struct SimCard final : SdBus {
                 else d[5] = 9, d[6] = 3, d[7] = 0xFF, d[8] = 0xC0, d[9] = 3, d[10] = 0x80;   // 4096 << 9
                 return data_reply(d);
             }
+            case 10: put({0}); return data_reply(std::vector<uint8_t>(16, serial));
             case 17: {
                 if (sector(a) >= 40'000'000) return put({0x40});
                 put({0});
@@ -214,6 +216,18 @@ TEST(sd_pulled_mid_write_and_back) {
     CHECK(c.init() == SdError::NoReply);
     s.present = true, s.vanish_at = -1;
     CHECK(c.init() == SdError::None && round_trip(c, 0, 32, 7));
+}
+TEST(sd_other_card_is_noticed) {                         // its files with our names must not be cut and overwritten
+    SimCard s;
+    SdCard c(s);
+    CHECK(c.init() == SdError::None && c.other_card());
+    CHECK(c.init() == SdError::None && !c.other_card());
+    s.present = false;
+    CHECK(c.init() != SdError::None);
+    s.present = true;
+    CHECK(c.init() == SdError::None && !c.other_card());
+    s.serial = 2;
+    CHECK(c.init() == SdError::None && c.other_card());
 }
 TEST(sd_long_busy_frees_the_bus) {
     SimCard s;

@@ -24,6 +24,7 @@ bool storage_set(const char* key, uint64_t v);
 bool sd_card_in();
 bool sd_mount();
 void sd_unmount();
+bool sd_other_card();                    // the last mount found another card than the one before
 uint32_t sd_errors();
 
 // log.cpp. Takes rows and tuning records into PSRAM queues; never touches the card.

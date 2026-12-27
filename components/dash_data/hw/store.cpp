@@ -132,6 +132,11 @@ uint32_t new_session() {
     storage_set("session", ++n);
     return n;
 }
+// Another card: its files with our names are not ours. New number, new files; the queues keep what was not safe yet.
+void forget_files() {
+    s_session = 0;
+    s_csv.path[0] = s_tune.path[0] = 0;
+}
 // One pass of card work. False = the card failed.
 bool write_logs(int64_t now) {
     const Settings set = g_settings.get();
@@ -159,10 +164,7 @@ bool write_logs(int64_t now) {
         health_set(Dev::Card, s_full ? DevState::Fault : DevState::Ok, s_full ? Reason::Full : Reason::None);
         return true;
     }
-    if (r == FR_EXIST) {                                  // another card: a new number for both files
-        s_session = 0;
-        s_csv.path[0] = s_tune.path[0] = 0;
-    }
+    if (r == FR_EXIST) forget_files();                    // the number is taken after all
     s_full = r == FR_DENIED;
     drop_card(DevState::Fault, s_full ? Reason::Full : Reason::WriteFailed);
     return false;
@@ -188,6 +190,7 @@ void card_step(int64_t now) {
         if (now < s_retry_us) return;
         s_mounted = sd_mount();
         if (!s_mounted) return drop_card(DevState::Fault, Reason::NoReply);
+        if (sd_other_card()) forget_files();
         s_sync_us = now_us() + SYNC_US;
         count_free();
     }

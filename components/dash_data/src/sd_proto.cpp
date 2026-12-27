@@ -101,6 +101,9 @@ SdError SdCard::init() {
     } else {
         return SdError::Unsupported;
     }
+    if (const SdError x = read_retry(10, 0, c, 16); x != SdError::None) return x;
+    other_ = memcmp(id_, c, sizeof id_) != 0;
+    memcpy(id_, c, sizeof id_);
     return SdError::None;
 }
 

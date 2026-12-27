@@ -29,6 +29,7 @@ public:
     SdError write(uint32_t sector, const uint8_t* src, uint32_t n);
     SdError check();                                      // is the card still there and content?
     uint32_t sectors() const { return sectors_; }
+    bool other_card() const { return other_; }            // the last init() found another card than the one before
     bool multi_ok() const { return multi_ok_; }
     bool held_reads() const { return held_reads_; }
 private:
@@ -51,6 +52,8 @@ private:
     uint8_t frame_[515];                                  // token, block, checksum
     uint32_t have_ = 0, pos_ = 0;
     uint32_t sectors_ = 0;
+    uint8_t id_[16]{};                                    // CID register, with the serial number
+    bool other_ = false;
     bool high_capacity_ = false, multi_ok_ = true, held_reads_ = false;
 };
 

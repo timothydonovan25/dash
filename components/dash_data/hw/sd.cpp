@@ -131,5 +131,6 @@ void sd_unmount() {
     f_mount(nullptr, "", 0);
     s_ready = false;
 }
+bool sd_other_card() { return s_card.other_card(); }
 uint32_t sd_errors() { return s_errors; }
 }  // namespace dash
