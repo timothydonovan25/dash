@@ -1,6 +1,12 @@
-#include "dash/ride.h"
-#include "test.h"
+#include "bike.h"
 using namespace dash;
+
+namespace dash {
+FakeStore g_store;
+bool g_test_used = false;
+KvStore& ride_store() { return g_store; }
+bool rt_test_used() { return g_test_used; }
+}
 
 TEST(ride_runs_without_any_data) {
     static RideInput in;
