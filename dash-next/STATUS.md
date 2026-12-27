@@ -1,6 +1,6 @@
 # Status
 
-dash-next has not run on the board yet. Update only your own section.
+All three parts run on the board: see `BOARD.md` for the measurements. Update only your own section.
 
 ## Architect (done)
 - `DESIGN.md`, `WORK.md`, `OPEN.md`; shared headers and core code; stubs for all three parts.
@@ -10,7 +10,7 @@ dash-next has not run on the board yet. Update only your own section.
 ## A. Real-time
 Steps 1-7 are written, build without warnings and are committed. 58 host tests pass.
 First board run (coordinator, commit 75a58b0): a capture channel was refused, "user context not in internal RAM". Fixed in
-b3300df: the argument now points to internal RAM. Not run on the board since. The other registrations were checked: GPTimer and
+b3300df: the argument now points to internal RAM. The other registrations were checked: GPTimer and
 GPIO pass no argument and all callbacks are in IRAM; a refused registration now becomes a health state.
 
 Measured on the host (laptop, with address and undefined-behaviour checks, so slower than a release build):
@@ -44,7 +44,7 @@ so gear `--`; `sim 6450 30 30` must show gear 3. `sim 6450 0 30`: speed must sta
 after 3 s. `btn B`: one screen change; `button>accept` < 3 ms.
 
 ## B. Display
-All eight steps of package B are written. The logic is tested on the host. The driver and the task only compile: they have not run on the board.
+All eight steps of package B are written. The logic is tested on the host. The driver and the task run on the board; nobody has looked at the picture yet.
 
 **Measured on the host** (laptop, -O2, no sanitizers): slowest SPEED strip 5 us to render, layout and compare 0.9 us. The P4 is slower; to be measured.
 **Counted in a host test, wire time computed at 80 ns per pixel**: one digit 19,422 px = 1.58 ms; rpm only 1,796 px = 0.19 ms; riding update 22,319 px = 1.91 ms.
@@ -53,18 +53,19 @@ Choices that differ from `DESIGN.md`:
 - **Scene list instead of widgets.** Screen code lists what it shows; comparing two lists gives the damage. No widget keeps state. ~20 kB of static internal RAM.
 - **No wait for the scan, on a fast or a slow bus.** Each rectangle starts at a row from which the scan crosses neither half of the write (`start_row` in `scan.cpp`). A slow bus starts just behind the scan and must end before the scan comes round. A host test simulates 5 areas, 6 clocks from 10 to 26.67 MHz and every scan phase: no crossing. Below 10 MHz a full redraw tears. At 10 MHz the margin for late strips is smallest.
 - **TE without interrupt.** The ETM lets a GPTimer capture the TE edge. It costs no CPU, and the GPIO interrupt service stays free for the IMU.
-- **Two panels.** The start tries the ST7365 wiring, then the ILI9488 wiring, and keeps the one that makes TE pulse twice. No answer: it guesses ST7365 and still draws. Computed from `ui_start` to backlight: ~135 ms for the ST7365 (the search hides in the 120 ms wake-up), ~220 ms for the ILI9488. The last panel is not stored: NVS is not open yet at that moment.
+- **Two panels.** After a restart the start looks for a panel that is still awake (TEON and TEOFF switch its pulses) and does not reset it. Else it guesses the ST7365, draws, and checks its TE when the panel is awake; without TE it tries the ILI9488. No answer: it keeps the ST7365 guess. The last panel is not stored: NVS is not open yet at that moment.
 - **Pixel clock.** IDF gives 80 MHz divided by a whole number, nothing in between. Set `ST7365_CLOCK_DIV` in `components/dash_ui/hw/panel.cpp`:
 
 | Divider | Real clock | Full frame (computed, wire only) | Note |
 |---|---|---|---|
-| 8 | 10 MHz | 30.7 ms | ST7365 now |
+| 8 | 10 MHz | 30.7 ms | ST7365 until 2026-12-27 |
 | 7 | 11.43 MHz | 26.9 ms | |
-| 6 | 13.33 MHz | 23.0 ms | |
+| 6 | 13.33 MHz | 23.0 ms | ST7365 now; 23.4 ms *measured on the board* |
 | 5 | 16 MHz | 19.2 ms | |
 | 4 | 20 MHz | 15.4 ms | |
 | 3 | 26.67 MHz | 11.5 ms | ILI9488; 37.5 ns per byte, its datasheet asks 40 |
 
+- **Scan of the ST7365**: 483 lines, 3 blank, 16.88 ms (*measured on the board*).
 - **TE period**: with TE on, the ILI9488 datasheet gives 58.35 Hz and 504 lines. The code learns the real period.
 - Not made because nothing uses them: rounded bars, lines.
 - Looks at values that do not wake it (lean, health) every 10 ms, not 50.
@@ -77,11 +78,11 @@ See every screen: `cmake --build build-host --target shots && build-host/shots <
 2. `hist reset`, `sim 9000 second 30 30`, then `btn B` 20 times. `hist`: `button>pixel` p50 < 10 ms and max < 20 ms; `rpm>pixel` and `speed>pixel` max < 5 ms; `full screen` max < 31.5 ms at 10 MHz, < 20 ms at 16, < 16 ms at 20, < 12.5 ms at 26.67. The printed limit of 14 ms fits only 26.67 MHz.
 3. `btn A 700` goes to SPEED. `btn B 700` opens the list.
 4. Film `btn B` at 240 fps. Success: one clean change per refresh, no diagonal split. If a split moves, the scan runs the other way (OPEN B1).
-5. After a power-on `boot>first frame` < 500 ms. After a restart it is ~115 ms longer, because the panel needs 120 ms before it wakes.
-6. Step `ST7365_CLOCK_DIV` 8, 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
+5. After a power-on `boot>first frame` < 500 ms. After a restart it is 64 ms (*measured on the board*).
+6. Step `ST7365_CLOCK_DIV` 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
 
 ## C. Data
-Steps 1-9 are written and build. The logic is tested on the host. Nothing has run on the board.
+Steps 1-9 are written and build. The logic is tested on the host and all of it runs on the board, except key-off.
 
 | Step | Where | Host tests |
 |---|---|---|
@@ -96,7 +97,7 @@ Steps 1-9 are written and build. The logic is tested on the host. Nothing has ru
 | Install | `INSTALL.md`, `tools/otadata.py` | `python3 host/tests/data/test_otadata.py` |
 
 Numbers:
-- SD bus hold: 223 us per block (*computed* by the simulated card: 20 MHz, 2 us per call).
+- SD bus hold: 255 us per block, p99 287 us (*measured on the board*); up to 0.9 ms for a read that is not in the sector cache.
 - Key-off flag: 3 ms after the supply stops at 12.6 V (*computed*, 1.8 ms input filter).
 - CSV row: 154 bytes, ~1 us (*measured on the host*, with sanitizers).
 - `GpsUse` starts when the task has the byte. The UART interrupt and the task switch before it are not included.
@@ -110,7 +111,7 @@ Changes to the design:
 - `tools/otadata.py` is an extra file. The first start needs the state NEW: the bootloader aborts an entry written as PENDING_VERIFY.
 
 **Board run** (last `data:` commit). `set` writes flash only while the wheels stand still, so use `sim` without speeds for the flash test.
-1. `health`, `stat`: SUPPLY ok, `kind 1` (USB), ~4-5 V. TOTALS ok. CARD ok and `mounted 1` within ~2 s. GPS ok, `baud 115200 rate 10 Hz`, `bad` no longer rising.
+1. `health`, `stat`: SUPPLY ok, `kind 1` (USB), ~4-5 V. TOTALS ok. CARD ok and `mounted 1` within ~2 s. GPS ok, `baud 57600 rate 10 Hz`, `bad` no longer rising.
 2. `hist reset`, `set tune_log 1`, `set log_hz 50`, `sim 9000 second 30 30`, wait 60 s, `hist`, `stat`: `sd holds spi` p99 < 300 us, `gps end>published` max < 2 ms,
    `dropped_rows 0`, `tune_dropped 0`, `card_errors 0`, `imu_missed 0`, rows +3000.
 3. `log`: header lines 1 and 2, then rows 0.020 s apart, RPM near 9000.

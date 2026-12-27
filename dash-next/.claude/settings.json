@@ -4,7 +4,7 @@
   },
   "hooks": {
     "PreToolUse": [
-      { "hooks": [{ "type": "command", "command": "python3 /home/kao/code/dash-next/tools/usage_gate.py hook", "timeout": 90 }] }
+      { "hooks": [{ "type": "command", "command": "python3 /home/kao/code/dash-next/tools/usage_gate.py hook", "timeout": 10800 }] }
     ]
   }
 }

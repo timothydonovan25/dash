@@ -2,6 +2,7 @@
 #include <map>
 #include <vector>
 #include "sd_proto.h"
+#include "sector_cache.h"
 #include "test.h"
 using namespace dash;
 
@@ -242,4 +243,22 @@ TEST(sd_limits) {
     c.init();
     uint8_t b[512]{};
     CHECK(c.write(c.sectors(), b, 1) == SdError::Rejected && c.read(c.sectors() - 1, b, 2) == SdError::Rejected);
+}
+TEST(sector_cache_never_returns_old_data) {
+    static SectorCache c;
+    uint8_t a[512], b[1024];
+    memset(a, 1, sizeof a), memset(b, 2, sizeof b), memset(b + 512, 3, 512);
+    CHECK(!c.find(0));                                               // empty, also for sector 0
+    c.keep(100, a);
+    CHECK(c.find(100) && c.find(100)[511] == 1 && !c.find(99) && !c.find(101));
+    c.written(99, b, 2, true);                                       // covers it with its second block
+    CHECK(c.find(100)[0] == 3 && !c.find(99));
+    c.written(101, b, 2, true), c.written(98, b, 2, true);           // next to it
+    CHECK(c.find(100)[0] == 3);
+    c.written(100, a, 1, false);
+    CHECK(!c.find(100));
+    for (uint32_t i = 0; i < SectorCache::SECTORS + 1; i++) c.keep(i, a);
+    CHECK(!c.find(0) && c.find(1) && c.find(SectorCache::SECTORS));  // the oldest goes first
+    c.clear();
+    CHECK(!c.find(1));
 }

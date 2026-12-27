@@ -15,7 +15,7 @@ void ScanClock::te(int64_t edge) {
     edge_ = edge;
 }
 int ScanClock::reads(int row, int64_t t) const {
-    const int32_t t_row = int32_t(t - edge_) - (BLANK + row) * period_ / LINES;
+    const int32_t t_row = int32_t(t - edge_) - (blank_ + row) * period_ / lines_;
     return t_row >= 0 ? t_row / period_ + 1 : -(-t_row / period_);
 }
 

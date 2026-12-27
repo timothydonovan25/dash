@@ -102,6 +102,12 @@ uint32_t s_session;
 int64_t s_retry_us, s_sync_us;
 uint64_t s_free_mb;
 
+// At once if the card keeps a valid count (FSINFO), else FatFs reads the whole FAT the first time.
+void count_free() {
+    DWORD clusters;
+    FATFS* fs;
+    if (f_getfree("", &clusters, &fs) == FR_OK) s_free_mb = uint64_t(clusters) * fs->csize / 2048;
+}
 void drop_card(DevState st, Reason why) {
     if (s_mounted) sd_unmount();
     s_csv.lost();
@@ -147,9 +153,7 @@ bool write_logs(int64_t now) {
     g_tune_on.store(tune && s_tune.open);
     if (sync) {
         s_sync_us = now + SYNC_US;
-        DWORD clusters;
-        FATFS* fs;
-        if (r == FR_OK && f_getfree("", &clusters, &fs) == FR_OK) s_free_mb = uint64_t(clusters) * fs->csize / 2048;
+        if (r == FR_OK) count_free();
     }
     if (r == FR_OK) {
         health_set(Dev::Card, s_full ? DevState::Fault : DevState::Ok, s_full ? Reason::Full : Reason::None);
@@ -185,6 +189,7 @@ void card_step(int64_t now) {
         s_mounted = sd_mount();
         if (!s_mounted) return drop_card(DevState::Fault, Reason::NoReply);
         s_sync_us = now_us() + SYNC_US;
+        count_free();
     }
     write_logs(now);
 }

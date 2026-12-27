@@ -41,7 +41,7 @@ private:
     int64_t last_utc_ms_ = 0;
 };
 
-// Finds the receiver's baud rate, then asks for 115200 baud, RMC + GGA only, 10 Hz, and proves it by listening.
+// Finds the receiver's baud rate, then asks for 57600 baud, RMC + GGA only, 10 Hz, and proves it by listening.
 // A receiver that does not hear us stays as it is.
 class GpsLink {
 public:
@@ -58,5 +58,6 @@ private:
     int next_ = 0, tries_ = 0, setup_ = 0, setup_rounds_ = 0;
     bool started_ = false;
 };
-inline constexpr uint32_t GPS_FAST_BAUD = 115200;
+// Not 115200: the module keeps its rate through our restarts, and the present firmware does not find it there.
+inline constexpr uint32_t GPS_FAST_BAUD = 57600;
 }  // namespace dash

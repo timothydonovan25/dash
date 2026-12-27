@@ -19,7 +19,9 @@ TEST(command_sim) {
     CHECK(parse_sim(words("sim 9000 second 30 31"), s) && s.rpm == 9000 && s.second_edge && s.front_mph == 30 && s.rear_mph == 31);
     CHECK(parse_sim(words("sim 5000 20"), s) && !s.second_edge && s.front_mph == 20 && s.rear_mph == 0);
     CHECK(parse_sim(words("sim off"), s) && s.rpm == 0);
-    for (const char* bad : {"sim", "sim x", "sim -1", "sim 99999", "sim 100 second 1 2 3", "sim 100 abc", "sim 100 999"})
+    CHECK(parse_sim(words("sim sweep 5500 9500 second 30 31"), s) && s.rpm == 5500 && s.to_rpm == 9500 && s.second_edge && s.rear_mph == 31);
+    CHECK(parse_sim(words("sim 5000"), s) && s.to_rpm == 0);
+    for (const char* bad : {"sim sweep", "sim sweep 5000", "sim sweep 100 5000", "sim sweep 5000 0", "sim sweep 5000 second", "sim", "sim x", "sim -1", "sim 99999", "sim 100 second 1 2 3", "sim 100 abc", "sim 100 999"})
         CHECK(!parse_sim(words(bad), s));
 }
 TEST(command_btn_and_set) {

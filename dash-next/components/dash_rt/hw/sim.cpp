@@ -11,9 +11,18 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 struct Train { uint64_t period, next; };       // us x 256; period 0 = off
 static Train s_train[4];                       // tach, front, rear, false second tach edge
 static bool s_second;
+static uint64_t s_sweep_from, s_sweep_us;          // timer time of the start, us x 256; duration of one way in us, 0 = off
+static uint64_t s_period_from, s_period_to;
 static gptimer_handle_t s_timer;
 static constexpr uint64_t OFF = UINT64_MAX;
 
+// Integers only: an interrupt may not use the FPU. rpm changes evenly with time, so work in 1 / period.
+static IRAM_ATTR uint64_t sweep_period(uint64_t at) {
+    const uint32_t t = uint32_t(((at - s_sweep_from) >> 8) % (2 * s_sweep_us)), one = uint32_t(s_sweep_us);
+    const int64_t up = t < one ? t : 2 * one - t;
+    const int64_t a = int64_t((1ull << 40) / s_period_from), b = int64_t((1ull << 40) / s_period_to);
+    return (1ull << 40) / uint64_t(a + (b - a) * up / one);
+}
 static IRAM_ATTR bool on_alarm(gptimer_handle_t t, const gptimer_alarm_event_data_t* e, void*) {
     portENTER_CRITICAL_ISR(&s_mux);
     const uint64_t now = e->count_value << 8;
@@ -23,6 +32,7 @@ static IRAM_ATTR bool on_alarm(gptimer_handle_t t, const gptimer_alarm_event_dat
         if (s.next != OFF && s.next <= now) {
             rt_soft_edge(i == 3 ? Edge::Tach : Edge(i));
             if (i == 0 && s_second) s_train[3].next = s.next + (1500ull << 8);
+            if (i == 0 && s_sweep_us) s.period = sweep_period(s.next);
             s.next = s.period ? s.next + s.period : OFF;
             if (s.next < now) s.next = now + s.period;   // far behind: do not catch up in a burst
         }
@@ -66,13 +76,17 @@ void rt_test_signal(const TestSignal& s) {
     auto wheel = [](int32_t mph, int32_t circ_mm, int32_t magnets) -> uint64_t {
         return mph <= 0 ? 0 : uint64_t(256e6 * circ_mm / (447.04 * mph * magnets));
     };
-    const uint64_t p[3] = {s.rpm <= 0 ? 0 : (60'000'000ull << 8) * uint32_t(c.turns_per_spark) / uint32_t(s.rpm),
+    const auto tach = [&](int32_t rpm) { return (60'000'000ull << 8) * uint32_t(c.turns_per_spark) / uint32_t(rpm); };
+    const uint64_t p[3] = {s.rpm <= 0 ? 0 : tach(s.rpm),
                            wheel(s.front_mph, c.front_circ_mm, c.front_magnets),
                            wheel(s.rear_mph, c.rear_circ_mm, c.rear_magnets)};
     uint64_t count = 0;
     gptimer_get_raw_count(s_timer, &count);
     portENTER_CRITICAL(&s_mux);
     s_second = s.second_edge;
+    s_sweep_us = s.to_rpm > 0 ? 4'000'000 : 0;
+    s_sweep_from = count << 8;
+    if (s_sweep_us) s_period_from = p[0], s_period_to = tach(s.to_rpm);
     s_train[3].next = OFF;
     for (int i = 0; i < 3; i++) {
         s_train[i].period = p[i];

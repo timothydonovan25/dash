@@ -135,7 +135,7 @@ void run(char* line) {
         abort();
     } else {
         out("dash-next %s\nhist [reset] | health | stat | top | log | set [<key> <value>] | crash\n"
-            "sim <rpm> [second] [front mph] [rear mph] | sim off | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
+            "sim [sweep <rpm>] <rpm> [second] [front mph] [rear mph] | sim off | btn <A-E> [hold ms]\n", esp_app_get_description()->version);
     }
 }
 void console_task(void*) {

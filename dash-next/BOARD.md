@@ -54,10 +54,129 @@ Found in dash-next:
 
 Open: the present firmware printed one crash dump at the restart after this trial. Cause unknown, dump not saved. Later restarts were clean.
 
+## 2026-12-27, bench session: fixes one by one, `tools/board.py`, warm restart, USB power
+
+### 1. GPS speed (57600 baud)
+| | Before (115200) | After (57600) |
+|---|---|---|
+| Present firmware after our trial | "GPS absent" until power is removed | "GPS ok, stuck at 1 Hz", in 5 of 5 trials |
+| dash-next | 115200 baud, 10 Hz | 57600 baud, 10 Hz, found at the first or second rate |
+
+- The answer is real: the present firmware now counts sentences from the module. "Stuck at 1 Hz" is its own reading and was not checked further.
+- The first trial found the module at 115200 and moved it. Later trials found it at 57600 within 1.8 s of the start.
+- The module had a fix during these trials, so GPS speed is a real source next to `sim`.
+
+### 2. Panel detection
+Cause: this panel sends its first TE pulse 94 ms after TEON (~100 ms after SLPOUT). The search stopped listening after 75 ms.
+
+| | Before | After |
+|---|---|---|
+| Panel | "ST7365 (guess, no TE)" | "ST7365", found by its TE pulses |
+| boot > first frame, warm restart | 426 ms | **64 ms** |
+| The same, reset and wake-up forced | - | 250 ms, of which 120 ms is the wait that only a restart needs |
+| The same, wrong panel guessed first | - | 526 ms (simulated: the ILI9488 wiring was tried first) |
+
+Measured with probes on this panel:
+- TE period **16.87-16.90 ms (59.2 Hz)**, pulse 104 us. In TEON mode 1 there are 479 line pulses of 34.95 us and one of 104 us per refresh.
+  So the scan has **483 lines, 3 of them blank**. The code assumed 504 and 24, which put row 0 up to 0.7 ms too late.
+- After a restart the panel is still awake: TEON alone starts TE within 17 ms. So the driver no longer resets it.
+- Start-up values work 5 ms after SLPOUT: a frame rate written then (B1h) was kept.
+- Only a restart can be tested through `tools/board.py`. A real power-on is not measured (computed: ~130 ms after app start).
+
+### 3. SD bus, late GPS and log rows
+Same load before and after: `sim 9000 second 30 30`, 50 Hz log, tuning log, ~15 s. All in us.
+
+| | Before p50 / p99 / max | After p50 / p99 / max |
+|---|---|---|
+| sd holds spi | 8 / 287 / 901 | 255 / 287 / 583 |
+| gps end > published | 43 / 59 / 5807 | 39 / 47 / 49 |
+| log row lateness | 191 / 7167 / 9553 | 255 / 447 / 494 |
+| imu sample > attitude | 25 / 191 / 509 | 25 / 191 / 287 |
+| IMU samples missed since the start | 11-17 | 1-2 |
+| Dropped rows | 1-4 | 0 |
+
+Causes, found by sampling core 0 every 50 us:
+- **Late rows and GPS**: the storage task ran at the priority of the RT task for a whole 16 kB write. It had inherited it over the SPI mutex. FreeRTOS
+  takes it back only when the task holds no mutex at all, and FatFs holds one. The bus lock is now a semaphore without inheritance.
+- **Long holds**: card *reads*. This card damages a read when the bus is given away before the data (first byte 00 or C0), so
+  the driver keeps the bus for the access time, 0.16-0.9 ms. FatFs read the same few sectors for every cluster and every sync. A 32 kB cache now answers those.
+- A read of a sector that is not in the cache still holds the bus up to 0.9 ms: at the start, and computed once per 4 MB of log.
+- `free 0 MB` was a bug in the display of a value, not of the card: the free space was first read 5 s after the mount. It is now read at the mount.
+
+### 4. Start time after a warm restart
+| Step | Time (measured with the start log) |
+|---|---|
+| Old bootloader until it starts the app | 138 ms, of which ~115 ms check the 640 kB image |
+| PSRAM timing tuning in ESP-IDF | **159 ms** |
+| Copy of code and constants to PSRAM | 33 ms |
+| Rest until our first line | ~16 ms |
+| Our first line > first frame | 64 ms (before: 426 ms) |
+| **Restart > first frame** | **~410 ms** (before: ~770 ms) |
+
+- The tuning is a fixed loop in ESP-IDF (31 delays x 100 reads). PSRAM at 80 MHz runs the same loop: 350 ms instead of 346, so nothing is gained.
+- Only a patched ESP-IDF could shorten it. Not done: the program runs from this memory.
+- The bootloader belongs to the present firmware and stays. A smaller image shortens its check.
+
+### 5. Flash writes: code in PSRAM or in flash
+`sim 9000 second`, tuning log, 50 Hz log, 6 changed settings and one `btn B` every 1.5 s, 38 s. All in us, p50 / p99 / max.
+
+| | Code in PSRAM (now) | Code in flash (*) |
+|---|---|---|
+| tach edge > latch | 111 / 111 / 117 | 111 / 111 / 116 |
+| imu sample > attitude | 25 / 191 / 286 | 25 / 191 / 296 |
+| button > pixel | 351 / 1426 / 1426 | 639 / 768 / 768 |
+| log row lateness | 255 / 447 / 498 | 7 / 175 / **15501** |
+| sd holds spi, max | 267 | 595 |
+| Restart > our first line | 346 ms | 308 ms |
+| Free internal memory | 394 kB | 378 kB |
+
+(*) **As committed, the code crashes at the first flash writes without `CONFIG_SPIRAM_XIP_FROM_PSRAM`**: the 1 kHz tick calls `health_set`, which is in flash.
+The numbers come from a private build with all of `dash_rt` and `dash_core` in internal RAM.
+**Code in PSRAM stays.** It costs 38 ms at the start and removes a whole class of crashes. Not known: whether the ~150 writes included a sector erase.
+
+### 6. Sweeping rpm and a 5-minute soak
+New: `sim sweep <rpm> <rpm> [second] [front mph] [rear mph]`, 4 s each way. All in us, p50 / p99 / max.
+
+| `sim sweep 5500 9500 second 30 30` | Before | After |
+|---|---|---|
+| rpm > pixel, 1100 samples, with `btn B` | 223 / 8191 / 10097 | 191 / 1279 / 9579 |
+
+Cause: the tach interrupt woke the display only for a change of 10 rpm. Smaller ones waited for its own look every 10 ms. Now every spark that changes rpm wakes it.
+
+Soak, 273 s measured: the sweep, both wheels, tuning log, 50 Hz log, GPS with a fix, one `btn B` every 4.5 s, panel at 13.33 MHz (section 7).
+
+| | Count | p50 / p99 / max | Target |
+|---|---|---|---|
+| tach edge > latch (lamps change all the time) | 34103 | 111 / 111 / 193 | max 1000, met |
+| rpm > pixel | 6149 | 191 / 4607 / **11589** | max 5000, **over** during screen changes |
+| speed > pixel | 556 | 479 / 3583 / 3650 | max 5000, met |
+| button > pixel | 58 | 447 / 9421 / 9421 | max 20000, met |
+| imu sample > attitude | 550914 | 25 / 191 / 489 | max 2000, met |
+| sd holds spi | 47560 | 255 / 287 / **726** | 300, met by p99, **max over** |
+| gps end > published | 2731 | 39 / 55 / 55 | max 2000, met |
+| log row lateness | 13654 | 351 / 511 / 611 | |
+
+- 0 dropped rows, 0 tuning drops, 0 card errors, 0 missed IMU samples, 0 bus errors. 14 MB written.
+- Free memory was the same at 12 s and at 285 s: internal 394347, lowest 390131, PSRAM 31667476 bytes. Load 5 % and 10 %.
+- `rpm > pixel` over 5 ms comes with a full redraw (23 ms). In a sweep, gears also change, which redraws the large gear digit.
+
+### 7. Panel clock: 13.33 MHz (divider 6), was 10 MHz
+The bus cannot be read back. What can be measured: command 44h moves the TE pulse to a given line, so its two data bytes can be checked by time.
+Each check came right after 20 kB of random pixels.
+
+| Clock | 10 | 13.33 | 16 | 20 | 26.67 | 40 MHz |
+|---|---|---|---|---|---|---|
+| Checks | 169 | 178 | 183 | 182 | 182 | 188 |
+| Wrong bytes | 0 | 0 | 0 | 0 | 0 | 0 |
+
+(All pulses were within 1.5 lines of the right place, at every clock. A wrong bit moves it by 2 lines or more, but a wrong lowest bit only by 1.)
+
+- Full screen: 31.1 ms > **23.4 ms**.
+- **This proves commands, not stored pixels.** So the step is small: 75 ns per byte, slower than the ~15 MHz limit in the brief. Three times that clock still
+  decoded commands.
+- A person must look, cold and warm: SPEED upright and not mirrored; red lamps red; no speckles or shifted rows on SPEED and DIAG; no diagonal split
+  while `btn B` changes screens (film at 240 fps). If the picture is clean, try divider 5 and 4. If it speckles, go back to 8.
+
 ## To do
-1. SD hold up to 912 us and the 16 missed IMU samples (package C, with A).
-2. GPS and log lateness of 4-10 ms on core 0: find what blocks it (package C).
-3. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
-4. `sim` with changing rpm, for enough `rpm>pixel` samples.
-5. Panel UEED035HV: picture, orientation, clock steps, tearing.
-6. An independent review of all three packages. None has been done.
+1. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
+2. An independent review of all three packages. None has been done.

@@ -147,14 +147,14 @@ void Nmea::link_changed(uint32_t baud) {
 }
 
 // ---- Receiver setup ----
-static constexpr uint32_t BAUDS[] = {9600, 115200, 38400, 57600, 19200, 4800};
+static constexpr uint32_t BAUDS[] = {9600, 57600, 115200, 38400, 19200, 4800};
 static constexpr int BAUD_COUNT = sizeof BAUDS / sizeof *BAUDS;
 static constexpr int64_t LISTEN_US = 1'300'000;           // a 1 Hz receiver speaks once in this time
 static constexpr const char* SETUP[] = {
     "$PMTK314,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0*28\r\n",   // RMC and GGA every epoch, nothing else
     "$PMTK220,100*2F\r\n",                                       // 10 Hz
 };
-static constexpr const char* FAST = "$PMTK251,115200*1F\r\n";
+static constexpr const char* FAST = "$PMTK251,57600*2C\r\n";
 
 GpsLink::Action GpsLink::go(State s, int64_t now, uint32_t good, uint32_t baud, const char* send) {
     state_ = s;

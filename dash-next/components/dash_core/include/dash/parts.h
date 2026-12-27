@@ -24,6 +24,7 @@ struct TestSignal {
     int32_t rpm;              // sparks at the turns_per_spark setting, 0 = none
     bool second_edge;         // add the false edge 1.5 ms after each spark
     int32_t front_mph, rear_mph;
+    int32_t to_rpm;           // above 0: sweep between rpm and to_rpm and back, 4 s each way
 };
 void rt_test_signal(const TestSignal& s);
 void rt_test_button(Button b, uint32_t hold_ms);  // fed to the pod task as samples; works without a pod
@@ -45,7 +46,7 @@ void data_command(DataCommand c);       // any task, returns at once
 // One IDF device without chip select on SPI2. Chip selects are plain GPIOs. All transfers are
 // polled. Tasks only. Hold the bus for ONE bounded piece: an IMU burst, or one SD command, or
 // one 512-byte SD block. During card busy: raise CS, send 8 clocks, release, sleep, try again.
-struct SpiGuard {                       // priority-inheriting mutex, unlocked by the destructor
+struct SpiGuard {                       // unlocked by the destructor. No priority inheritance
     explicit SpiGuard(int cs_pin);      // waits, then drives cs_pin low
     ~SpiGuard();                        // drives cs_pin high, sends 8 clocks for SD, unlocks
     SpiGuard(const SpiGuard&) = delete;

@@ -166,7 +166,7 @@ output age. With it, movement → attitude is ~0.85 ms. INT_ASYNC_RESET must be 
 ### 2.5 GPS
 
 At 9600 baud one character lasts 1.04 ms. An idle timeout alone would cost ~2 ms. So the receive threshold is
-one byte: 960 interrupts/s, core 0. At 115200 use 8 bytes plus a 2-character timeout (0.17 ms).
+one byte: 960 interrupts/s, core 0. At the running rate, 57600, use 8 bytes plus a 2-character timeout (0.35 ms).
 The RT task looks at `g_gps` every 1 ms. The larger delay is inside the receiver; `fix_us` corrects for
 it with the smallest arrival delay seen against UTC.
 
@@ -247,8 +247,8 @@ when stationary, at key-off, or on the rider's request.
 
 | Step | Computed end |
 |---|---|
-| ROM, old bootloader, image check (SHA of ~1.5 MB) | ~120 ms, to be measured |
-| PSRAM start, copy program; no memory test | ~200 ms |
+| ROM, old bootloader, image check (640 kB) | 138 ms (*measured*) |
+| PSRAM start with 159 ms of timing tuning, copy program; no memory test | 346 ms (*measured*; the steps below start here, not at 200 ms) |
 | `rt_start`: spi, tach, lamps on default settings | ~210 ms: **tach live** |
 | `ui_start`: reset 10 µs, 5 ms, SLPOUT, 5 ms, init, first frame 12.4 ms, DISPON | ~240 ms |
 | Backlight, when the panel's 120 ms wake-up is over | **~345 ms** |
@@ -256,7 +256,7 @@ when stationary, at key-off, or on the rider's request.
 | Card mount | in the background |
 
 After a power-on the panel is in sleep, so SLPOUT may follow 5 ms after reset. After a software restart it may be
-awake and then needs 120 ms (ILI9488 table 39, notes 5–7). Check `esp_reset_reason()`.
+awake and then needs 120 ms (ILI9488 table 39, notes 5–7). So an awake panel is found by its TE and not reset.
 There is no splash and no sweep in phase 1.
 
 ## 6. Hardware blocks
