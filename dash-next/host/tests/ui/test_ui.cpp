@@ -113,6 +113,9 @@ TEST(unknown_values_are_dashes) {
     CHECK(b.ui->model.mph == UNKNOWN && b.ui->model.lean == UNKNOWN);
     speed(b, 30); b.step(); CHECK(b.ui->model.mph == 30);
     b.step(700); CHECK(b.ui->model.mph == UNKNOWN);          // the source went silent
+    tach(b, 7430); b.step(); CHECK(b.ui->model.rpm == 7450);
+    health_set(Dev::Tach, DevState::Fault, Reason::BusError);   // the capture hardware did not start
+    tach(b, 0); b.step(); CHECK(b.ui->model.rpm == UNKNOWN);
 }
 TEST(wire_time_of_updates_on_speed) {
     Bench b;

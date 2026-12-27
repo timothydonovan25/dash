@@ -6,13 +6,13 @@ using namespace dash;
 namespace {
 struct Run {                       // plays edges with the 1 kHz tick in between
     Tach t;
-    int64_t now = 1'000'000;
+    int64_t now = 1'000'000, s_last = 0;
     int32_t low = 1 << 30, high = 0;
     explicit Run(int turns = 1, int smooth = 5) { t.configure(turns, smooth); }
     void watch() { const int r = t.state().rpm; if (r < low) low = r; if (r > high) high = r; }
     void reset() { low = 1 << 30; high = 0; }
     void to(int64_t until) { while (now / 1000 < until / 1000) { now += 1000 - now % 1000; t.tick(now); watch(); } now = until; }
-    void spark(int64_t at) { to(at); t.edge(at); watch(); }
+    void spark(int64_t at) { to(at); CHECK(t.edge(at) || at - s_last < Tach::REFRACTORY_US); s_last = at; watch(); }
     void sparks(int n, int64_t period) { for (int i = 0; i < n; i++) spark(now + period); }
     int rpm() const { return t.state().rpm; }
 };
@@ -79,6 +79,27 @@ TEST(tach_extra_spark) {
         CHECK(r.high < 3010);
         CHECK(r.t.state().rejected == 1);
     }
+}
+TEST(tach_extra_spark_just_before_the_real_one) {   // the real one then comes within the refractory time of the extra one
+    for (int rpm : {7000, 9000, 11000})
+        for (int64_t at = Tach::REFRACTORY_US + 50, p = 60'000'000 / rpm; at < p * 3 / 4; at += 100) {
+            Run r;
+            r.sparks(20, p);
+            r.reset();
+            const int64_t s = r.now;
+            r.spark(s + at);
+            r.spark(s + p);
+            r.sparks(5, p);
+            CHECK_NEAR(r.low, rpm, 20);
+            CHECK_NEAR(r.high, rpm, 20);
+        }
+}
+TEST(tach_setting_changed_then_signal_lost) {
+    Run r;
+    r.sparks(20, 10000);
+    r.t.configure(2, 5);
+    r.to(r.now + 1'000'000);
+    CHECK(r.rpm() == 0);
 }
 TEST(tach_sudden_real_jump) {                   // two alike periods are believed
     Run r;

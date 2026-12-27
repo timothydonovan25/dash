@@ -18,7 +18,6 @@ struct RowInput {                                         // one snapshot of the
     PowerState power;
 };
 int csv_row(char* out, const RowInput& r);                // out holds CSV_ROW_MAX; returns the length
-int csv_lap(char* out, uint32_t lap, uint32_t lap_ms);    // "# Lap 0: 00:02:43.08"
 
 // Plans evenly spaced rows. Times are multiples of the period since boot, so they are exact milliseconds.
 class RowClock {

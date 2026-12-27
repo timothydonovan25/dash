@@ -9,6 +9,7 @@ static constexpr float BRAKE_MAX = 15.0f;           // m/s^2: no bike stops fast
 static constexpr float Q = 0.5f;                    // (m/s)^2 per s: error of the acceleration
 static constexpr float Q_BLIND = 20.0f;             // the same without an IMU
 static constexpr float DEAD_AFTER_S = 3.0f;         // a skid is shorter
+static constexpr float GPS_PROOF = 3.0f;            // m/s: a poor fix wanders slower than this while the bike stands
 
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
@@ -87,7 +88,7 @@ void Speed::gps(const GpsState& g) {
     const float z = g.speed_mph / MPH;
     const int64_t t = g.fix_us ? g.fix_us : g.rx_us;
     const bool both_silent = w_[0].silent(t, v_) && w_[1].silent(t, v_);
-    if (both_silent && z > 1.5f) {
+    if (both_silent && z > GPS_PROOF) {
         if (!gps_moving_++) gps_moving_since_ = t;
         if (gps_moving_ >= 3 && t - gps_moving_since_ >= 900'000) {
             w_[0].alive = w_[1].alive = false;

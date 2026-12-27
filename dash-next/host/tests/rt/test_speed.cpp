@@ -175,6 +175,9 @@ TEST(speed_one_dies_at_speed) {
         b.ms(10'000);
         CHECK_NEAR(b.low, 20 * MPH, 1.2);
         CHECK_NEAR(b.o.shown_mph, 20 * MPH, 1.2);
+        b.s.edge(rear, b.now);                          // one stray edge is not a cure
+        b.ms(1);
+        CHECK(!(rear ? b.o.rear : b.o.front).alive);
         (rear ? b.r_dead : b.f_dead) = false;           // heals
         b.ms(1500);
         CHECK(b.o.front.alive && b.o.rear.alive);
@@ -199,6 +202,17 @@ TEST(speed_both_dead_with_gps) {
         b.ms(3000);
         CHECK(b.o.shown_source == SpeedSource::None && !b.o.fused_valid);
     }
+}
+TEST(speed_wandering_fix_at_standstill) {          // under trees or just after a cold start
+    Bike b;
+    b.ms(5000);
+    for (int i = 0; i < 100; i++) {
+        b.ms(100);
+        GpsState g{};
+        g.fix = true, g.rx_us = b.now, g.fix_us = b.now - 100'000, g.hdop = 6, g.speed_mph = 5;
+        b.s.gps(g);
+    }
+    CHECK(b.o.front.alive && b.o.rear.alive && b.o.shown_mph == 0 && b.o.distance_mm == 0);
 }
 TEST(speed_gps_lost_changes_nothing) {
     Bike b;
@@ -258,6 +272,8 @@ TEST(gear_table_clutch_neutral) {
     CHECK(o.gear == 4);
     run(400, false, 1500, 0);                           // standing with the clutch in
     CHECK(o.gear == -1 && !o.neutral);
+    run(10, true, 1500, 0);                             // the switch chatters
+    CHECK(!o.neutral);
     run(30, true, 1500, 0);
     CHECK(o.gear == 0 && o.neutral);
     run(30, false, 1500, 0);

@@ -83,11 +83,6 @@ int csv_row(char* out, const RowInput& r) {
     *w.p++ = '\n';
     return int(w.p - out);
 }
-int csv_lap(char* out, uint32_t lap, uint32_t lap_ms) {
-    const uint32_t cs = lap_ms / 10;
-    return sprintf(out, "# Lap %u: %02u:%02u:%02u.%02u\n", unsigned(lap), unsigned(cs / 360'000), unsigned(cs / 6000 % 60),
-                   unsigned(cs / 100 % 60), unsigned(cs % 100));
-}
 
 int64_t RowClock::due(int64_t now, int32_t hz, uint32_t& skipped) {
     skipped = 0;

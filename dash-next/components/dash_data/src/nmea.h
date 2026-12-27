@@ -47,7 +47,6 @@ class GpsLink {
 public:
     struct Action { uint32_t baud = 0; const char* send = nullptr; };   // send first (0 = nothing), then change baud
     Action step(int64_t now_us, uint32_t good_sentences, uint8_t rate_hz);   // call every ~50 ms
-    uint32_t baud() const { return baud_; }
     bool locked() const { return state_ == Setup || state_ == Run; }
 private:
     enum State : uint8_t { Search, Ask, Prove, Back, Setup, Run };

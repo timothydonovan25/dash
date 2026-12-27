@@ -13,7 +13,7 @@ int Steady::show(bool known, float v) {
 void Model::read(int64_t now_us) {
     now = now_us;
     g_settings.read(set);
-    const bool tach_known = g_tach.read(tach) != 0;
+    const bool tach_known = g_tach.read(tach) != 0 && health_get(Dev::Tach).reason != Reason::BusError;   // else no spark can arrive
     g_lamps.read(lamps);
     speed_known = g_speed.read(speed) != 0 && speed.shown_source != SpeedSource::None && now - speed.t_us < 500'000;
     if (!g_gear.read(gear)) gear.gear = -1;

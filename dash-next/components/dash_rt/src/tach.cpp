@@ -17,8 +17,8 @@ void Tach::configure(int32_t turns, int32_t smooth_ms) {
     if (turns == turns_) return;
     turns_ = turns;
     um_per_min_ = 60'000'000u * uint32_t(turns);
-    last_ = cand_ = 0;                                    // other scale: start again
-    locked_ = false;
+    cand_ = 0;                                            // other scale: learn the pace again
+    locked_ = false;                                      // last_ stays, so that tick() still sees a lost signal
 }
 
 void Tach::accept(int64_t t, uint32_t period, bool jump) {
@@ -43,7 +43,9 @@ void Tach::accept(int64_t t, uint32_t period, bool jump) {
 
 bool Tach::edge(int64_t t) {
     const int64_t prev = cand_ ? cand_ : last_;
-    if (prev && t - prev < REFRACTORY_US) {
+    // A spark at its expected time counts even right behind an early edge: then that one was the extra edge
+    const bool on_time = cand_ && locked_ && near(uint32_t(t - last_), period_, 16);
+    if (prev && t - prev < REFRACTORY_US && !on_time) {
         s_.rejected++;
         burst_++;
         return false;
