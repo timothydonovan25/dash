@@ -6,7 +6,7 @@
 namespace dash {
 enum class Mode : uint8_t { Ride, Track, Sport, Engine, Diag, Config, Count };
 enum class ScreenId : uint8_t {
-    Speed, Minimal, Trip, Race, Lap, Laps, LapMap, Session, Perf, Stunt, Engine, Imu, DiagDevices, DiagSensors, DiagSystem, DiagLatency,
+    Speed, Minimal, Trip, TripMap, Waypoints, Fuel, Race, Lap, Laps, LapMap, Session, Perf, Stunt, Engine, Imu, DiagDevices, DiagSensors, DiagSystem, DiagLatency,
     CfgEngine, CfgLamps, CfgSpeed, CfgGears, CfgAttitude, CfgLog, CfgSystem, CfgTrack, CfgFuel, CfgExtras, Count
 };
 struct ScreenInfo { Mode mode; const char* name; };
@@ -20,6 +20,7 @@ struct CfgRow { SetId set; CfgAction action; };
 constexpr bool asks_twice(CfgAction a) { return a == CfgAction::ForgetTrack || a == CfgAction::ServiceDone; }
 int cfg_rows(ScreenId s);                   // 0 outside CONFIG
 CfgRow cfg_row(ScreenId s, int row);
+int select_rows(ScreenId s);                // lines that C and D select: of CONFIG or WAYPOINTS
 
 struct NavResult {
     enum Kind : uint8_t { None, Step, Run, TapE /* not in CONFIG or the list */, LongE, Cancel } kind = None;

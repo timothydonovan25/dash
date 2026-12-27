@@ -74,10 +74,14 @@ const char* perf_name(PerfId id);
 Text perf_text(PerfId id, int32_t value);                    // seconds or feet; 0 = none
 
 // ride_screens.cpp
+void trip_map_screen(Scene& s, const Model& m);
+void waypoints_screen(Scene& s, const Model& m, int selected);
+void fuel_screen(Scene& s, const Model& m);
 void gear_cal_screen(Scene& s, const Model& m);
 void perf_screen(Scene& s);
 void stunt_screen(Scene& s, const Model& m);
 // track_screens.cpp
+void map_frame(Scene& s, const Model& m);                    // m.map with the bike on it
 void race_screen(Scene& s, const Model& m);
 void lap_screen(Scene& s, const Model& m);
 void laps_screen(Scene& s);

@@ -1,9 +1,11 @@
 #include "nav.h"
 #include <algorithm>
+#include "dash/ride.h"
 
 namespace dash {
 const ScreenInfo SCREEN_INFO[int(ScreenId::Count)] = {
     {Mode::Ride, "SPEED"}, {Mode::Ride, "MINIMAL"}, {Mode::Ride, "TRIP"},
+    {Mode::Ride, "TRIP MAP"}, {Mode::Ride, "WAYPOINTS"}, {Mode::Ride, "FUEL"},
     {Mode::Track, "RACE"}, {Mode::Track, "LAP"}, {Mode::Track, "LAPS"}, {Mode::Track, "MAP"}, {Mode::Track, "SESSION"},
     {Mode::Sport, "PERF"}, {Mode::Sport, "STUNT"},
     {Mode::Engine, "ENGINE"}, {Mode::Engine, "IMU"},
@@ -38,6 +40,8 @@ int cfg_rows(ScreenId s) {
     for (const SettingInfo& i : SETTING) n += i.group == group_of(s);
     return n;
 }
+
+int select_rows(ScreenId s) { return s == ScreenId::Waypoints ? int(WaypointId::Count) : cfg_rows(s); }
 
 ScreenId Nav::sibling(int step) const {     // inside the mode, with wrap
     int s = int(screen);
@@ -82,7 +86,7 @@ NavResult Nav::button(const ButtonEvent& e) {
         repeats_ = press ? 0 : repeats_ + 1;
         if (menu) move(down, N);
         else if (editing) return {NavResult::Step, repeats_ > 10 ? -5 * down : -down, CfgAction::None};
-        else if (const int rows = cfg_rows(screen)) move(down, rows);
+        else if (const int rows = select_rows(screen)) move(down, rows);
         else if (press) go(sibling(down));
         break;
     }

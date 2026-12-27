@@ -47,6 +47,7 @@ void Model::read(int64_t now_us) {
 
     g_gear_cal.read(cal);
     g_slip.read(slip);
+    g_service.read(service);
     g_stunt.read(stunt);
     stunt_deg = stunt_.show(true, stunt.live.kind == StuntKind::None ? 0 : stunt.angle_deg);
 

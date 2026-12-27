@@ -306,6 +306,67 @@ TEST(slip_bar_shows_only_while_there_is_a_peak) {
     speed(b, 47); lean(b, 10); b.step(); b.flush();
     CHECK(b.panel == before && b.pixels == 0);
 }
+TEST(waypoints_select_drop_and_clear) {
+    Bench b;
+    b.ui->nav.screen = ScreenId::Waypoints;
+    const auto send = [&b](Button k, std::initializer_list<ButtonAction> acts) { for (ButtonAction a : acts) b.ui->button({b.t, k, a}); };
+    using A = ButtonAction;
+    send(Button::D, {A::Press, A::Repeat, A::Release});
+    CHECK(b.ui->nav.row == 2 && b.ui->nav.screen == ScreenId::Waypoints);
+    g_ride_commands = 0;
+    send(Button::E, {A::Press, A::Release});
+    CHECK(g_ride_commands.exchange(0) == 1u << int(RideCommand::DropWaypoint + WaypointId::Camp));
+    send(Button::E, {A::Press, A::Long, A::Release});
+    CHECK(g_ride_commands.exchange(0) == 1u << int(RideCommand::ClearWaypoint + WaypointId::Camp));
+    send(Button::C, {A::Press}); send(Button::C, {A::Press}); send(Button::C, {A::Press});
+    CHECK(b.ui->nav.row == 4);                               // wraps
+    GuideState g{};
+    g.valid = true;
+    for (int i = 0; i < 5; i++) g.w[i] = {true, 0, 0, 150.f, 90};
+    for (int deg = 0; deg < 360; deg += 7) {                 // the arrow turns without leaving anything behind
+        g.w[4].bearing_deg = float(deg);
+        g_guide.publish(g);
+        b.step(); b.flush();
+        CHECK(b.exact());
+    }
+    send(Button::B, {A::Press});
+    CHECK(b.ui->nav.screen == ScreenId::Fuel && b.ui->nav.row == 0);
+    g_guide.publish({});
+}
+TEST(service_alert_has_the_lowest_priority) {
+    Bench b;
+    g_service.publish({true, true, -3});
+    for (int i = 0; i < 120; i++) b.step(50);
+    CHECK(b.ui->alerts.current() == Alert::ServiceDue);
+    health_set(Dev::WheelRear, DevState::Fault, Reason::Quiet);
+    for (int i = 0; i < 30; i++) b.step(50);
+    CHECK(b.ui->alerts.current() == Alert::RearWheel);
+    health_set(Dev::WheelRear, DevState::Ok);
+    g_service.publish({});
+    g_fuel.publish({true, 0, 1.6f, 1.4f, 0});                // an empty tank is an estimate, not an alert
+    for (int i = 0; i < 120; i++) b.step(50);
+    CHECK(b.ui->alerts.current() == Alert::Count);
+    g_fuel.publish({});
+}
+TEST(both_maps_share_one_view) {
+    static TracePoint buf[2][Trace::CAP];
+    static Bench& b = *new Bench;
+    b.ui->model.map.init();
+    g_lap_trace.init(buf[0], 1, 5), g_trip_trace.init(buf[1], 4, 10);
+    g_lap_trace.restart(42, -71), g_trip_trace.restart(42, -71);
+    for (int i = 0; i < 300; i++) g_lap_trace.add(42 + i * 0.0001, -71), g_trip_trace.add(42, -71 + i * 0.0003);
+    int bad = 0;
+    for (int i = 0; i < 6; i++) {
+        b.ui->nav.screen = i & 1 ? ScreenId::TripMap : ScreenId::LapMap;
+        b.ui->button({b.t, Button::E, ButtonAction::Press});
+        b.ui->damage.add(SCREEN);
+        b.step(); b.flush();
+        const MapView& m = b.ui->model.map;
+        const TracePoint first = m.px()[0], last = m.px()[m.count() - 1];
+        bad += !b.exact() || m.count() < 100 || (i & 1 ? first.y != last.y || last.x < first.x + 200 : first.x != last.x || last.y > first.y - 200);
+    }
+    CHECK(bad == 0);
+}
 TEST(e_clears_perf) {
     Bench b;
     b.ui->nav.screen = ScreenId::Perf;
@@ -438,6 +499,11 @@ TEST(every_text_fits_the_screen_and_its_font) {
     for (LapRecord& r : table.lap) r = table.best;
     g_lap_table.publish(table);
     g_session.publish({1234.5f, 128, 88, 360'000, 1234, true, 12'345, -1234, 13'999});
+    GuideState guide{};
+    guide.valid = true;
+    for (Waypoint& w : guide.w) w = {true, 0, 0, 9'999'999.f, 354};
+    g_guide.publish(guide);
+    g_fuel.publish({true, 10, 10, 10, 1234});
     PerfState p{};
     for (int i = 0; i < int(PerfId::Count); i++) p.last[i] = p.best[i] = 59'990;
     p.last_trap_mph = p.best_trap_mph = 128.8f;

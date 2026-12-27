@@ -120,6 +120,12 @@ static void publish_ride() {
     for (int i = 0; i < 8; i++) t.lap[i] = {uint16_t(7 - i), uint16_t(9100 + i * 37), 83'450 + i * i * 170 + (i == 0) * 670, 71.f + i, 38.f + i, 41.f - i};
     t.best = t.lap[1];
     g_lap_table.publish(t);
+    GuideState w{};
+    w.valid = true;
+    w.w[0] = {true, 0, 0, 5230, 48}, w.w[1] = {true, 0, 0, 212, 301}, w.w[3] = {true, 0, 0, 14'800, 190};
+    g_guide.publish(w);
+    g_fuel.publish({true, 1.12f, 0.48f, 0.71f, 44});
+    g_service.publish({true, false, 7.4f});
     PerfState p{};
     const int32_t last[] = {2840, 6910, 2650, 6480, 9950, 412, 1580}, record[] = {2710, 6910, 2610, 6480, 9820, 398, 0};
     for (int i = 0; i < 7; i++) p.last[i] = last[i], p.best[i] = record[i];

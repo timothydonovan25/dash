@@ -106,8 +106,7 @@ void laps_screen(Scene& s) {
     for (int i = 0; i < n; i++) line(78 + i * 33, t.lap[i], t.lap[i].number == t.best.number ? GREEN : WHITE);
 }
 
-// The bike with its direction, and the frame of both maps.
-static void map_frame(Scene& s, const Model& m) {
+void map_frame(Scene& s, const Model& m) {
     s.map(m.map, WHITE);
     if (!m.map.count()) s.text(FONT_MID, 173, 130, C, GREY, "No trace yet");
     else s.text(FONT_SMALL, 10, 14, L, GREY, "N up");

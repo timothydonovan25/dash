@@ -20,7 +20,7 @@ TEST(b_c_d_step_through_the_screens_of_a_mode) {
     Nav n;
     tap(n, Button::B); CHECK(n.screen == ScreenId::Minimal);
     tap(n, Button::C); CHECK(n.screen == ScreenId::Speed);
-    tap(n, Button::C); CHECK(n.screen == ScreenId::Trip);      // wraps
+    tap(n, Button::C); CHECK(n.screen == ScreenId::Fuel);      // wraps
     tap(n, Button::D); CHECK(n.screen == ScreenId::Speed);
     hit(n, Button::D, A::Press); hit(n, Button::D, A::Repeat);
     CHECK(n.screen == ScreenId::Minimal);                      // holding does not race through screens

@@ -317,6 +317,7 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
     case Alert::ImuLost: dev(Dev::Imu); break;
     case Alert::FrontWheel: dev(Dev::WheelFront); break;
     case Alert::RearWheel: dev(Dev::WheelRear); break;
+    case Alert::ServiceDue: snprintf(t, sizeof t, "SERVICE DUE"); break;
     default: snprintf(t, sizeof t, "CARD STOPPED"); break;
     }
     s.fill(STRIP, rgb(200, 0, 0));
@@ -351,6 +352,9 @@ void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a) {
         case ScreenId::Speed: speed_screen(s, m); break;
         case ScreenId::Minimal: minimal_screen(s, m); break;
         case ScreenId::Trip: trip_screen(s, m); break;
+        case ScreenId::TripMap: trip_map_screen(s, m); break;
+        case ScreenId::Waypoints: waypoints_screen(s, m, n.row); break;
+        case ScreenId::Fuel: fuel_screen(s, m); break;
         case ScreenId::Race: race_screen(s, m); break;
         case ScreenId::Lap: lap_screen(s, m); break;
         case ScreenId::Laps: laps_screen(s); break;
