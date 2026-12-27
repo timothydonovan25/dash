@@ -20,4 +20,5 @@ bool storage_set(const char* key, uint64_t v);
 
 void store_start();                      // store.cpp
 void power_start();                      // power.cpp
+void console_start();                    // console.cpp
 }  // namespace dash

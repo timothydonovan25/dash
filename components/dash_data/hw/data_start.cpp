@@ -6,5 +6,6 @@ void data_start() {
     storage_load();
     power_start();
     store_start();
+    console_start();
 }
 }  // namespace dash
