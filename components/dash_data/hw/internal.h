@@ -36,5 +36,6 @@ void log_start();
 void store_start();                      // store.cpp
 const char* store_log_excerpt();         // console: start and end of the ride log, read back from the card
 void power_start();                      // power.cpp
+void gps_start();                        // gps.cpp
 void console_start();                    // console.cpp
 }  // namespace dash

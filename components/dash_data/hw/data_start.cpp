@@ -5,6 +5,7 @@ namespace dash {
 void data_start() {
     storage_load();
     power_start();
+    gps_start();
     log_start();
     store_start();
     console_start();
