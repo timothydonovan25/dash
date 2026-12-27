@@ -21,6 +21,7 @@ private:
 
 struct Model {
     int64_t now = 0;
+    const char* panel = "--";      // name of the panel found at start
     Settings set;
     TachState tach;
     LampState lamps;

@@ -1,5 +1,5 @@
 // Where the panel is reading its memory, and the order in which to write a rectangle so that the
-// reader never crosses the writer (DESIGN.md 2.3). Panel rows: row = 479 - screen x.
+// reader never crosses the writer (DESIGN.md 2.3), whether the bus is faster or slower than the scan. Panel rows: row = 479 - screen x.
 #pragma once
 #include <cstdint>
 #include "canvas.h"
@@ -9,22 +9,27 @@ namespace dash {
 class ScanClock {
 public:
     void te(int64_t edge_us);               // time of the newest TE edge; repeats are fine
-    int row(int64_t now_us) const;          // row being read, -1 while blanking or unknown = start at 0
+    bool known(int64_t now_us) const { return edge_ && now_us >= edge_ && now_us - edge_ < 8 * NOMINAL_US; }
+    // How often the panel has read this row since the refresh of the last edge, at time t. May be negative.
+    int reads(int row, int64_t t_us) const;
     int32_t period_us() const { return period_; }
-    // ILI9488 with TE on: 504 lines per refresh, 58.35 Hz nominal (datasheet B1h table).
+    // ILI9488 with TE on: 504 lines per refresh, 58.35 Hz nominal (datasheet B1h table). Assumed for the ST7365.
     static constexpr int LINES = 504, BLANK = LINES - SCREEN_W;
     static constexpr int32_t NOMINAL_US = 17138;
 private:
     int64_t edge_ = 0;
     int32_t period_ = NOMINAL_US;
+    bool learned_ = false;
 };
 
-// The writer starts this many panel rows ahead of the reader: 1.4 ms to render and queue the first strip.
-inline constexpr int LEAD_ROWS = 40;
+// The panel row at which to start writing r, so that the reader crosses neither leg of the plan below.
+// The picture then changes from old to new at one fixed row, once, without waiting for TE. A fast bus
+// starts ahead of the reader; a slow one just behind it, and must finish before the reader has come
+// round: that works up to a frame time of about two refreshes. first_us: when the first pixel goes out.
+int start_row(const ScanClock& c, const Rect& r, int64_t first_us, int32_t px_ns);
 
 // Cuts a rectangle into strips. It starts at panel row `start`, runs to the end, then does the part
-// before `start`. The writer is faster than the reader, so it stays ahead of it all the way: every
-// line changes once and there is no wait for TE.
+// before `start`.
 class StripPlan {
 public:
     StripPlan(const Rect& r, int start_row);
