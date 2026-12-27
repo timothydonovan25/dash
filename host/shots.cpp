@@ -176,5 +176,17 @@ int main(int argc, char** argv) {
     save("41_fault_name");
     for (int i = 0; i < 40; i++) s_now += 50'000, publish(), ui.update(s_now);
     save("42_alert");
+    health_set(Dev::WheelFront, DevState::Ok);
+    for (int i = 0; i < 60; i++) s_now += 50'000, publish(), ui.update(s_now);
+    g_popups.push({s_now, PopupKind::BestLap, 0, 83'450});
+    save("43_popup");
+    StuntState t{};
+    t.live = {StuntKind::Wheelie, StuntGrade::None, 15, 1240, 2300, 41, 88}, t.angle_deg = 38;
+    g_stunt.publish(t);
+    save("44_stunt_live");
+    t.last = t.live, t.last.grade = StuntGrade::Smooth, t.last_us = s_now, t.live = {};
+    g_stunt.publish(t);
+    save("45_stunt_result");
+    g_stunt.publish({});
     return ok ? 0 : 1;
 }

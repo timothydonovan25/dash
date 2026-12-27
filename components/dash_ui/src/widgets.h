@@ -65,6 +65,14 @@ inline void centre_bar(Scene& s, int mid, int half, int y, int h, int px, Color 
     s.fill(box(mid - 1, y - 3, 3, h + 6), WHITE);
 }
 
+inline bool stunt_result_shown(const Model& m) {
+    return m.stunt.last.kind != StuntKind::None && m.now - m.stunt.last_us < Popups::SHOW_US;
+}
+const char* grade_text(StuntGrade g);
+const char* waypoint_name(int id);
+const char* perf_name(PerfId id);
+Text perf_text(PerfId id, int32_t value);                    // seconds or feet; 0 = none
+
 // track_screens.cpp
 void race_screen(Scene& s, const Model& m);
 void lap_screen(Scene& s, const Model& m);

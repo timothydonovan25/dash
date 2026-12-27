@@ -36,6 +36,8 @@ struct Model {
     Totals totals;
     LogState log;
     LapState lap;
+    StuntState stunt;
+    const Popup* popup = nullptr;                 // message for the bottom strip
     bool speed_known, att_known, gps_known, log_seen;
 
     int mph, rpm, rpm_px, lean, lean_px, pitch;   // UNKNOWN or the shown number
@@ -44,6 +46,7 @@ struct Model {
     int rpm_scale;                                // right end of the rpm bar
     int delta;                                    // tenths of a second, or UNKNOWN
     int64_t lap_ms;                               // running lap, 0 = none
+    int stunt_deg;                                // angle of the trick, 0 without one
     int course;                                   // degrees in steps of 5, UNKNOWN when slow
     Sweep rpm_history;
     MapView map;                                  // kept up to date while a map is shown
@@ -54,7 +57,7 @@ struct Model {
 private:
     Steady mph_, rpm_{50, 0.3f}, bar_{1, 0.3f}, lean_, lean_bar_{1, 0.3f}, pitch_;
     Steady fwd_{0.05f}, lat_{0.05f}, vert_{0.05f};
-    Steady delta_{100, 0.2f}, course_{5};
+    Steady delta_{100, 0.2f}, course_{5}, stunt_;
     int64_t next_history_us_ = 0;
 };
 }  // namespace dash

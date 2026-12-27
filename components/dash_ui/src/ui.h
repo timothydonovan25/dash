@@ -4,6 +4,7 @@
 #include "alerts.h"
 #include "model.h"
 #include "nav.h"
+#include "popups.h"
 
 namespace dash {
 class Ui {
@@ -19,6 +20,7 @@ public:
     Model model;
     Nav nav;
     Alerts alerts;
+    Popups popups;
     const Scene& scene() const { return scene_[front_]; }
 private:
     void check_alerts();

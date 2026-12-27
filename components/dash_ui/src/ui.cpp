@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "dash/parts.h"
+#include "widgets.h"
 
 namespace dash {
 static bool lost(Dev d) {
@@ -60,6 +61,9 @@ void Ui::button(const ButtonEvent& e) {
 void Ui::update(int64_t now) {
     model.read(now);
     check_alerts();
+    const bool trick = model.stunt.live.kind != StuntKind::None || stunt_result_shown(model);
+    popups.update(now, model.set.popups, trick || alerts.current() != Alert::Count);
+    model.popup = popups.current();
     const bool slow = SCREEN_INFO[int(nav.screen)].mode == Mode::Diag && !nav.menu;
     if (slow && !forced_ && !all_ && now < next_slow_us_) return;   // numbers that churn cannot be read
     if (slow) next_slow_us_ = now + 250'000;

@@ -151,6 +151,62 @@ TEST(wire_time_of_updates_on_race) {
     CHECK(b.exact());
     g_lap.publish({});
 }
+TEST(popup_strip_wire_time_and_priority) {
+    Bench b;
+    tach(b, 7000); speed(b, 47); lean(b, 10); b.step(); b.flush();
+    const std::vector<Color> before = b.panel;
+    g_popups.push({b.t, PopupKind::BestLap, 0, 83'450});
+    lean(b, 10); speed(b, 47); b.step(); b.flush();
+    printf("  popup appears: %6d px, %d windows, %.2f ms of wire (computed)\n", b.pixels, b.rects, b.wire_ms());
+    CHECK(b.pixels == 480 * 42 && b.exact());
+    StuntState t{};
+    t.live = {StuntKind::Wheelie, StuntGrade::None, 10, 120, 800, 31, 20};
+    t.angle_deg = 28;
+    g_stunt.publish(t);                                      // a trick hides the message
+    b.step(); b.flush();
+    CHECK(b.exact() && b.ui->model.stunt_deg == 28);
+    t.last = t.live, t.last_us = b.t, t.live = {};
+    g_stunt.publish(t);
+    b.step(2000); b.flush();
+    CHECK(b.panel != before);
+    health_set(Dev::Imu, DevState::Fault, Reason::NoReply);
+    for (int i = 0; i < 30; i++) b.step(50);
+    const Scene& s = b.ui->scene();
+    CHECK(strcmp(s[s.size() - 1].s, "E: OK") == 0);          // the alert beats both
+    health_set(Dev::Imu, DevState::Ok);
+    for (int i = 0; i < 60; i++) b.step(50);
+    lean(b, 10); speed(b, 47); b.step(); b.flush();
+    CHECK(b.panel == before && b.exact());
+    g_stunt.publish({});
+}
+TEST(every_popup_text_fits) {
+    Bench b;
+    auto fits = [&b] {
+        const Scene& s = b.ui->scene();
+        for (int k = 0; k < s.size(); k++) CHECK(s[k].r.empty() || (s[k].r.x0 >= -FONT_OVERHANG && s[k].r.x1 <= SCREEN_W + FONT_OVERHANG && strlen(s[k].s) < 47));
+    };
+    for (int k = 0; k < int(PopupKind::Count); k++)
+        for (int arg = 0; arg < 7; arg++) {
+            g_popups.push({b.t, PopupKind(k), uint8_t(arg), 123'456});
+            b.step(3501);
+            CHECK(b.ui->model.popup != nullptr);
+            fits();
+        }
+    for (int g = 0; g < 5; g++) {
+        StuntState t{};
+        t.last = {StuntKind::Wheelie, StuntGrade(g), 40, 123'456, 25'600, 71, 1234};
+        t.last_us = b.t;
+        if (g == 0) t.live = t.last, t.angle_deg = 71;
+        g_stunt.publish(t);
+        b.step(); fits();
+        for (int k = 1; k < b.ui->scene().size(); k++) {      // the parts of the strip do not overlap
+            const Item &x = b.ui->scene()[k - 1], &y = b.ui->scene()[k];
+            if (x.r.y0 > 278 && y.r.y0 > 278 && x.kind == Item::Kind::Text && y.kind == Item::Kind::Text)
+                CHECK(x.r.x1 - FONT_OVERHANG <= y.r.x0 + FONT_OVERHANG);
+        }
+    }
+    g_stunt.publish({});
+}
 TEST(e_on_race_arms_and_sets_the_line) {
     Bench b;
     for (ScreenId s : {ScreenId::Speed, ScreenId::Laps, ScreenId::Race}) {

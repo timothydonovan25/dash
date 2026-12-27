@@ -235,8 +235,77 @@ static void menu_screen(Scene& s, const Nav& n) {
     }
 }
 
+const char* grade_text(StuntGrade g) {
+    static const char* const T[] = {"", "smooth", "ok", "hard", "looped out"};
+    return T[std::min(int(g), 4)];
+}
+const char* waypoint_name(int id) {
+    static const char* const T[] = {"START", "TRUCK", "CAMP", "FUEL", "MARK"};
+    static_assert(sizeof T / sizeof *T == int(WaypointId::Count));
+    return T[std::clamp(id, 0, int(WaypointId::Count) - 1)];
+}
+const char* perf_name(PerfId id) {
+    static const char* const T[] = {"0-30 mph", "0-60 mph", "60 ft", "330 ft", "1/8 mile", "Brake 30-0", "Brake 60-0"};
+    static_assert(sizeof T / sizeof *T == int(PerfId::Count));
+    return T[std::min(int(id), int(PerfId::Count) - 1)];
+}
+Text perf_text(PerfId id, int32_t v) {
+    Text t;
+    const bool ft = perf_is_distance(id);
+    snprintf(t.s, sizeof t.s, "%.20s %s", fixed(v > 0, ft ? v / 10.0 : v / 1000.0, ft ? 0 : 2).s, ft ? "ft" : "s");
+    return t;
+}
+
+static constexpr Rect STRIP{0, 278, SCREEN_W, 320};
+static void stunt_strip(Scene& s, const Model& m) {
+    const bool live = m.stunt.live.kind != StuntKind::None;
+    const Stunt& t = live ? m.stunt.live : m.stunt.last;
+    const char* name = t.kind == StuntKind::Wheelie ? "WHEELIE" : "STOPPIE";
+    s.fill(STRIP, live ? rgb(0, 90, 40) : SELECT);
+    s.text(FONT_MID, 8, 286, L, WHITE, name);
+    if (live) {
+        s.textf(FONT_MID, 226, 286, R, WHITE, "%d" DEG, m.stunt_deg);
+        s.textf(FONT_MID, 340, 286, R, WHITE, "%s s", fixed(true, t.ms / 1000.0, 1).s);
+        s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
+    } else {
+        s.textf(FONT_SMALL, 158, 298, L, WHITE, "%s" DEG "  %s s  %s ft  %s", fixed(true, t.max_deg, 0).s, fixed(true, t.ms / 1000.0, 1).s,
+                fixed(true, t.distance_ft, 0).s, grade_text(t.grade));
+        s.textf(FONT_MID, 472, 286, R, YELLOW, "%ld", long(t.points));
+    }
+}
+static void popup_strip(Scene& s, const Popup& p) {
+    char t[48];
+    Color c = SELECT;
+    const char* place = waypoint_name(p.arg);
+    switch (p.kind) {
+    case PopupKind::BestLap: snprintf(t, sizeof t, "BEST LAP  %s", lap_text(p.value, 2).s), c = rgb(0, 110, 40); break;
+    case PopupKind::LineSet: snprintf(t, sizeof t, "Finish line set"); break;
+    case PopupKind::LineRefused: snprintf(t, sizeof t, "No line: needs GPS and a ride"), c = rgb(140, 80, 0); break;
+    case PopupKind::TrackFound: snprintf(t, sizeof t, "Track %d found", p.arg + 1); break;
+    case PopupKind::TrackForgotten: snprintf(t, sizeof t, "Track %d forgotten", p.arg + 1); break;
+    case PopupKind::LapsCleared: snprintf(t, sizeof t, "Laps cleared"); break;
+    case PopupKind::PerfBest:
+        snprintf(t, sizeof t, "BEST %s  %s", perf_name(PerfId(p.arg)), perf_text(PerfId(p.arg), p.value).s), c = rgb(0, 110, 40);
+        break;
+    case PopupKind::WaypointSet: snprintf(t, sizeof t, "%s set here", place); break;
+    case PopupKind::WaypointCleared: snprintf(t, sizeof t, "%s cleared", place); break;
+    case PopupKind::WaypointRefused: snprintf(t, sizeof t, "%s not set: no GPS", place), c = rgb(140, 80, 0); break;
+    case PopupKind::GearsSaved: snprintf(t, sizeof t, "Gears saved"); break;
+    case PopupKind::TankFilled: snprintf(t, sizeof t, "Tank full"); break;
+    case PopupKind::ServiceDone: snprintf(t, sizeof t, "Service done"); break;
+    default: snprintf(t, sizeof t, "NOT SAVED"), c = rgb(140, 80, 0); break;
+    }
+    s.fill(STRIP, c);
+    s.text(FONT_MID, 8, 286, L, WHITE, t);
+}
+
 static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
-    if (a.current() == Alert::Count) return;
+    if (a.current() == Alert::Count) {
+        if (!m.set.popups) return;
+        if (m.stunt.live.kind != StuntKind::None || stunt_result_shown(m)) stunt_strip(s, m);
+        else if (m.popup) popup_strip(s, *m.popup);
+        return;
+    }
     char t[48];
     auto dev = [&t](Dev d) { snprintf(t, sizeof t, "%s: %s", dev_name(d), reason_text(health_get(d).reason)); };
     const Text volts = fixed(true, m.power.volts, 1);
@@ -249,7 +318,7 @@ static void alert_banner(Scene& s, const Model& m, const Alerts& a) {
     case Alert::RearWheel: dev(Dev::WheelRear); break;
     default: snprintf(t, sizeof t, "CARD STOPPED"); break;
     }
-    s.fill(box(0, 278, SCREEN_W, 42), rgb(200, 0, 0));
+    s.fill(STRIP, rgb(200, 0, 0));
     s.text(FONT_MID, 8, 286, L, WHITE, t);
     s.text(FONT_SMALL, 474, 298, R, WHITE, "E: OK");
 }
