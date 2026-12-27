@@ -6,10 +6,13 @@ the requirement. Then `DESIGN.md` (the design), `STATUS.md` (what is done), `OPE
 
 - **Clean room.** Never open `/home/kao/code/dash`, its GitHub repository, its other
   worktrees or its Claude memory. A hook blocks it. Do not work around the hook.
-- **Usage limit.** `tools/usage_gate.py` slows you from 65 % and stops you at 82 %, without
-  warning and in the middle of anything. So commit small, working pieces often. Never remove
-  `.claude/STOPPED`, and never change the gate or `.claude/settings.json`.
-- Do not start subagents. Do not push, flash or use a serial port. Work only in this folder.
+- **Usage pacing.** `tools/usage_gate.py` holds tool calls back so that usage reaches 90 % at the end of a window. A call may
+  hang for minutes or, at the limit, hours: that is normal, carry on after it. It can also end you without warning, so commit
+  small, working pieces often. Never change the gate, `.claude/settings.json` or `.claude/STOPPED`.
+- **The board**: only through `python3 tools/board.py <image> --secs N --cmd "..."` (read its header). It starts your image once from
+  `ota_1` and then puts the present firmware back. Never open the port, flash or run esptool any other way. If its last line reports a
+  bad record, a crash or "NOT SEEN RUNNING", stop using the board and write it in `BOARD.md`. Record real results in `BOARD.md`.
+- Do not start subagents. Do not push. Work only in this folder.
 - Several agents share this checkout. Edit only the paths your task owns. Commit with
   `git commit -m "..." -- <your paths>` (`git add` new files first); if `index.lock` exists,
   wait and retry. Never reset, stash, rebase, amend or switch branch.
@@ -18,4 +21,4 @@ the requirement. Then `DESIGN.md` (the design), `STATUS.md` (what is done), `OPE
 - Do not read whole PDFs. Use `pdftotext` and search for the register or section.
 - Be economical: read what you need once, keep tool output short, do not restate work.
 - Say *computed*, *measured on the host* or *to be measured on the board* for every latency
-  number. Only the coordinator uses the board; see "The connected board" in `BRIEF.md`.
+  number.

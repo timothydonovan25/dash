@@ -7,3 +7,4 @@ __pycache__/
 .claude/STOPPED
 .logs/
 hardware/*.pdf
+.claude/usage.lock
