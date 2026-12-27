@@ -19,4 +19,9 @@ inline constexpr float LAUNCH_DROP_MPH = 5;           // (guess) lost this much 
 inline constexpr int64_t LAUNCH_MAX_US = 60'000'000;  // (guess)
 inline constexpr float BRAKE_MIN_G = 0.2f;            // (guess) a longer way than this gives is coasting
 inline constexpr int64_t SAMPLE_GAP_US = 250'000;     // never interpolate over more
+
+// Session and trip map
+inline constexpr float ROLLING_MPH = 2;               // (guess) wheels turning: riding time, trip map
+inline constexpr float TRIP_UNIT_M = 4;               // grid of the trip map: +-131 km
+inline constexpr float TRIP_STEP_M = 10;              // first distance between two points
 }  // namespace dash::tune
