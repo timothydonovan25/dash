@@ -117,8 +117,24 @@ Causes, found by sampling core 0 every 50 us:
 - Only a patched ESP-IDF could shorten it. Not done: the program runs from this memory.
 - The bootloader belongs to the present firmware and stays. A smaller image shortens its check.
 
+### 5. Flash writes: code in PSRAM or in flash
+`sim 9000 second`, tuning log, 50 Hz log, 6 changed settings and one `btn B` every 1.5 s, 38 s. All in us, p50 / p99 / max.
+
+| | Code in PSRAM (now) | Code in flash (*) |
+|---|---|---|
+| tach edge > latch | 111 / 111 / 117 | 111 / 111 / 116 |
+| imu sample > attitude | 25 / 191 / 286 | 25 / 191 / 296 |
+| button > pixel | 351 / 1426 / 1426 | 639 / 768 / 768 |
+| log row lateness | 255 / 447 / 498 | 7 / 175 / **15501** |
+| sd holds spi, max | 267 | 595 |
+| Restart > our first line | 346 ms | 308 ms |
+| Free internal memory | 394 kB | 378 kB |
+
+(*) **As committed, the code crashes at the first flash writes without `CONFIG_SPIRAM_XIP_FROM_PSRAM`**: the 1 kHz tick calls `health_set`, which is in flash.
+The numbers come from a private build with all of `dash_rt` and `dash_core` in internal RAM.
+**Code in PSRAM stays.** It costs 38 ms at the start and removes a whole class of crashes. Not known: whether the ~150 writes included a sector erase.
+
 ## To do
-1. Repeat with flash writes (`set` once a second), once with code in PSRAM and once without: is XIP worth it?
-2. `sim` with changing rpm, for enough `rpm>pixel` samples.
-3. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
-4. An independent review of all three packages. None has been done.
+1. `sim` with changing rpm, for enough `rpm>pixel` samples.
+2. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
+3. An independent review of all three packages. None has been done.

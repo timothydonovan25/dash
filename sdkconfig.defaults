@@ -8,6 +8,7 @@ CONFIG_PARTITION_TABLE_OFFSET=0x10000
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # PSRAM. Code and constants run from it, so flash writes stop nothing (DESIGN 4.3)
+# Do not switch XIP off: interrupts of dash_rt call code that is not in internal RAM, and would crash at a flash write
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_SPEED_200M=y
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
