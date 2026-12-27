@@ -24,8 +24,12 @@ bool parse_int(const char* s, int32_t& v) {
 bool parse_sim(const Words& w, TestSignal& s) {
     s = {};
     if (w.n == 2 && !strcmp(w.v[1], "off")) return true;
-    if (w.n < 2 || !parse_int(w.v[1], s.rpm) || s.rpm < 0 || s.rpm > 20000) return false;
-    int i = 2;
+    int i = 1;
+    const bool sweep = w.n > 1 && !strcmp(w.v[1], "sweep");
+    if (sweep) i = 2;
+    if (i >= w.n || !parse_int(w.v[i++], s.rpm) || s.rpm < 0 || s.rpm > 20000) return false;
+    // A sweep needs sparks at its slow end, or the next edge would never come
+    if (sweep && (i >= w.n || !parse_int(w.v[i++], s.to_rpm) || s.rpm < 500 || s.to_rpm < 500 || s.to_rpm > 20000)) return false;
     if (i < w.n && !strcmp(w.v[i], "second")) s.second_edge = true, i++;
     if (i < w.n && !parse_int(w.v[i++], s.front_mph)) return false;
     if (i < w.n && !parse_int(w.v[i++], s.rear_mph)) return false;

@@ -1,6 +1,6 @@
 # Status
 
-dash-next has not run on the board yet. Update only your own section.
+All three parts run on the board: see `BOARD.md` for the measurements. Update only your own section.
 
 ## Architect (done)
 - `DESIGN.md`, `WORK.md`, `OPEN.md`; shared headers and core code; stubs for all three parts.
@@ -10,7 +10,7 @@ dash-next has not run on the board yet. Update only your own section.
 ## A. Real-time
 Steps 1-7 are written, build without warnings and are committed. 58 host tests pass.
 First board run (coordinator, commit 75a58b0): a capture channel was refused, "user context not in internal RAM". Fixed in
-b3300df: the argument now points to internal RAM. Not run on the board since. The other registrations were checked: GPTimer and
+b3300df: the argument now points to internal RAM. The other registrations were checked: GPTimer and
 GPIO pass no argument and all callbacks are in IRAM; a refused registration now becomes a health state.
 
 Measured on the host (laptop, with address and undefined-behaviour checks, so slower than a release build):
@@ -44,7 +44,7 @@ so gear `--`; `sim 6450 30 30` must show gear 3. `sim 6450 0 30`: speed must sta
 after 3 s. `btn B`: one screen change; `button>accept` < 3 ms.
 
 ## B. Display
-All eight steps of package B are written. The logic is tested on the host. The driver and the task only compile: they have not run on the board.
+All eight steps of package B are written. The logic is tested on the host. The driver and the task run on the board; nobody has looked at the picture yet.
 
 **Measured on the host** (laptop, -O2, no sanitizers): slowest SPEED strip 5 us to render, layout and compare 0.9 us. The P4 is slower; to be measured.
 **Counted in a host test, wire time computed at 80 ns per pixel**: one digit 19,422 px = 1.58 ms; rpm only 1,796 px = 0.19 ms; riding update 22,319 px = 1.91 ms.
@@ -82,7 +82,7 @@ See every screen: `cmake --build build-host --target shots && build-host/shots <
 6. Step `ST7365_CLOCK_DIV` 8, 6, 5, 4, 3. At each step look for speckles on SPEED and DIAG, cold and warm. Stay one step slower than the first bad one.
 
 ## C. Data
-Steps 1-9 are written and build. The logic is tested on the host. Nothing has run on the board.
+Steps 1-9 are written and build. The logic is tested on the host and all of it runs on the board, except key-off.
 
 | Step | Where | Host tests |
 |---|---|---|

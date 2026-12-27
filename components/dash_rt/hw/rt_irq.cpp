@@ -75,9 +75,9 @@ static IRAM_ATTR void show(int64_t now, int64_t edge_us) {
     bool changed = s.lit != s_shown.lit || s.flashing != s_shown.flashing;
     for (int i = 0; i < 8; i++) changed |= s.pwm[i] != s_shown.pwm[i];
     if (changed) { s_shown = s; g_lamps.publish(s); }
-    // The digits show steps of 10 or more: smaller changes need no wake-up
+    // Any change at a spark may move the bar by a pixel. Between sparks rpm only sinks, 1000 times a second: there 10 is enough
     const int32_t rpm = s_tach.state().rpm, d = rpm - s_woken_rpm;
-    if (changed || d >= 10 || d <= -10 || (!rpm && d)) {
+    if (changed || (edge_us && d) || d >= 10 || d <= -10 || (!rpm && d)) {
         s_woken_rpm = rpm;
         ui_wake_from_isr();
     }

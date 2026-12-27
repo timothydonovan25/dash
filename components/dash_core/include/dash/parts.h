@@ -24,6 +24,7 @@ struct TestSignal {
     int32_t rpm;              // sparks at the turns_per_spark setting, 0 = none
     bool second_edge;         // add the false edge 1.5 ms after each spark
     int32_t front_mph, rear_mph;
+    int32_t to_rpm;           // above 0: sweep between rpm and to_rpm and back, 4 s each way
 };
 void rt_test_signal(const TestSignal& s);
 void rt_test_button(Button b, uint32_t hold_ms);  // fed to the pod task as samples; works without a pod

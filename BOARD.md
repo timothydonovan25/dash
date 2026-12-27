@@ -134,7 +134,32 @@ Causes, found by sampling core 0 every 50 us:
 The numbers come from a private build with all of `dash_rt` and `dash_core` in internal RAM.
 **Code in PSRAM stays.** It costs 38 ms at the start and removes a whole class of crashes. Not known: whether the ~150 writes included a sector erase.
 
+### 6. Sweeping rpm and a 5-minute soak
+New: `sim sweep <rpm> <rpm> [second] [front mph] [rear mph]`, 4 s each way. All in us, p50 / p99 / max.
+
+| `sim sweep 5500 9500 second 30 30` | Before | After |
+|---|---|---|
+| rpm > pixel, 1100 samples, with `btn B` | 223 / 8191 / 10097 | 191 / 1279 / 9579 |
+
+Cause: the tach interrupt woke the display only for a change of 10 rpm. Smaller ones waited for its own look every 10 ms. Now every spark that changes rpm wakes it.
+
+Soak, 273 s measured: the sweep, both wheels, tuning log, 50 Hz log, GPS with a fix, one `btn B` every 4.5 s, panel at 13.33 MHz (section 7).
+
+| | Count | p50 / p99 / max | Target |
+|---|---|---|---|
+| tach edge > latch (lamps change all the time) | 34103 | 111 / 111 / 193 | max 1000, met |
+| rpm > pixel | 6149 | 191 / 4607 / **11589** | max 5000, **over** during screen changes |
+| speed > pixel | 556 | 479 / 3583 / 3650 | max 5000, met |
+| button > pixel | 58 | 447 / 9421 / 9421 | max 20000, met |
+| imu sample > attitude | 550914 | 25 / 191 / 489 | max 2000, met |
+| sd holds spi | 47560 | 255 / 287 / **726** | 300, met by p99, **max over** |
+| gps end > published | 2731 | 39 / 55 / 55 | max 2000, met |
+| log row lateness | 13654 | 351 / 511 / 611 | |
+
+- 0 dropped rows, 0 tuning drops, 0 card errors, 0 missed IMU samples, 0 bus errors. 14 MB written.
+- Free memory was the same at 12 s and at 285 s: internal 394347, lowest 390131, PSRAM 31667476 bytes. Load 5 % and 10 %.
+- `rpm > pixel` over 5 ms comes with a full redraw (23 ms). In a sweep, gears also change, which redraws the large gear digit.
+
 ## To do
-1. `sim` with changing rpm, for enough `rpm>pixel` samples.
-2. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
-3. An independent review of all three packages. None has been done.
+1. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
+2. An independent review of all three packages. None has been done.
