@@ -232,7 +232,7 @@ void set_file_clock() {
 }
 void store_task(void*) {
     esp_task_wdt_add(nullptr);
-    int64_t totals_us = 0;
+    int64_t totals_us = 0, system_us = 0;
     for (;;) {
         esp_task_wdt_reset();
         const int64_t now = now_us();
@@ -241,6 +241,10 @@ void store_task(void*) {
             set_file_clock();
             storage_poll();
             publish_log();
+        }
+        if (now >= system_us) {
+            system_us = now + 1'000'000;
+            system_poll();
         }
         card_step(now);
         read_excerpt();

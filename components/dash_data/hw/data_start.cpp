@@ -4,6 +4,7 @@
 namespace dash {
 void data_start() {
     storage_load();
+    system_start();
     power_start();
     gps_start();
     log_start();

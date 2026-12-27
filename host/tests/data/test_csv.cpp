@@ -163,3 +163,8 @@ TEST(queue_full_is_refused_whole) {
     q.clear();
     CHECK(q.unread() == 0 && q.push("0123456789abcdef", 16));
 }
+TEST(tune_mark_layout_matches_the_host_tool) {
+    const TuneMark m = tune_mark(0x1122334455667788);
+    const uint8_t want[20] = {0x88, 0x77, 0x66, 0x55, 0xFF, 1, 'D', 'T', 'U', 'N', 20, 0, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    CHECK(!memcmp(&m, want, 20));
+}

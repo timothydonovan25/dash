@@ -33,6 +33,9 @@ struct LogCounts { uint32_t rows, dropped_rows, tune_dropped; };
 LogCounts log_counts();
 void log_start();
 
+void system_start();                     // system.cpp: records the reset reason
+void system_poll();                      // storage task, 1 Hz
+
 void store_start();                      // store.cpp
 const char* store_log_excerpt();         // console: start and end of the ride log, read back from the card
 void power_start();                      // power.cpp
