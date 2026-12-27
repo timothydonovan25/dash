@@ -17,6 +17,10 @@ TEST(scan_clock_learns_the_real_period) {
     CHECK(c.row(t + 1'000'000) == -1);                                // TE is gone
     c.te(t + 1'000'000), c.te(t + 1'000'000);                         // comes back, repeated stamp
     CHECK_NEAR(c.period_us(), 16'500, 20);
+    c.te(int64_t(1) << 40);                                           // one corrupt stamp must not stick
+    CHECK(c.row(t + 1'000'100) == -1);
+    c.te(t + 1'000'000);
+    CHECK(c.row(t + 1'000'000 + 8'000) > 0);
 }
 TEST(strip_plan_covers_every_line_once) {
     for (const Rect& r : {SCREEN, box(100, 78, 117, 166), box(5, 3, 1, 300), box(0, 0, 480, 1)})

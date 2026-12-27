@@ -27,7 +27,7 @@ void Ui::button(const ButtonEvent& e) {
     const ScreenId screen = nav.screen;
     const bool menu = nav.menu;
     forced_ = true;
-    button_us = e.t_us;
+    pressed_us_ = e.t_us;
     if (nav.e_accepts(e) && !nav.menu && alerts.dismiss()) {   // E answers the alert, not the screen below
         nav.forget_e();
         return;
@@ -64,17 +64,19 @@ void Ui::update(int64_t now) {
     Scene& next = scene_[front_ ^ 1];
     next.clear();
     build_screen(next, model, nav, alerts);
-    const uint8_t press = button_us ? TAG_BUTTON : TAG_NONE;
     Damage fresh;
     if (all_) fresh.add(SCREEN);
     else Scene::diff(scene_[front_], next, fresh);
     front_ ^= 1;
     all_ = false;
-    if (fresh.empty() && damage.empty()) button_us = 0;             // the button changed nothing
+    uint8_t press = TAG_NONE;                                       // stays so if the button changed nothing
+    if (pressed_us_ && !fresh.empty()) press = TAG_BUTTON, button_us = pressed_us_;
+    pressed_us_ = 0;
     for (int i = 0; i < fresh.size(); i++) {
         if (fresh[i].tags & TAG_RPM) rpm_us = model.tach.t_us;
         if (fresh[i].tags & TAG_SPEED) speed_us = model.speed.t_us;
-        damage.add(fresh[i].r, fresh[i].tags | press);
+        damage.add(fresh[i].r, uint8_t(fresh[i].tags | press));
+        press = TAG_NONE;                                           // one sample per press
     }
 }
 }  // namespace dash

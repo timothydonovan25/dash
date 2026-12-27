@@ -7,8 +7,8 @@
 
 namespace dash {
 void Damage::remove(int i) {
+    std::copy(d_ + i + 1, d_ + n_, d_ + i);
     n_--;
-    for (; i < n_; i++) d_[i] = d_[i + 1];
 }
 void Damage::add(const Rect& in, uint8_t tags) {
     Dirty a{intersect(in, SCREEN), tags};

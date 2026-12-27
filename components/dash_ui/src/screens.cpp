@@ -24,9 +24,10 @@ static Text fixed(bool known, double v, int decimals) {      // integers only in
     Text t;
     static constexpr int P[] = {1, 10, 100, 1000};
     if (!known || !std::isfinite(v) || std::fabs(v) > 2e6) { snprintf(t.s, sizeof t.s, "--"); return t; }
-    const long long n = std::llround(v * P[decimals]), a = n < 0 ? -n : n;
-    if (decimals) snprintf(t.s, sizeof t.s, "%s%lld.%0*lld", n < 0 ? "-" : "", a / P[decimals], decimals, a % P[decimals]);
-    else snprintf(t.s, sizeof t.s, "%lld", n);
+    const unsigned a = unsigned(std::llround(std::fabs(v) * P[decimals])), p = unsigned(P[decimals]);
+    const char* sign = v < 0 && a ? "-" : "";
+    if (decimals) snprintf(t.s, sizeof t.s, "%s%u.%0*u", sign, a / p, decimals, a % p);
+    else snprintf(t.s, sizeof t.s, "%s%u", sign, a);
     return t;
 }
 static Text centi(int cg) { return fixed(cg != UNKNOWN, cg == UNKNOWN ? 0 : cg / 100.0, 2); }

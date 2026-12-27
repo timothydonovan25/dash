@@ -46,7 +46,7 @@ void Model::read(int64_t now_us) {
     }
     if (now >= next_history_us_) {
         next_history_us_ = std::max(next_history_us_ + 40'000, now);    // 456 samples = 18 s
-        rpm_history.push(std::clamp(tach.rpm * HISTORY_H / rpm_scale, 0, HISTORY_H));
+        rpm_history.push(std::clamp(int(tach.rpm) * HISTORY_H / rpm_scale, 0, int(HISTORY_H)));
     }
 }
 }  // namespace dash

@@ -4,8 +4,8 @@
 namespace dash {
 void ScanClock::te(int64_t edge) {
     const int64_t d = edge - edge_;
-    if (d <= 0) return;
-    if (edge_ && d < 8 * NOMINAL_US) {      // further apart the number of periods is a guess
+    if (d == 0) return;
+    if (edge_ && d > 0 && d < 8 * NOMINAL_US) {   // further apart the number of periods is a guess
         const int n = int((d + period_ / 2) / period_);
         if (n > 0) {
             const int32_t p = int32_t(d / n);

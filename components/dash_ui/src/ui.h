@@ -13,7 +13,7 @@ public:
     void render(Canvas& c) const { scene_[front_].render(c); }
     Damage damage;
 
-    // When the newest shown values were made, for the probes. The button's is 0 once taken.
+    // When the newest damaged values were made, for the probes: valid for rectangles with that tag.
     int64_t rpm_us = 0, speed_us = 0, button_us = 0;
 
     Model model;
@@ -26,7 +26,7 @@ private:
     int front_ = 0;
     bool all_ = true, forced_ = true;       // redraw everything; rebuild a slow screen now
     bool was_recording_ = false;
-    int64_t next_slow_us_ = 0;
+    int64_t next_slow_us_ = 0, pressed_us_ = 0;
 };
 void build_screen(Scene& s, const Model& m, const Nav& n, const Alerts& a);   // screens.cpp
 }  // namespace dash
