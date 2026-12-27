@@ -20,7 +20,7 @@
 1. **Lean at standstill follows the handlebars.** The steering axis is raked, so turning the bars really tilts the IMU. Not corrected: the steering angle is unknown.
 2. **`lat_g` > 0** is the force that pushes the bike to the left (left corner without lean, or standing leaned to the right).
 3. **Pull-ups**: on for wheels and neutral, off for the tach, whose clamp circuit is unknown.
-4. **Two dead wheel sensors without GPS** read 0 until GPS shows motion for 1 s (3 fixes). Nothing else can prove motion.
+4. **Two dead wheel sensors without GPS** read 0 until GPS shows more than 3 m/s for 1 s (3 fixes). Nothing else can prove motion.
 5. **A wheel silent for 3 s above 3 m/s counts as dead** (a wheelie does not count for the front). Four edges bring it back.
 6. **Repeat of C and D**: first after 400 ms, then every 100 ms. They send no Long. A button held for 20 s counts as stuck.
 7. **PCA9955B error registers** are read one at a time, as the datasheet does not say that auto-increment reaches 46h-49h.

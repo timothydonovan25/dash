@@ -177,6 +177,17 @@ Each check came right after 20 kB of random pixels.
 - A person must look, cold and warm: SPEED upright and not mirrored; red lamps red; no speckles or shifted rows on SPEED and DIAG; no diagonal split
   while `btn B` changes screens (film at 240 fps). If the picture is clean, try divider 5 and 4. If it speckles, go back to 8.
 
+### 8. After the independent review (commit 46b8ffd), warm restart, USB power
+`sim sweep 5500 9500 second 30 30`, 50 Hz log, tuning log, two `btn B`, ~14 s measured. All in us, p50 / p99 / max.
+
+| tach edge > latch | rpm > pixel | speed > pixel | imu > attitude | sd holds spi | gps end > published | log row lateness |
+|---|---|---|---|---|---|---|
+| 111 / 111 / 148 | 223 / 6143 / **6436** | 511 / 3264 / 3264 | 25 / 191 / 278 | 255 / 265 / 265 | 39 / 55 / 59 | 255 / 479 / 492 |
+
+- 0 dropped rows, 0 tuning drops, 0 card errors, 1 IMU sample missed since the start. The card's serial number register (CMD10) reads without an error.
+- An earlier trial (steady 9000 rpm, commit 54f7de4) gave `sd holds spi` max 588. The CSV header and rows were read back from the card.
+- Present firmware afterwards: record ok, running, no crash.
+
 ## To do
 1. Panel UEED035HV: a person must look at picture, orientation, colours, speckles and tearing.
-2. An independent review of all three packages. None has been done.
+2. Key-off, crank dip, pod, real sensors and a card swap: see `REVIEW.md`, "Not checked".
