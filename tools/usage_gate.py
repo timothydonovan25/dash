@@ -71,7 +71,7 @@ def verdict(s, now):
         return "stop" if s["n"] >= WINDOWS else "go"       # a new window opens with the next call
     if max(s["h5"], s["week"]) >= STOP:
         return "stop" if s["n"] >= WINDOWS or s["week"] >= STOP else "wait"
-    est = max(s["h5"] + GROWTH * (now - s["t"]) / 60, s["week"])
+    est = s["h5"] + GROWTH * (now - s["t"]) / 60           # the line is for the 5-hour window; the week only has STOP
     span = max(s["reset"] - END_EARLY_S - s["t0"], 1)
     line = s["p0"] + (LIMIT - s["p0"]) * min((now - s["t0"]) / span, 1)
     return "go" if est < min(line + LEAD, STOP) else "wait"
@@ -109,6 +109,7 @@ def selftest():
     assert v(0) == "go" and v(0, h5=75) == "wait" and v(9000, h5=85, t=9000) == "go"
     assert v(100, h5=89, t=100) == "wait" and v(100, h5=89, n=2) == "stop" and v(100, week=89) == "stop"
     assert v(10001, h5=89) == "go" and v(10001, n=2) == "stop" and v(1, n=3) == "stop" and verdict(None, 0) == "wait"
+    assert v(100, p0=4, h5=5, week=35, t=100) == "go"
     assert v(4000) == "wait"                               # an old reading holds, it never stops
     doc = lambda p, r, t: {"entries": [{"id": "anthropic", "fetched_at": t, "metrics": [
         {"label": "Session (5h)", "percent": p, "reset_at": r}, {"label": "Weekly (7d)", "percent": 3}]}]}
