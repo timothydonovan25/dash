@@ -44,11 +44,11 @@ static void start_timer(void* waiter) {        // on core 0, so the interrupt la
     a.alarm_count = 1000;
     gptimer_event_callbacks_t cb{};
     cb.on_alarm = on_alarm;
-    if (gptimer_new_timer(&c, &s_timer) == ESP_OK) {
-        gptimer_set_alarm_action(s_timer, &a);
-        gptimer_register_event_callbacks(s_timer, &cb, nullptr);
-        gptimer_enable(s_timer);
-        gptimer_start(s_timer);
+    gptimer_handle_t t = nullptr;
+    if (gptimer_new_timer(&c, &t) == ESP_OK) {
+        if (gptimer_set_alarm_action(t, &a) == ESP_OK && gptimer_register_event_callbacks(t, &cb, nullptr) == ESP_OK &&
+            gptimer_enable(t) == ESP_OK && gptimer_start(t) == ESP_OK) s_timer = t;   // else `sim` does nothing
+        else gptimer_del_timer(t);
     }
     xTaskNotifyGive(TaskHandle_t(waiter));
     vTaskDelete(nullptr);

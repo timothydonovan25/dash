@@ -52,10 +52,16 @@ void imu_init() {
     g.mode = GPIO_MODE_INPUT;
     g.pull_down_en = GPIO_PULLDOWN_ENABLE;
     g.intr_type = GPIO_INTR_POSEDGE;
-    gpio_config(&g);
+    bool ok = gpio_config(&g) == ESP_OK;
     gpio_intr_disable(gpio_num_t(pin::IMU_INT1));
-    gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);   // first caller wins; the display's TE handler shares it
-    gpio_isr_handler_add(gpio_num_t(pin::IMU_INT1), on_ready, nullptr);
+    // First caller wins; the display's TE handler shares it
+    const esp_err_t e = gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);
+    ok = ok && (e == ESP_OK || e == ESP_ERR_INVALID_STATE);
+    ok = ok && gpio_isr_handler_add(gpio_num_t(pin::IMU_INT1), on_ready, nullptr) == ESP_OK;
+    if (!ok) {
+        s_due = INT64_MAX;                            // no interrupt: retries cannot help
+        health_set(Dev::Imu, DevState::Fault, Reason::BusError);
+    }
 }
 bool imu_poll(int64_t now) {
     if (s_step != Step::Run && now < s_due) return false;

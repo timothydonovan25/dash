@@ -65,6 +65,7 @@ static void pod_task(void*) {
     esp_log_level_set("i2c.master", ESP_LOG_NONE);    // a missing pod is a health state, not a log line
     static Buttons buttons;
     const bool bus = bus_init();
+    if (!bus) health_set(Dev::Pod, DevState::Fault, Reason::BusError);
     bool up = false, seen = false;
     int bad = 0;                                       // failed reads in a row
     Reason why = Reason::NoReply;

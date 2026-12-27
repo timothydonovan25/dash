@@ -8,7 +8,40 @@ dash-next has not run on the board yet. Update only your own section.
 - Board: builds with IDF v6.0.2 for silicon v3.x, 400 MHz, code in PSRAM. No warnings in our code.
 
 ## A. Real-time
-- Stub: the 1 kHz tick runs, nothing else. `spi_init()` returns false.
+Steps 1-7 are written, build without warnings and are committed. 58 host tests pass.
+First board run (coordinator, commit 75a58b0): a capture channel was refused, "user context not in internal RAM". Fixed in
+b3300df: the argument now points to internal RAM. Not run on the board since. The other registrations were checked: GPTimer and
+GPIO pass no argument and all callbacks are in IRAM; a refused registration now becomes a health state.
+
+Measured on the host (laptop, with address and undefined-behaviour checks, so slower than a release build):
+`Tach::edge` 16 ns, `Lamps::update` 17 ns, `Speed::step` 124 ns, `Attitude::sample` 263 ns.
+
+Different from `DESIGN.md`:
+- **SPI**: the FIFO is written directly in 64-byte pieces, no DMA. IDF's driver would allocate memory for each 15-byte
+  read, because receive buffers must be whole cache lines. Any buffer of any alignment works.
+- **Lamp write**: only the changed range is sent. Computed: 38 us of wire for two lamps, 92 us for eight. A spark that changes
+  nothing rewrites all eight, so `TachLatch` shows the long case.
+- **Fault read**: one register every 200 ms (~40 us of bus), five registers in 1 s. The fifth proves that the chip kept its registers.
+- **Rpm cap**: starts when a spark is 12.5 % late, else normal jitter would pull the reading down. At one spark in two turns a stopped
+  engine reads 0 after 4.5 turns, because one missed spark already takes 4.
+- **Early spark** (less than 3/4 of the period): the reading waits for the next edge, which tells an extra spark from a real jump.
+- **Speed**: a wheel without edges is never a measurement of 0, it only limits the speed when both wheels are silent.
+- Without an IMU, hard braking (8 m/s2) reads up to 1.7 m/s high (host test). With it the error is below 0.6 m/s.
+- Core additions: `EventId`, `g_imu_temp_c`. Package C already copies the latter.
+
+**Board run 1, lamps and tach** (USB, b3300df or later; the log must show no `E mcpwm` or `E gptimer` line):
+1. `health`: LAMPS and IMU `ok`, BUTTONS `absent`, `no reply`.
+2. `hist reset`, `sim 9000 second`, wait 60 s, `hist`. Success: `tach edge>latch` count ~9000, p99 < 300 us, max < 1000 us;
+   screen shows 9000 rpm, lamps flash. If the count is 0, the capture or the lamp bus did not start: `health` tells which.
+3. `sim 7000`: 3 lamps lit and the 4th dim. `sim off`: lamps out, 500 ms after that the last one.
+4. Repeat 2 with `set tune_log 1`, `set log_hz 50` and one `set lead_ms 0` per second.
+
+**Board run 2, IMU**: `hist`: `imu sample>attitude` ~1880 samples/s, max < 2000 us. Missed samples (DIAG) stay 0 during run 1.4.
+Tilt the board to the right: lean > 0. Nose up: pitch > 0.
+
+**Board run 3, speed and buttons**: `sim 4350 30 30`: both wheels and the shown speed 30 mph, 4350/30 = 145 rpm per mph fits no gear,
+so gear `--`; `sim 6450 30 30` must show gear 3. `sim 6450 0 30`: speed must stay 30 and FRONT WHEEL becomes `quiet`
+after 3 s. `btn B`: one screen change; `button>accept` < 3 ms.
 
 ## B. Display
 All eight steps of package B are written. The logic is tested on the host. The driver and the task only compile: they have not run on the board.
