@@ -175,6 +175,9 @@ TEST(speed_one_dies_at_speed) {
         b.ms(10'000);
         CHECK_NEAR(b.low, 20 * MPH, 1.2);
         CHECK_NEAR(b.o.shown_mph, 20 * MPH, 1.2);
+        b.s.edge(rear, b.now);                          // one stray edge is not a cure
+        b.ms(1);
+        CHECK(!(rear ? b.o.rear : b.o.front).alive);
         (rear ? b.r_dead : b.f_dead) = false;           // heals
         b.ms(1500);
         CHECK(b.o.front.alive && b.o.rear.alive);
