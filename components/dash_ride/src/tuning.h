@@ -24,4 +24,22 @@ inline constexpr int64_t SAMPLE_GAP_US = 250'000;     // never interpolate over 
 inline constexpr float ROLLING_MPH = 2;               // (guess) wheels turning: riding time, trip map
 inline constexpr float TRIP_UNIT_M = 4;               // grid of the trip map: +-131 km
 inline constexpr float TRIP_STEP_M = 10;              // first distance between two points
+
+// Gear calibration
+inline constexpr float CAL_FAST_S = 0.15f, CAL_SLOW_S = 1.5f;   // two averages: their difference is the movement
+inline constexpr float CAL_RPM_MOVE = 0.04f;          // (guess) share of the value
+inline constexpr float CAL_MPH_MOVE = 0.04f;          // (guess)
+inline constexpr float CAL_RATIO_MOVE = 0.015f;       // (guess) a slipping clutch or another gear
+inline constexpr float CAL_MIN_MPH = 6;               // (guess)
+inline constexpr float CAL_MIN_RPM = 1500;            // (guess)
+inline constexpr int64_t CAL_SETTLE_US = 1'000'000;   // the averages start again: this long before they count
+inline constexpr int64_t CAL_NEED_US = 10'000'000;    // steady time for each gear
+inline constexpr float CAL_OTHER_RATIO = 0.05f;       // (guess) this far from what was measured before = another gear
+inline constexpr int64_t CAL_OTHER_US = 2'000'000;    // (guess) for this long: measure from the start
+inline constexpr int64_t AUTO_STRETCH_US = 3'000'000; // (guess) length of one steady stretch
+inline constexpr int64_t AUTO_APART_US = 30'000'000;  // between two stretches of a gear
+inline constexpr int AUTO_STRETCHES = 8;
+inline constexpr float AUTO_AGREE = 0.01f;            // (guess) all of them this close to their mean
+inline constexpr float AUTO_CYCLE = 0.01f;            // most change in one power cycle
+inline constexpr float AUTO_TOTAL = 0.05f;            // most distance from the calibrated value
 }  // namespace dash::tune

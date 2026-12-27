@@ -1,5 +1,6 @@
 // What several riding features share.
 #pragma once
+#include "dash/parts.h"
 #include "dash/ride.h"
 #include "dash/topics.h"
 #include "tuning.h"
@@ -28,5 +29,38 @@ private:
     int64_t since_ = 0;
     uint32_t count_ = 0;
     bool still_ = false;
+};
+
+// One value in ride_store(). It is written when the rider asks for it (save), else at the next stop, one try per stop.
+class Stored {
+public:
+    explicit Stored(const char* key) : key_(key) {}
+    // Leaves `value` as it is when nothing is stored
+    KvResult load() {
+        const KvResult r = ride_store().get(key_, value);
+        readable = r != KvResult::Error;
+        return r;
+    }
+    void put(uint64_t v) {
+        if (v == value && !dirty_) return;
+        value = v;
+        dirty_ = true;
+    }
+    bool save() {                     // true = it is in flash
+        if (dirty_ && readable && ride_store().set(key_, value)) dirty_ = false;
+        return !dirty_ && readable;
+    }
+    bool save_at_stop(uint32_t stop) {
+        if (!dirty_) return readable;
+        if (!stop || stop == tried_) return false;
+        tried_ = stop;
+        return save();
+    }
+    uint64_t value = 0;
+    bool readable = false;            // false = never write it, show unknown
+private:
+    const char* key_;
+    bool dirty_ = false;
+    uint32_t tried_ = 0;
 };
 }  // namespace dash
