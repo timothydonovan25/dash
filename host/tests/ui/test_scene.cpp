@@ -71,3 +71,13 @@ TEST(sweep_damages_new_columns_and_wraps) {
     CHECK(d.size() == 2);
     CHECK(d[0].r == box(10 + Sweep::N - 2, 100, 2, 50) && d[1].r == box(10, 100, 2 + Sweep::GAP, 50));
 }
+TEST(damage_rpm_goes_first) {
+    Damage d;
+    d.add({0, 278, 480, 320});                            // a popup
+    d.add({3, 78, 200, 200}, TAG_SPEED);
+    d.add({300, 35, 310, 63}, TAG_RPM);
+    Dirty x;
+    CHECK(d.pop(x) && x.tags == TAG_RPM);
+    CHECK(d.pop(x) && x.tags == TAG_SPEED);
+    CHECK(d.pop(x) && x.r.y0 == 278 && !d.pop(x));
+}

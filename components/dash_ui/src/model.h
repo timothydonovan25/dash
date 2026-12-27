@@ -63,6 +63,6 @@ private:
     ShownNumber mph_, rpm_{50, 0.3f}, bar_{1, 0.3f}, lean_, lean_bar_{1, 0.3f}, pitch_;
     ShownNumber fwd_{0.05f}, lat_{0.05f}, vert_{0.05f};
     ShownNumber delta_{100, 0.2f}, course_{5}, stunt_;
-    int64_t next_history_us_ = 0;
+    int64_t next_history_us_ = 0, next_ride_us_ = 0;
 };
 }  // namespace dash

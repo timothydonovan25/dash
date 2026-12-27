@@ -39,16 +39,20 @@ void Model::read(int64_t now_us) {
     auto cg = [this](ShownNumber& s, float g) { const int v = s.show(att_known, g); return v == UNKNOWN ? v : v * 5; };
     fwd_cg = cg(fwd_, att.fwd_g), lat_cg = cg(lat_, att.lat_g), vert_cg = cg(vert_, att.vert_g);
 
-    g_lap.read(lap);
+    const bool look = now >= next_ride_us_;        // the ride task is no faster, and a spark must not pay for its topics
+    if (look) {
+        next_ride_us_ = now + 10'000;
+        g_lap.read(lap);
+        g_gear_cal.read(cal);
+        g_slip.read(slip);
+        g_service.read(service);
+        g_stunt.read(stunt);
+    }
     delta = delta_.show(lap.phase == LapPhase::Timing && lap.delta_valid, float(lap.delta_ms));
     lap_ms = lap.phase == LapPhase::Timing ? std::max<int64_t>((now - lap.start_us) / 1000, 1) : 0;
     course = course_.show(gps_known && gps.speed_mph >= COURSE_MIN_MPH, gps.course_deg);
     if (course != UNKNOWN) course = course * 5 % 360;
 
-    g_gear_cal.read(cal);
-    g_slip.read(slip);
-    g_service.read(service);
-    g_stunt.read(stunt);
     stunt_deg = stunt_.show(true, stunt.live.kind == StuntKind::None ? 0 : stunt.angle_deg);
 
     hour = minute = UNKNOWN;

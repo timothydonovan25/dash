@@ -35,8 +35,13 @@ void Damage::add(const Rect& in, uint8_t tags) {
 }
 bool Damage::pop(Dirty& d) {
     if (!n_) return false;
-    d = d_[0];
-    remove(0);
+    // Rpm, then speed, then the oldest: a popup or a gear digit takes milliseconds. Both are small and rare enough to starve nothing
+    int at = 0;
+    for (const uint8_t tag : {TAG_SPEED, TAG_RPM})
+        for (int i = n_ - 1; i >= 0; i--)
+            if (d_[i].tags & tag) at = i;
+    d = d_[at];
+    remove(at);
     return true;
 }
 
