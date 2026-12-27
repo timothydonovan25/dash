@@ -1,0 +1,52 @@
+#include "model.h"
+#include <algorithm>
+#include <cmath>
+
+namespace dash {
+int Steady::show(bool known, float v) {
+    if (!known || !std::isfinite(v)) return shown_ = UNKNOWN;
+    if (shown_ == UNKNOWN || std::fabs(v - float(shown_) * step_) > limit_)
+        shown_ = int(std::lround(std::clamp(v / step_, -1e6f, 1e6f)));
+    return shown_;
+}
+
+void Model::read(int64_t now_us) {
+    now = now_us;
+    g_settings.read(set);
+    const bool tach_known = g_tach.read(tach) != 0;
+    g_lamps.read(lamps);
+    speed_known = g_speed.read(speed) != 0 && speed.shown_source != SpeedSource::None && now - speed.t_us < 500'000;
+    if (!g_gear.read(gear)) gear.gear = -1;
+    att_known = g_attitude.read(att) != 0 && att.valid && now - att.sample_us < 200'000;
+    g_gps.read(gps);
+    gps_known = gps_fresh(gps, now);
+    g_clock.read(clock);
+    g_power.read(power);
+    g_totals.read(totals);
+    log_seen = g_log.read(log) != 0;
+
+    rpm_scale = (set.flash_rpm + 1200 + 999) / 1000 * 1000;
+    const float rpm_now = float(tach.rpm);
+    mph = mph_.show(speed_known, speed.shown_mph);
+    rpm = rpm_.show(tach_known, rpm_now);
+    if (rpm != UNKNOWN) rpm *= 50;
+    rpm_px = std::clamp(bar_.show(true, rpm_now * BAR_W / float(rpm_scale)), 0, BAR_W);
+    lean = lean_.show(att_known, att.lean_deg);
+    lean_px = lean_bar_.show(att_known, std::clamp(att.lean_deg * 2.5f, -float(LEAN_PX_MAX), float(LEAN_PX_MAX)));
+    pitch = pitch_.show(att_known, att.pitch_deg);
+    auto cg = [this](Steady& s, float g) { const int v = s.show(att_known, g); return v == UNKNOWN ? v : v * 5; };
+    fwd_cg = cg(fwd_, att.fwd_g), lat_cg = cg(lat_, att.lat_g), vert_cg = cg(vert_, att.vert_g);
+
+    hour = minute = UNKNOWN;
+    if (clock.valid) {
+        constexpr int64_t DAY = 24 * 60;
+        const int64_t m = (now + clock.utc_offset_us) / 60'000'000 + set.utc_offset_min;
+        const int t = int((m % DAY + DAY) % DAY);
+        hour = t / 60, minute = t % 60;
+    }
+    if (now >= next_history_us_) {
+        next_history_us_ = std::max(next_history_us_ + 40'000, now);    // 456 samples = 18 s
+        rpm_history.push(std::clamp(int(tach.rpm) * HISTORY_H / rpm_scale, 0, int(HISTORY_H)));
+    }
+}
+}  // namespace dash

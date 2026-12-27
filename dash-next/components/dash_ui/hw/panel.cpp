@@ -1,0 +1,198 @@
+#include "panel.h"
+#include <atomic>
+#include "dash/latency.h"
+#include "dash/pins.h"
+#include "dash/time.h"
+#include "driver/gpio.h"
+#include "driver/gpio_etm.h"
+#include "driver/gptimer.h"
+#include "driver/gptimer_etm.h"
+#include "esp_attr.h"
+#include "esp_check.h"
+#include "esp_etm.h"
+#include "esp_heap_caps.h"
+#include "esp_lcd_io_i80.h"
+#include "esp_lcd_panel_io.h"
+#include "esp_rom_sys.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "scan.h"
+
+namespace dash {
+static const char* const TAG = "panel";
+static esp_lcd_panel_io_handle_t s_io;
+static Color* s_buf[2];
+static int s_next;
+static SemaphoreHandle_t s_free;                       // strip buffers not on the bus
+static int64_t s_awake_us;
+static uint32_t s_sent;                                // strips queued; the interrupt counts the finished ones
+static DRAM_ATTR uint32_t s_done;
+static DRAM_ATTR std::atomic<uint32_t> s_frame_start{0}, s_frame_last{0};   // low half of now_us(); strip number
+
+// Values for IPS panels from atanisoft/esp_lcd_ili9488 1.1.1.
+// SPDX-FileCopyrightText: 2022 atanisoft (github.com/atanisoft)
+// SPDX-License-Identifier: MIT
+struct InitCmd { uint8_t cmd, n, data[15]; };
+static const InitCmd INIT[] = {
+    {0xC0, 2, {0x0F, 0x0F}},                           // power
+    {0xC1, 1, {0x41}},
+    {0xC2, 1, {0x22}},
+    {0xC5, 3, {0x00, 0x53, 0x80}},                     // VCOM
+    {0x36, 1, {0x08}},                                 // BGR, no swap_xy: rows run along the rider's x (DESIGN 2.3)
+    {0x3A, 1, {0x55}},                                 // RGB565
+    {0xB1, 1, {0xA0}},                                 // 60 Hz
+    {0xB4, 1, {0x02}},
+    {0xB6, 3, {0x02, 0x22, 0x3B}},
+    {0xB7, 1, {0xC6}},
+    {0xF7, 4, {0xA9, 0x51, 0x2C, 0x82}},
+    {0xE0, 15, {0x00, 0x08, 0x0C, 0x02, 0x0E, 0x04, 0x30, 0x45, 0x47, 0x04, 0x0C, 0x0A, 0x2E, 0x34, 0x0F}},
+    {0xE1, 15, {0x00, 0x11, 0x0D, 0x01, 0x0F, 0x05, 0x39, 0x36, 0x51, 0x06, 0x0F, 0x0D, 0x33, 0x37, 0x0F}},
+    {0x21, 0, {}},                                     // inversion on: IPS
+    {0x35, 1, {0x00}},                                 // TE pulse at each vertical blanking
+};
+static constexpr int SLPOUT = 0x11, DISPON = 0x29, CASET = 0x2A, PASET = 0x2B, RAMWR = 0x2C, RAMWRC = 0x3C;
+
+// ---- TE: the edge stores a free-running timer in hardware (ETM). No interrupt, no jitter, and no
+// claim on the GPIO interrupt service, which the IMU needs at a higher level.
+static gptimer_handle_t s_te_timer;
+static int64_t s_te_offset_us;                         // now_us() - timer count; both run from the same crystal
+static uint64_t s_te_none;                             // the count left by our own calibration, not an edge
+static ScanClock s_scan;
+
+static esp_err_t te_start() {
+    gptimer_config_t tc = {};
+    tc.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+    tc.direction = GPTIMER_COUNT_UP;
+    tc.resolution_hz = 1'000'000;
+    gptimer_handle_t timer;
+    ESP_RETURN_ON_ERROR(gptimer_new_timer(&tc, &timer), TAG, "TE timer");
+    ESP_RETURN_ON_ERROR(gptimer_enable(timer), TAG, "TE timer");
+    ESP_RETURN_ON_ERROR(gptimer_start(timer), TAG, "TE timer");
+
+    gpio_config_t gc = {};
+    gc.pin_bit_mask = 1ULL << pin::LCD_TE;
+    gc.mode = GPIO_MODE_INPUT;
+    ESP_RETURN_ON_ERROR(gpio_config(&gc), TAG, "TE pin");
+    esp_etm_event_handle_t edge;
+    esp_etm_task_handle_t capture;
+    esp_etm_channel_handle_t link;
+    gpio_etm_event_config_t ec = {};
+    ec.edge = GPIO_ETM_EVENT_EDGE_POS;
+    ESP_RETURN_ON_ERROR(gpio_new_etm_event(&ec, &edge), TAG, "TE event");
+    ESP_RETURN_ON_ERROR(gpio_etm_event_bind_gpio(edge, pin::LCD_TE), TAG, "TE event");
+    gptimer_etm_task_config_t kc = {};
+    kc.task_type = GPTIMER_ETM_TASK_CAPTURE;
+    ESP_RETURN_ON_ERROR(gptimer_new_etm_task(timer, &kc, &capture), TAG, "TE capture");
+    esp_etm_channel_config_t cc = {};
+    ESP_RETURN_ON_ERROR(esp_etm_new_channel(&cc, &link), TAG, "TE link");
+
+    // Only here may the count be read directly: that read overwrites the captured value.
+    ESP_RETURN_ON_ERROR(gptimer_get_raw_count(timer, &s_te_none), TAG, "TE timer");
+    s_te_offset_us = now_us() - int64_t(s_te_none);
+    ESP_RETURN_ON_ERROR(esp_etm_channel_connect(link, edge, capture), TAG, "TE link");
+    ESP_RETURN_ON_ERROR(esp_etm_channel_enable(link), TAG, "TE link");
+    s_te_timer = timer;
+    return ESP_OK;
+}
+int panel_scan_row() {
+    uint64_t count;
+    if (!s_te_timer || gptimer_get_captured_count(s_te_timer, &count) != ESP_OK || count == s_te_none) return -1;
+    s_scan.te(int64_t(count) + s_te_offset_us);
+    return s_scan.row(now_us());
+}
+
+// ---- Bus ----
+static IRAM_ATTR bool strip_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t*, void*) {
+    if (++s_done == s_frame_last.load(std::memory_order_acquire))
+        probe(Probe::FullScreen, uint32_t(now_us()) - s_frame_start.load(std::memory_order_relaxed));
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(s_free, &woken);
+    return woken == pdTRUE;
+}
+void panel_time_frame(bool start) {
+    if (start) {
+        s_frame_last.store(0, std::memory_order_relaxed);    // an interrupted frame is not measured
+        s_frame_start.store(uint32_t(now_us()), std::memory_order_relaxed);
+    } else {
+        s_frame_last.store(s_sent + 1, std::memory_order_release);
+    }
+}
+
+static esp_err_t bus_start() {
+    esp_lcd_i80_bus_handle_t bus;
+    esp_lcd_i80_bus_config_t bc = {};
+    bc.clk_src = LCD_CLK_SRC_PLL160M;
+    bc.dc_gpio_num = gpio_num_t(pin::LCD_DC);
+    bc.wr_gpio_num = gpio_num_t(pin::LCD_WR);
+    for (int i = 0; i < 8; i++) bc.data_gpio_nums[i] = gpio_num_t(pin::LCD_D[i]);
+    bc.bus_width = 8;
+    bc.max_transfer_bytes = STRIP_PX * sizeof(Color);
+    bc.dma_burst_size = 64;
+    ESP_RETURN_ON_ERROR(esp_lcd_new_i80_bus(&bc, &bus), TAG, "bus");
+
+    esp_lcd_panel_io_i80_config_t ic = {};
+    ic.cs_gpio_num = gpio_num_t(pin::LCD_CS);
+    // The driver divides 80 MHz by a whole number: 25 MHz asked is 26.67 MHz on the wire, 75 ns per pixel.
+    // If the picture speckles, ask for 20 MHz.
+    ic.pclk_hz = 25'000'000;
+    ic.trans_queue_depth = 2;
+    ic.on_color_trans_done = strip_done;
+    ic.lcd_cmd_bits = 8;
+    ic.lcd_param_bits = 8;
+    ic.dc_levels.dc_data_level = 1;
+    ic.flags.swap_color_bytes = 1;
+    esp_err_t e = esp_lcd_new_panel_io_i80(bus, &ic, &s_io);
+    if (e != ESP_OK) esp_lcd_del_i80_bus(bus);              // so that the next try can start again
+    return e;
+}
+static esp_err_t cmd(int c, const void* data = nullptr, size_t n = 0) { return esp_lcd_panel_io_tx_param(s_io, c, data, n); }
+static void wait_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms) + 1); }
+
+bool panel_start() {
+    gpio_config_t gc = {};
+    gc.pin_bit_mask = 1ULL << pin::LCD_RST;
+    gc.mode = GPIO_MODE_OUTPUT;
+    gpio_set_level(gpio_num_t(pin::LCD_RST), 0);
+    if (gpio_config(&gc) != ESP_OK) return false;
+    if (!s_free && !(s_free = xSemaphoreCreateCounting(2, 2))) return false;
+    if (!s_io && bus_start() != ESP_OK) return false;
+    for (Color*& b : s_buf)
+        if (!b && !(b = static_cast<Color*>(esp_lcd_i80_alloc_draw_buffer(s_io, STRIP_PX * sizeof(Color), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))))
+            return false;
+    if (!s_te_timer && te_start() != ESP_OK) ESP_LOGW(TAG, "no TE: full redraws may tear");
+
+    esp_rom_delay_us(20);                                   // reset pulse, 10 us minimum
+    gpio_set_level(gpio_num_t(pin::LCD_RST), 1);
+    // After power-on the panel sleeps. After a restart it may have been awake and needs 120 ms
+    // before SLPOUT (ILI9488 table 39).
+    wait_ms(esp_reset_reason() == ESP_RST_POWERON ? 5 : 120);
+    for (const InitCmd& i : INIT)
+        if (cmd(i.cmd, i.data, i.n) != ESP_OK) return false;
+    if (cmd(SLPOUT) != ESP_OK) return false;
+    s_awake_us = now_us() + 120'000;
+    wait_ms(5);
+    return true;
+}
+int64_t panel_awake_us() { return s_awake_us; }
+void panel_show() { cmd(DISPON); }                          // tx_param first waits until the queue is empty
+
+Color* panel_buffer() {
+    xSemaphoreTake(s_free, portMAX_DELAY);                  // one strip at most; the task watchdog covers a dead bus
+    return s_buf[s_next];
+}
+void panel_send(const Rect& strip, bool new_window, const Rect& w) {
+    if (new_window) {
+        const auto area = [](int c, int a, int b) {
+            const uint8_t d[] = {uint8_t(a >> 8), uint8_t(a), uint8_t(b >> 8), uint8_t(b)};
+            cmd(c, d, 4);
+        };
+        area(CASET, w.y0, w.y1 - 1);
+        area(PASET, SCREEN_W - w.x1, SCREEN_W - 1 - w.x0);
+    }
+    esp_lcd_panel_io_tx_color(s_io, new_window ? RAMWR : RAMWRC, s_buf[s_next], size_t(strip.area()) * sizeof(Color));
+    s_next ^= 1;
+    s_sent++;
+}
+}  // namespace dash

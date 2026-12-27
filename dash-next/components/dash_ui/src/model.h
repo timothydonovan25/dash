@@ -1,0 +1,51 @@
+// The present values as the rider sees them: copies of the topics, plus numbers that do not flicker.
+#pragma once
+#include <climits>
+#include "dash/health.h"
+#include "dash/settings.h"
+#include "dash/topics.h"
+#include "scene.h"
+
+namespace dash {
+inline constexpr int UNKNOWN = INT_MIN;     // drawn as "--"
+
+// A shown number. It changes only when the value is clearly closer to another step.
+class Steady {
+public:
+    explicit constexpr Steady(float step = 1, float band = 0.2f) : step_(step), limit_(step * (0.5f + band)) {}
+    int show(bool known, float v);          // in units of `step`, or UNKNOWN
+private:
+    float step_, limit_;
+    int shown_ = UNKNOWN;
+};
+
+struct Model {
+    int64_t now = 0;
+    Settings set;
+    TachState tach;
+    LampState lamps;
+    SpeedState speed;
+    GearState gear;
+    AttitudeState att;
+    GpsState gps;
+    ClockState clock;
+    PowerState power;
+    Totals totals;
+    LogState log;
+    bool speed_known, att_known, gps_known, log_seen;
+
+    int mph, rpm, rpm_px, lean, lean_px, pitch;   // UNKNOWN or the shown number
+    int fwd_cg, lat_cg, vert_cg;                  // g/100, in steps of 5
+    int hour = UNKNOWN, minute = UNKNOWN;
+    int rpm_scale;                                // right end of the rpm bar
+    Sweep rpm_history;
+
+    void read(int64_t now_us);                    // UI task only
+
+    static constexpr int BAR_W = 474, LEAN_PX_MAX = 150, HISTORY_H = 190;
+private:
+    Steady mph_, rpm_{50, 0.3f}, bar_{1, 0.3f}, lean_, lean_bar_{1, 0.3f}, pitch_;
+    Steady fwd_{0.05f}, lat_{0.05f}, vert_{0.05f};
+    int64_t next_history_us_ = 0;
+};
+}  // namespace dash

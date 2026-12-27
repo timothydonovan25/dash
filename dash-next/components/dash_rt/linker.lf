@@ -1,0 +1,6 @@
+# The tach-to-lamp path stays in internal RAM: no cache miss in the interrupt
+[mapping:dash_rt]
+archive: libdash_rt.a
+entries:
+    tach (noflash)
+    lamps (noflash)

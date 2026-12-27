@@ -1,0 +1,7 @@
+# Fixed by the firmware already on the board (BRIEF 5.8). Do not change. Table at 0x10000.
+nvs,      data, nvs,      0x11000,  0x10000,
+otadata,  data, ota,      0x21000,  0x2000,
+coredump, data, coredump, 0x23000,  0x1D000,
+ota_0,    app,  ota_0,    0x40000,  0x600000,
+ota_1,    app,  ota_1,    0x640000, 0x600000,
+slave_fw, data, 0x40,     0xC40000, 0x200000,
