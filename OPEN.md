@@ -1,0 +1,22 @@
+# Assumptions and open questions
+
+## Architect
+1. **Hold-up time after key-off is unknown.** Assumed ≥ 6 ms. The save at each stop limits the loss to the distance since then.
+2. **Small NVS writes** are assumed to take 0.2–0.6 ms each on the Boya flash. To be measured (`KeyOffSave`).
+3. **Scan direction.** Panel row 0 is assumed to be scanned first and to sit at the rider's right (from "swap_xy and mirror on both axes"). If wrong, tearing appears: flip one constant.
+4. **SD cards accept CS high between blocks of a multi-block write.** The standard allows it during busy. The driver has a single-block fallback.
+5. **Port B of the pod's MCP23017 is unconnected.** It is used only as an input with pull-ups, so a wrong guess does no harm. If it is wired, take the signature read at start.
+6. **Critical sections on core 1 are assumed ≤ 25 µs.** `TachIsr` will show it.
+7. **The old bootloader** is used, not ours. It must boot an image that needs chip revision ≥ v3.1 and has 64 kB memory pages. Its start time is unknown.
+8. **Crash dumps** go to the shared `coredump` partition and overwrite the old firmware's dump. After a crash the old firmware runs, so read the dump over USB.
+9. **Clock offset**: the clock needs a time zone, which the brief does not mention. Setting `utc_offset_min`, default 0.
+10. **Battery alert limits** 11.8 V and 15.2 V are chosen, not given.
+11. **Speeds and distances are shown in mph and miles only**, as in the CSV and gear table.
+12. The brief gives the panel's limit as ~15 MHz. The ILI9488 table gives 40 ns (25 MHz) for the parallel bus and 66 ns for the serial one. 30 MHz is outside the datasheet.
+13. `log_hz` = 50 with the tuning log needs ~45 kB/s, more than the ~32 kB/s the present firmware was known to sustain. The own SD driver must prove it.
+
+## A. Real-time
+
+## B. Display
+
+## C. Data
